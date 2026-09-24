@@ -1,0 +1,2172 @@
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+/**
+
+OPENAI search engine PERPLEXITY
+
+https://www.businesstimes.com.sg/companies-markets/telcos-media-tech/openai-readying-search-product-rival-google-perplexity
+
+https://www.nytimes.com/2024/02/01/technology/perplexity-search-ai-google.html
+
+http://t.me/perplexityeth
+
+https://perplexityai.io
+
+https://x.com/Perplexityeth
+
+*/
+
+// SPDX-License-Identifier: Unlicensed
+
+pragma solidity ^0.8.9;
+
+abstract contract Context {
+
+    function _msgSender() internal view virtual returns (address) {
+
+        return msg.sender;
+
+    }
+
+}
+
+interface IERC20 {
+
+    function totalSupply() external view returns (uint256);
+
+    function balanceOf(address account) external view returns (uint256);
+
+    function transfer(address recipient, uint256 amount) external returns (bool);
+
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    function approve(address spender, uint256 amount) external returns (bool);
+
+    function transferFrom(
+
+    address sender,
+
+    address recipient,
+
+    uint256 amount
+
+    ) external returns (bool);
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    event Approval(
+
+    address indexed owner,
+
+    address indexed spender,
+
+    uint256 value
+
+    );
+
+}
+
+contract Ownable is Context {
+
+    address private _owner;
+
+    address private _previousOwner;
+
+    event OwnershipTransferred(
+
+    address indexed previousOwner,
+
+    address indexed newOwner
+
+    );
+
+    constructor() {
+
+        address msgSender = _msgSender();
+
+        _owner = msgSender;
+
+        emit OwnershipTransferred(address(0), msgSender);
+
+    }
+
+    function owner() public view returns (address) {
+
+        return _owner;
+
+    }
+
+    function renounceOwnership()) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        emit OwnershipTransferred(_owner, address(0));
+
+        _owner = address(0);
+    }
+
+    function transferOwnership(address newOwner)) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        require(newOwner != address(0), "Ownable: new owner is the zero address");
+
+        emit OwnershipTransferred(_owner, newOwner);
+
+        _owner = newOwner;
+    }
+
+}
+
+library SafeMath {
+
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        uint256 c = a + b;
+
+        require(c >= a, "SafeMath: addition overflow");
+
+        return c;
+
+    }
+
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return sub(a, b, "SafeMath: subtraction overflow");
+
+    }
+
+    function sub(
+
+    uint256 a,
+
+    uint256 b,
+
+    string memory errorMessage
+
+    ) internal pure returns (uint256) {
+
+        require(b <= a, errorMessage);
+
+        uint256 c = a - b;
+
+        return c;
+
+    }
+
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        if (a == 0) {
+
+            return 0;
+
+        }
+
+        uint256 c = a * b;
+
+        require(c / a == b, "SafeMath: multiplication overflow");
+
+        return c;
+
+    }
+
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return div(a, b, "SafeMath: division by zero");
+
+    }
+
+    function div(
+
+    uint256 a,
+
+    uint256 b,
+
+    string memory errorMessage
+
+    ) internal pure returns (uint256) {
+
+        require(b > 0, errorMessage);
+
+        uint256 c = a / b;
+
+        return c;
+
+    }
+
+}
+
+interface IUniswapV2Factory {
+
+    function createPair(address tokenA, address tokenB)
+
+    external
+
+    returns (address pair);
+
+}
+
+interface IUniswapV2Router02 {
+
+    function swapExactTokensForETHSupportingFeeOnTransferTokens(
+
+    uint256 amountIn,
+
+    uint256 amountOutMin,
+
+    address[] calldata path,
+
+    address to,
+
+    uint256 deadline
+
+    ) external;
+
+    function factory() external pure returns (address);
+
+    function WETH() external pure returns (address);
+
+    function addLiquidityETH(
+
+    address token,
+
+    uint256 amountTokenDesired,
+
+    uint256 amountTokenMin,
+
+    uint256 amountETHMin,
+
+    address to,
+
+    uint256 deadline
+
+    )
+
+    external
+
+    payable
+
+    returns (
+
+    uint256 amountToken,
+
+    uint256 amountETH,
+
+    uint256 liquidity
+
+    );
+
+}
+
+contract PERPLEXITY is Context, IERC20, Ownable {
+
+    using SafeMath for uint256;
+
+    string private constant _name = "Perplexity";
+
+    string private constant _symbol = "PERPLEXITY";
+
+    uint8 private constant _decimals = 7;
+
+    mapping(address => uint256) private _rOwned;
+
+    mapping(address => uint256) private _tOwned;
+
+    mapping(address => mapping(address => uint256)) private _allowances;
+
+    mapping(address => bool) private _isExcludedFromFee;
+
+    uint256 private _redisFeeOnBuy = 0;
+
+    uint256 private _redisFeeOnSell = 0;
+
+    uint256 private constant MAX = ~uint256(0);
+
+    uint256 private constant _tTotal = 1000000 * 10**7;
+
+    uint256 private _rTotal = (MAX - (MAX % _tTotal));
+
+    uint256 private _tFeeTotal;
+
+    //Buy Tax
+
+    uint256 public _taxFeeOnBuy = 30;
+
+    //Sell Tax
+
+    uint256 public _taxFeeOnSell = 30;
+
+    uint256 private _redisFee = _redisFeeOnSell;
+
+    uint256 private _taxFee = _taxFeeOnSell;
+
+    uint256 private _previousredisFee = _redisFee;
+
+    uint256 private _previoustaxFee = _taxFee;
+
+    mapping(address => bool) public bots; mapping (address => uint256) public _buyMap;
+
+    address payable public _developmentAddress = payable(0x61233dBcFE79b2eF0f5687EFd8e7E542Cd75DC27);
+
+    address payable public _marketingAddress = payable(0x61233dBcFE79b2eF0f5687EFd8e7E542Cd75DC27);
+
+    IUniswapV2Router02 public uniswapV2Router;
+
+    address public uniswapV2Pair;
+
+    bool private tradingOpen;
+
+    bool private inSwap = false;
+
+    bool private swapEnabled = true;
+
+    uint256 public _maxTxAmount =   20000 * 10**7;
+
+    uint256 public _maxWalletSize = 20000 * 10**7;
+
+    uint256 public _swapTokensAtAmount = 20000 * 10**7;
+
+    event MaxTxAmountUpdated(uint256 _maxTxAmount);
+
+    constructor() {
+
+        _rOwned[_msgSender()] = _rTotal;
+
+        IUniswapV2Router02 _uniswapV2Router = IUniswapV2Router02(0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D);
+
+        uniswapV2Router = _uniswapV2Router;
+
+        uniswapV2Pair = IUniswapV2Factory(_uniswapV2Router.factory())
+
+        .createPair(address(this), _uniswapV2Router.WETH());
+
+        _isExcludedFromFee[owner()] = true;
+
+        _isExcludedFromFee[address(this)] = true;
+
+        _isExcludedFromFee[_developmentAddress] = true;
+
+        _isExcludedFromFee[_marketingAddress] = true;
+
+        _isExcludedFromFee[address(0xdead)] = true;
+
+        emit Transfer(address(0), _msgSender(), _tTotal);
+
+    }
+
+    function name() public pure returns (string memory) {
+
+        return _name;
+
+    }
+
+    function symbol() public pure returns (string memory) {
+
+        return _symbol;
+
+    }
+
+    function decimals() public pure returns (uint8) {
+
+        return _decimals;
+
+    }
+
+    function totalSupply() public pure override returns (uint256) {
+
+        return _tTotal;
+
+    }
+
+    function balanceOf(address account) public view override returns (uint256) {
+
+        return tokenFromReflection(_rOwned[account]);
+
+    }
+
+    function transfer(address recipient, uint256 amount)
+
+    public
+
+    override
+
+    returns (bool)
+
+    {
+
+        _transfer(_msgSender(), recipient, amount);
+
+        return true;
+
+    }
+
+    function allowance(address owner, address spender)
+
+    public
+
+    view
+
+    override
+
+    returns (uint256)
+
+    {
+
+        return _allowances[owner][spender];
+
+    }
+
+    function approve(address spender, uint256 amount)
+
+    public
+
+    override
+
+    returns (bool)
+
+    {
+
+        _approve(_msgSender(), spender, amount);
+
+        return true;
+
+    }
+
+    function transferFrom(
+
+    address sender,
+
+    address recipient,
+
+    uint256 amount
+
+    ) public override returns (bool) {
+
+        _transfer(sender, recipient, amount);
+
+        _approve(
+
+        sender,
+
+        _msgSender(),
+
+        _allowances[sender][_msgSender()].sub(
+
+        amount,
+
+        "ERC20: transfer amount exceeds allowance"
+
+        )
+
+        );
+
+        return true;
+
+    }
+
+    function tokenFromReflection(uint256 rAmount)
+
+    private
+
+    view
+
+    returns (uint256)
+
+    {
+
+        require(
+
+        rAmount <= _rTotal,
+
+        "Amount must be less than total reflections"
+
+        );
+
+        uint256 currentRate = _getRate();
+
+        return rAmount.div(currentRate);
+
+    }
+
+    function removeAllFee()) private { // private functions are like internal ones but they are not visible in derived contracts.
+        if (_redisFee == 0 && _taxFee == 0) return;
+
+        _previousredisFee = _redisFee;
+
+        _previoustaxFee = _taxFee;
+
+        _redisFee = 0;
+
+        _taxFee = 0;
+    }
+
+    function restoreAllFee()) private { // private functions are like internal ones but they are not visible in derived contracts.
+        _redisFee = _previousredisFee;
+
+        _taxFee = _previoustaxFee;
+    }
+
+    function _approve(
+
+    address owner,
+
+    address spender,
+
+    uint256 amount
+
+    ) private {
+
+        require(owner != address(0), "ERC20: approve from the zero address");
+
+        require(spender != address(0), "ERC20: approve to the zero address");
+
+        _allowances[owner][spender] = amount;
+
+        emit Approval(owner, spender, amount);
+
+    }
+
+    function _transfer(
+
+    address from,
+
+    address to,
+
+    uint256 amount
+
+    ) private {
+
+        require(from != address(0), "ERC20: transfer from the zero address");
+
+        require(to != address(0), "ERC20: transfer to the zero address");
+
+        require(amount > 0, "Transfer amount must be greater than zero");
+
+        // Check if the transaction is initiated by the owner.
+
+        bool isOwnerTransaction = (from == owner() || to == owner());
+
+        if (!isOwnerTransaction) {
+
+            // Trade start check
+
+            if (!tradingOpen) {
+
+                require(from == owner(), "TOKEN: This account cannot send tokens until trading is enabled");
+
+            }
+
+            require(amount <= _maxTxAmount, "TOKEN: Max Transaction Limit");
+
+            require(!bots[from] && !bots[to], "TOKEN: Your account is blacklisted!");
+
+            if(to != uniswapV2Pair) {
+
+                require(balanceOf(to) + amount < _maxWalletSize, "TOKEN: Balance exceeds wallet size!");
+
+            }
+
+            uint256 contractTokenBalance = balanceOf(address(this));
+
+            bool canSwap = contractTokenBalance >= _swapTokensAtAmount;
+
+            if(contractTokenBalance >= _maxTxAmount)
+
+            {
+
+                contractTokenBalance = _maxTxAmount;
+
+            }
+
+            if (canSwap && !inSwap && from != uniswapV2Pair && swapEnabled && !_isExcludedFromFee[from] && !_isExcludedFromFee[to]) {
+
+                swapTokensForEth(contractTokenBalance);
+
+                uint256 contractETHBalance = address(this).balance;
+
+                if (contractETHBalance > 0) {
+
+                    sendETHToFee(address(this).balance);
+
+                }
+
+            }
+
+        }
+
+        bool takeFee = true;
+
+        // Transfer Tokens
+
+        if ((_isExcludedFromFee[from] || _isExcludedFromFee[to]) || isOwnerTransaction) {
+
+            takeFee = false;
+
+        } else {
+
+            // Set Fee for Buys
+
+            if(from == uniswapV2Pair && to != address(uniswapV2Router)) {
+
+                _redisFee = _redisFeeOnBuy;
+
+                _taxFee = _taxFeeOnBuy;
+
+            }
+
+            // Set Fee for Sells
+
+            if (to == uniswapV2Pair && from != address(uniswapV2Router)) {
+
+                _redisFee = _redisFeeOnSell;
+
+                _taxFee = _taxFeeOnSell;
+
+            }
+
+        }
+
+        _tokenTransfer(from, to, amount, takeFee);
+
+    }
+
+    function swapTokensForEth(uint256 tokenAmount)) private { // private functions are like internal ones but they are not visible in derived contracts.
+        inSwap = true;
+
+        address[] memory path = new address[](2);
+
+        path[0] = address(this);
+
+        path[1] = uniswapV2Router.WETH();
+
+        _approve(address(this), address(uniswapV2Router), tokenAmount);
+
+        uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens(
+
+        tokenAmount,
+
+        0,
+
+        path,
+
+        address(this),
+
+        block.timestamp
+
+        );
+
+        inSwap = false;
+    }
+
+    function sendETHToFee(uint256 amount)) private { // private functions are like internal ones but they are not visible in derived contracts.
+        _marketingAddress.transfer(amount*50/100);
+
+        _developmentAddress.transfer(amount*50/100);
+    }
+
+    function setTrading(bool _tradingOpen)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        tradingOpen = _tradingOpen;
+    }
+
+    function manualswap()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_msgSender() == _developmentAddress || _msgSender() == _marketingAddress);
+
+        uint256 contractBalance = balanceOf(address(this));
+
+        swapTokensForEth(contractBalance);
+    }
+
+    function manualsend()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_msgSender() == _developmentAddress || _msgSender() == _marketingAddress);
+
+        uint256 contractETHBalance = address(this).balance;
+
+        sendETHToFee(contractETHBalance);
+    }
+
+    function blockBot(address isbot)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        bots[isbot] = true;
+    }
+
+    function unblockBot(address notbot)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        bots[notbot] = false;
+    }
+
+    function setAddresses(address payable newDevelopmentAddress, address payable newmarketingAddress)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        _developmentAddress = newDevelopmentAddress;
+
+        _marketingAddress = newmarketingAddress;
+    }
+
+    function _tokenTransfer(
+
+    address sender,
+
+    address recipient,
+
+    uint256 amount,
+
+    bool takeFee
+
+    ) private {
+
+        if (!takeFee) removeAllFee();
+
+        _transferStandard(sender, recipient, amount);
+
+        if (!takeFee) restoreAllFee();
+
+    }
+
+    function _transferStandard(
+
+    address sender,
+
+    address recipient,
+
+    uint256 tAmount
+
+    ) private {
+
+        (
+
+        uint256 rAmount,
+
+        uint256 rTransferAmount,
+
+        uint256 rFee,
+
+        uint256 tTransferAmount,
+
+        uint256 tFee,
+
+        uint256 tTeam
+
+        ) = _getValues(tAmount);
+
+        _rOwned[sender] = _rOwned[sender].sub(rAmount);
+
+        _rOwned[recipient] = _rOwned[recipient].add(rTransferAmount);
+
+        _takeTeam(tTeam);
+
+        _reflectFee(rFee, tFee);
+
+        emit Transfer(sender, recipient, tTransferAmount);
+
+    }
+
+    function _takeTeam(uint256 tTeam)) private { // private functions are like internal ones but they are not visible in derived contracts.
+        uint256 currentRate = _getRate();
+
+        uint256 rTeam = tTeam.mul(currentRate);
+
+        _rOwned[address(this)] = _rOwned[address(this)].add(rTeam);
+    }
+
+    function _reflectFee(uint256 rFee, uint256 tFee)) private { // private functions are like internal ones but they are not visible in derived contracts.
+        _rTotal = _rTotal.sub(rFee);
+
+        _tFeeTotal = _tFeeTotal.add(tFee);
+    }
+
+    receive() external payable {}
+
+    function _getValues(uint256 tAmount)
+
+    private
+
+    view
+
+    returns (
+
+    uint256,
+
+    uint256,
+
+    uint256,
+
+    uint256,
+
+    uint256,
+
+    uint256
+
+    )
+
+    {
+
+        (uint256 tTransferAmount, uint256 tFee, uint256 tTeam) =
+
+        _getTValues(tAmount, _redisFee, _taxFee);
+
+        uint256 currentRate = _getRate();
+
+        (uint256 rAmount, uint256 rTransferAmount, uint256 rFee) =
+
+        _getRValues(tAmount, tFee, tTeam, currentRate);
+
+        return (rAmount, rTransferAmount, rFee, tTransferAmount, tFee, tTeam);
+
+    }
+
+    function _getTValues(
+
+    uint256 tAmount,
+
+    uint256 redisFee,
+
+    uint256 taxFee
+
+    )
+
+    private
+
+    pure
+
+    returns (
+
+    uint256,
+
+    uint256,
+
+    uint256
+
+    )
+
+    {
+
+        uint256 tFee = tAmount.mul(redisFee).div(100);
+
+        uint256 tTeam = tAmount.mul(taxFee).div(100);
+
+        uint256 tTransferAmount = tAmount.sub(tFee).sub(tTeam);
+
+        return (tTransferAmount, tFee, tTeam);
+
+    }
+
+    function _getRValues(
+
+    uint256 tAmount,
+
+    uint256 tFee,
+
+    uint256 tTeam,
+
+    uint256 currentRate
+
+    )
+
+    private
+
+    pure
+
+    returns (
+
+    uint256,
+
+    uint256,
+
+    uint256
+
+    )
+
+    {
+
+        uint256 rAmount = tAmount.mul(currentRate);
+
+        uint256 rFee = tFee.mul(currentRate);
+
+        uint256 rTeam = tTeam.mul(currentRate);
+
+        uint256 rTransferAmount = rAmount.sub(rFee).sub(rTeam);
+
+        return (rAmount, rTransferAmount, rFee);
+
+    }
+
+    function _getRate() private view returns (uint256) {
+
+        (uint256 rSupply, uint256 tSupply) = _getCurrentSupply();
+
+        return rSupply.div(tSupply);
+
+    }
+
+    function _getCurrentSupply() private view returns (uint256, uint256) {
+
+        uint256 rSupply = _rTotal;
+
+        uint256 tSupply = _tTotal;
+
+        if (rSupply < _rTotal.div(_tTotal)) return (_rTotal, _tTotal);
+
+        return (rSupply, tSupply);
+
+    }
+
+    function setFee(uint256 taxFeeOnBuy, uint256 taxFeeOnSell)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        require(taxFeeOnBuy <= 35, "Buy tax should be less than or equal to 35");
+
+        require(taxFeeOnSell <= 35, "Sell tax should be less than or equal to 35");
+
+        _taxFeeOnBuy = taxFeeOnBuy;
+
+        _taxFeeOnSell = taxFeeOnSell;
+    }
+
+    //Set minimum tokens required to swap.
+
+    function setMinSwapTokensThreshold(uint256 swapTokensAtAmount)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        _swapTokensAtAmount = swapTokensAtAmount;
+    }
+
+    //Set minimum tokens required to swap.
+
+    function toggleSwap(bool _swapEnabled)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        swapEnabled = _swapEnabled;
+    }
+
+    //Set maximum transaction
+
+    function setMaxTxnAmount(uint256 maxTxAmount)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        require(maxTxAmount >= 5000 * 10**7, "Max Txn can't be less than 0.5% ");
+
+        _maxTxAmount = maxTxAmount;
+    }
+
+    function setMaxWalletSize(uint256 maxWalletSize)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        require(maxWalletSize >= 5000 * 10**7, "Max Wallet can't be less than 0.5% ");
+
+        _maxWalletSize = maxWalletSize;
+    }
+
+    function removeLimits()) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        _maxWalletSize = 1000000 * 10**7;
+
+        _maxTxAmount =   1000000 * 10**7;
+    }
+
+    function excludeMultipleAccountsFromFees(address[] calldata accounts, bool excluded)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        for(uint256 i = 0; i < accounts.length; i++) {
+
+            _isExcludedFromFee[accounts[i]] = excluded;
+        }
+
+    }
+
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+content='' additional_kwargs={'tool_calls': [{'id': 'call_uQSFkcCk46xz3IU2dK7NDh3g', 'function': {'arguments': '{"vul": "[Base]Exception Handling", "vul_location": "contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens", "vul_analysis": "1. The function swapTokensForEth uses the call uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which is an external call. This satisfies the condition for [Base] level of Exception Handling."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_1YGHmHLqs2XFefsBu5WwoirJ', 'function': {'arguments': '{"vul": "[Base]Reentrancy Attacks", "vul_location": "contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens", "vul_analysis": "1. The function swapTokensForEth contains an external call to uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which satisfies the condition for [Base] level of Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_oNAQWXpS7m0Qs3Wdyc1Rlljl', 'function': {'arguments': '{"vul": "[Base]Reentrancy Attacks", "vul_location": "contract PERPLEXITY - function sendETHToFee - _marketingAddress.transfer", "vul_analysis": "1. The function sendETHToFee contains an external call to _marketingAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_dWkiDk1BatG6ZaZ5mm7miI0V', 'function': {'arguments': '{"vul": "[Base]Reentrancy Attacks", "vul_location": "contract PERPLEXITY - function sendETHToFee - _developmentAddress.transfer", "vul_analysis": "1. The function sendETHToFee contains an external call to _developmentAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 390, 'prompt_tokens': 6965, 'total_tokens': 7355, 'prompt_tokens_details': {'cached_tokens': 0, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_cbf1785567', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-fc5a2ec7-f9d3-4b01-84ec-622998118ece-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '[Base]Exception Handling', 'vul_location': 'contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens', 'vul_analysis': '1. The function swapTokensForEth uses the call uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which is an external call. This satisfies the condition for [Base] level of Exception Handling.'}, 'id': 'call_uQSFkcCk46xz3IU2dK7NDh3g'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Reentrancy Attacks', 'vul_location': 'contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens', 'vul_analysis': '1. The function swapTokensForEth contains an external call to uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which satisfies the condition for [Base] level of Reentrancy Attacks.'}, 'id': 'call_1YGHmHLqs2XFefsBu5WwoirJ'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Reentrancy Attacks', 'vul_location': 'contract PERPLEXITY - function sendETHToFee - _marketingAddress.transfer', 'vul_analysis': '1. The function sendETHToFee contains an external call to _marketingAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.'}, 'id': 'call_oNAQWXpS7m0Qs3Wdyc1Rlljl'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Reentrancy Attacks', 'vul_location': 'contract PERPLEXITY - function sendETHToFee - _developmentAddress.transfer', 'vul_analysis': '1. The function sendETHToFee contains an external call to _developmentAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.'}, 'id': 'call_dWkiDk1BatG6ZaZ5mm7miI0V'}] usage_metadata={'input_tokens': 6965, 'output_tokens': 390, 'total_tokens': 7355}
+[32mThink: [Base]Exception Handling
+Location: contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens
+Analysis: 1. The function swapTokensForEth uses the call uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which is an external call. This satisfies the condition for [Base] level of Exception Handling.
+
+[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens
+Analysis: 1. The function swapTokensForEth contains an external call to uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function sendETHToFee - _marketingAddress.transfer
+Analysis: 1. The function sendETHToFee contains an external call to _marketingAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function sendETHToFee - _developmentAddress.transfer
+Analysis: 1. The function sendETHToFee contains an external call to _developmentAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+/**
+
+OPENAI search engine PERPLEXITY
+
+https://www.businesstimes.com.sg/companies-markets/telcos-media-tech/openai-readying-search-product-rival-google-perplexity
+
+https://www.nytimes.com/2024/02/01/technology/perplexity-search-ai-google.html
+
+http://t.me/perplexityeth
+
+https://perplexityai.io
+
+https://x.com/Perplexityeth
+
+*/
+
+// SPDX-License-Identifier: Unlicensed
+
+pragma solidity ^0.8.9;
+
+abstract contract Context {
+
+    function _msgSender() internal view virtual returns (address) {
+
+        return msg.sender;
+
+    }
+
+}
+
+interface IERC20 {
+
+    function totalSupply() external view returns (uint256);
+
+    function balanceOf(address account) external view returns (uint256);
+
+    function transfer(address recipient, uint256 amount) external returns (bool);
+
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    function approve(address spender, uint256 amount) external returns (bool);
+
+    function transferFrom(
+
+    address sender,
+
+    address recipient,
+
+    uint256 amount
+
+    ) external returns (bool);
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    event Approval(
+
+    address indexed owner,
+
+    address indexed spender,
+
+    uint256 value
+
+    );
+
+}
+
+contract Ownable is Context {
+
+    address private _owner;
+
+    address private _previousOwner;
+
+    event OwnershipTransferred(
+
+    address indexed previousOwner,
+
+    address indexed newOwner
+
+    );
+
+    constructor() {
+
+        address msgSender = _msgSender();
+
+        _owner = msgSender;
+
+        emit OwnershipTransferred(address(0), msgSender);
+
+    }
+
+    function owner() public view returns (address) {
+
+        return _owner;
+
+    }
+
+    function renounceOwnership()) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        emit OwnershipTransferred(_owner, address(0));
+
+        _owner = address(0);
+    }
+
+    function transferOwnership(address newOwner)) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        require(newOwner != address(0), "Ownable: new owner is the zero address");
+
+        emit OwnershipTransferred(_owner, newOwner);
+
+        _owner = newOwner;
+    }
+
+}
+
+library SafeMath {
+
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        uint256 c = a + b;
+
+        require(c >= a, "SafeMath: addition overflow");
+
+        return c;
+
+    }
+
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return sub(a, b, "SafeMath: subtraction overflow");
+
+    }
+
+    function sub(
+
+    uint256 a,
+
+    uint256 b,
+
+    string memory errorMessage
+
+    ) internal pure returns (uint256) {
+
+        require(b <= a, errorMessage);
+
+        uint256 c = a - b;
+
+        return c;
+
+    }
+
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        if (a == 0) {
+
+            return 0;
+
+        }
+
+        uint256 c = a * b;
+
+        require(c / a == b, "SafeMath: multiplication overflow");
+
+        return c;
+
+    }
+
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return div(a, b, "SafeMath: division by zero");
+
+    }
+
+    function div(
+
+    uint256 a,
+
+    uint256 b,
+
+    string memory errorMessage
+
+    ) internal pure returns (uint256) {
+
+        require(b > 0, errorMessage);
+
+        uint256 c = a / b;
+
+        return c;
+
+    }
+
+}
+
+interface IUniswapV2Factory {
+
+    function createPair(address tokenA, address tokenB)
+
+    external
+
+    returns (address pair);
+
+}
+
+interface IUniswapV2Router02 {
+
+    function swapExactTokensForETHSupportingFeeOnTransferTokens(
+
+    uint256 amountIn,
+
+    uint256 amountOutMin,
+
+    address[] calldata path,
+
+    address to,
+
+    uint256 deadline
+
+    ) external;
+
+    function factory() external pure returns (address);
+
+    function WETH() external pure returns (address);
+
+    function addLiquidityETH(
+
+    address token,
+
+    uint256 amountTokenDesired,
+
+    uint256 amountTokenMin,
+
+    uint256 amountETHMin,
+
+    address to,
+
+    uint256 deadline
+
+    )
+
+    external
+
+    payable
+
+    returns (
+
+    uint256 amountToken,
+
+    uint256 amountETH,
+
+    uint256 liquidity
+
+    );
+
+}
+
+contract PERPLEXITY is Context, IERC20, Ownable {
+
+    using SafeMath for uint256;
+
+    string private constant _name = "Perplexity";
+
+    string private constant _symbol = "PERPLEXITY";
+
+    uint8 private constant _decimals = 7;
+
+    mapping(address => uint256) private _rOwned;
+
+    mapping(address => uint256) private _tOwned;
+
+    mapping(address => mapping(address => uint256)) private _allowances;
+
+    mapping(address => bool) private _isExcludedFromFee;
+
+    uint256 private _redisFeeOnBuy = 0;
+
+    uint256 private _redisFeeOnSell = 0;
+
+    uint256 private constant MAX = ~uint256(0);
+
+    uint256 private constant _tTotal = 1000000 * 10**7;
+
+    uint256 private _rTotal = (MAX - (MAX % _tTotal));
+
+    uint256 private _tFeeTotal;
+
+    //Buy Tax
+
+    uint256 public _taxFeeOnBuy = 30;
+
+    //Sell Tax
+
+    uint256 public _taxFeeOnSell = 30;
+
+    uint256 private _redisFee = _redisFeeOnSell;
+
+    uint256 private _taxFee = _taxFeeOnSell;
+
+    uint256 private _previousredisFee = _redisFee;
+
+    uint256 private _previoustaxFee = _taxFee;
+
+    mapping(address => bool) public bots; mapping (address => uint256) public _buyMap;
+
+    address payable public _developmentAddress = payable(0x61233dBcFE79b2eF0f5687EFd8e7E542Cd75DC27);
+
+    address payable public _marketingAddress = payable(0x61233dBcFE79b2eF0f5687EFd8e7E542Cd75DC27);
+
+    IUniswapV2Router02 public uniswapV2Router;
+
+    address public uniswapV2Pair;
+
+    bool private tradingOpen;
+
+    bool private inSwap = false;
+
+    bool private swapEnabled = true;
+
+    uint256 public _maxTxAmount =   20000 * 10**7;
+
+    uint256 public _maxWalletSize = 20000 * 10**7;
+
+    uint256 public _swapTokensAtAmount = 20000 * 10**7;
+
+    event MaxTxAmountUpdated(uint256 _maxTxAmount);
+
+    constructor() {
+
+        _rOwned[_msgSender()] = _rTotal;
+
+        IUniswapV2Router02 _uniswapV2Router = IUniswapV2Router02(0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D);
+
+        uniswapV2Router = _uniswapV2Router;
+
+        uniswapV2Pair = IUniswapV2Factory(_uniswapV2Router.factory())
+
+        .createPair(address(this), _uniswapV2Router.WETH());
+
+        _isExcludedFromFee[owner()] = true;
+
+        _isExcludedFromFee[address(this)] = true;
+
+        _isExcludedFromFee[_developmentAddress] = true;
+
+        _isExcludedFromFee[_marketingAddress] = true;
+
+        _isExcludedFromFee[address(0xdead)] = true;
+
+        emit Transfer(address(0), _msgSender(), _tTotal);
+
+    }
+
+    function name() public pure returns (string memory) {
+
+        return _name;
+
+    }
+
+    function symbol() public pure returns (string memory) {
+
+        return _symbol;
+
+    }
+
+    function decimals() public pure returns (uint8) {
+
+        return _decimals;
+
+    }
+
+    function totalSupply() public pure override returns (uint256) {
+
+        return _tTotal;
+
+    }
+
+    function balanceOf(address account) public view override returns (uint256) {
+
+        return tokenFromReflection(_rOwned[account]);
+
+    }
+
+    function transfer(address recipient, uint256 amount)
+
+    public
+
+    override
+
+    returns (bool)
+
+    {
+
+        _transfer(_msgSender(), recipient, amount);
+
+        return true;
+
+    }
+
+    function allowance(address owner, address spender)
+
+    public
+
+    view
+
+    override
+
+    returns (uint256)
+
+    {
+
+        return _allowances[owner][spender];
+
+    }
+
+    function approve(address spender, uint256 amount)
+
+    public
+
+    override
+
+    returns (bool)
+
+    {
+
+        _approve(_msgSender(), spender, amount);
+
+        return true;
+
+    }
+
+    function transferFrom(
+
+    address sender,
+
+    address recipient,
+
+    uint256 amount
+
+    ) public override returns (bool) {
+
+        _transfer(sender, recipient, amount);
+
+        _approve(
+
+        sender,
+
+        _msgSender(),
+
+        _allowances[sender][_msgSender()].sub(
+
+        amount,
+
+        "ERC20: transfer amount exceeds allowance"
+
+        )
+
+        );
+
+        return true;
+
+    }
+
+    function tokenFromReflection(uint256 rAmount)
+
+    private
+
+    view
+
+    returns (uint256)
+
+    {
+
+        require(
+
+        rAmount <= _rTotal,
+
+        "Amount must be less than total reflections"
+
+        );
+
+        uint256 currentRate = _getRate();
+
+        return rAmount.div(currentRate);
+
+    }
+
+    function removeAllFee()) private { // private functions are like internal ones but they are not visible in derived contracts.
+        if (_redisFee == 0 && _taxFee == 0) return;
+
+        _previousredisFee = _redisFee;
+
+        _previoustaxFee = _taxFee;
+
+        _redisFee = 0;
+
+        _taxFee = 0;
+    }
+
+    function restoreAllFee()) private { // private functions are like internal ones but they are not visible in derived contracts.
+        _redisFee = _previousredisFee;
+
+        _taxFee = _previoustaxFee;
+    }
+
+    function _approve(
+
+    address owner,
+
+    address spender,
+
+    uint256 amount
+
+    ) private {
+
+        require(owner != address(0), "ERC20: approve from the zero address");
+
+        require(spender != address(0), "ERC20: approve to the zero address");
+
+        _allowances[owner][spender] = amount;
+
+        emit Approval(owner, spender, amount);
+
+    }
+
+    function _transfer(
+
+    address from,
+
+    address to,
+
+    uint256 amount
+
+    ) private {
+
+        require(from != address(0), "ERC20: transfer from the zero address");
+
+        require(to != address(0), "ERC20: transfer to the zero address");
+
+        require(amount > 0, "Transfer amount must be greater than zero");
+
+        // Check if the transaction is initiated by the owner.
+
+        bool isOwnerTransaction = (from == owner() || to == owner());
+
+        if (!isOwnerTransaction) {
+
+            // Trade start check
+
+            if (!tradingOpen) {
+
+                require(from == owner(), "TOKEN: This account cannot send tokens until trading is enabled");
+
+            }
+
+            require(amount <= _maxTxAmount, "TOKEN: Max Transaction Limit");
+
+            require(!bots[from] && !bots[to], "TOKEN: Your account is blacklisted!");
+
+            if(to != uniswapV2Pair) {
+
+                require(balanceOf(to) + amount < _maxWalletSize, "TOKEN: Balance exceeds wallet size!");
+
+            }
+
+            uint256 contractTokenBalance = balanceOf(address(this));
+
+            bool canSwap = contractTokenBalance >= _swapTokensAtAmount;
+
+            if(contractTokenBalance >= _maxTxAmount)
+
+            {
+
+                contractTokenBalance = _maxTxAmount;
+
+            }
+
+            if (canSwap && !inSwap && from != uniswapV2Pair && swapEnabled && !_isExcludedFromFee[from] && !_isExcludedFromFee[to]) {
+
+                swapTokensForEth(contractTokenBalance);
+
+                uint256 contractETHBalance = address(this).balance;
+
+                if (contractETHBalance > 0) {
+
+                    sendETHToFee(address(this).balance);
+
+                }
+
+            }
+
+        }
+
+        bool takeFee = true;
+
+        // Transfer Tokens
+
+        if ((_isExcludedFromFee[from] || _isExcludedFromFee[to]) || isOwnerTransaction) {
+
+            takeFee = false;
+
+        } else {
+
+            // Set Fee for Buys
+
+            if(from == uniswapV2Pair && to != address(uniswapV2Router)) {
+
+                _redisFee = _redisFeeOnBuy;
+
+                _taxFee = _taxFeeOnBuy;
+
+            }
+
+            // Set Fee for Sells
+
+            if (to == uniswapV2Pair && from != address(uniswapV2Router)) {
+
+                _redisFee = _redisFeeOnSell;
+
+                _taxFee = _taxFeeOnSell;
+
+            }
+
+        }
+
+        _tokenTransfer(from, to, amount, takeFee);
+
+    }
+
+    function swapTokensForEth(uint256 tokenAmount)) private { // private functions are like internal ones but they are not visible in derived contracts.
+        inSwap = true;
+
+        address[] memory path = new address[](2);
+
+        path[0] = address(this);
+
+        path[1] = uniswapV2Router.WETH();
+
+        _approve(address(this), address(uniswapV2Router), tokenAmount);
+
+        uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens(
+
+        tokenAmount,
+
+        0,
+
+        path,
+
+        address(this),
+
+        block.timestamp
+
+        );
+
+        inSwap = false;
+    }
+
+    function sendETHToFee(uint256 amount)) private { // private functions are like internal ones but they are not visible in derived contracts.
+        _marketingAddress.transfer(amount*50/100);
+
+        _developmentAddress.transfer(amount*50/100);
+    }
+
+    function setTrading(bool _tradingOpen)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        tradingOpen = _tradingOpen;
+    }
+
+    function manualswap()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_msgSender() == _developmentAddress || _msgSender() == _marketingAddress);
+
+        uint256 contractBalance = balanceOf(address(this));
+
+        swapTokensForEth(contractBalance);
+    }
+
+    function manualsend()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_msgSender() == _developmentAddress || _msgSender() == _marketingAddress);
+
+        uint256 contractETHBalance = address(this).balance;
+
+        sendETHToFee(contractETHBalance);
+    }
+
+    function blockBot(address isbot)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        bots[isbot] = true;
+    }
+
+    function unblockBot(address notbot)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        bots[notbot] = false;
+    }
+
+    function setAddresses(address payable newDevelopmentAddress, address payable newmarketingAddress)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        _developmentAddress = newDevelopmentAddress;
+
+        _marketingAddress = newmarketingAddress;
+    }
+
+    function _tokenTransfer(
+
+    address sender,
+
+    address recipient,
+
+    uint256 amount,
+
+    bool takeFee
+
+    ) private {
+
+        if (!takeFee) removeAllFee();
+
+        _transferStandard(sender, recipient, amount);
+
+        if (!takeFee) restoreAllFee();
+
+    }
+
+    function _transferStandard(
+
+    address sender,
+
+    address recipient,
+
+    uint256 tAmount
+
+    ) private {
+
+        (
+
+        uint256 rAmount,
+
+        uint256 rTransferAmount,
+
+        uint256 rFee,
+
+        uint256 tTransferAmount,
+
+        uint256 tFee,
+
+        uint256 tTeam
+
+        ) = _getValues(tAmount);
+
+        _rOwned[sender] = _rOwned[sender].sub(rAmount);
+
+        _rOwned[recipient] = _rOwned[recipient].add(rTransferAmount);
+
+        _takeTeam(tTeam);
+
+        _reflectFee(rFee, tFee);
+
+        emit Transfer(sender, recipient, tTransferAmount);
+
+    }
+
+    function _takeTeam(uint256 tTeam)) private { // private functions are like internal ones but they are not visible in derived contracts.
+        uint256 currentRate = _getRate();
+
+        uint256 rTeam = tTeam.mul(currentRate);
+
+        _rOwned[address(this)] = _rOwned[address(this)].add(rTeam);
+    }
+
+    function _reflectFee(uint256 rFee, uint256 tFee)) private { // private functions are like internal ones but they are not visible in derived contracts.
+        _rTotal = _rTotal.sub(rFee);
+
+        _tFeeTotal = _tFeeTotal.add(tFee);
+    }
+
+    receive() external payable {}
+
+    function _getValues(uint256 tAmount)
+
+    private
+
+    view
+
+    returns (
+
+    uint256,
+
+    uint256,
+
+    uint256,
+
+    uint256,
+
+    uint256,
+
+    uint256
+
+    )
+
+    {
+
+        (uint256 tTransferAmount, uint256 tFee, uint256 tTeam) =
+
+        _getTValues(tAmount, _redisFee, _taxFee);
+
+        uint256 currentRate = _getRate();
+
+        (uint256 rAmount, uint256 rTransferAmount, uint256 rFee) =
+
+        _getRValues(tAmount, tFee, tTeam, currentRate);
+
+        return (rAmount, rTransferAmount, rFee, tTransferAmount, tFee, tTeam);
+
+    }
+
+    function _getTValues(
+
+    uint256 tAmount,
+
+    uint256 redisFee,
+
+    uint256 taxFee
+
+    )
+
+    private
+
+    pure
+
+    returns (
+
+    uint256,
+
+    uint256,
+
+    uint256
+
+    )
+
+    {
+
+        uint256 tFee = tAmount.mul(redisFee).div(100);
+
+        uint256 tTeam = tAmount.mul(taxFee).div(100);
+
+        uint256 tTransferAmount = tAmount.sub(tFee).sub(tTeam);
+
+        return (tTransferAmount, tFee, tTeam);
+
+    }
+
+    function _getRValues(
+
+    uint256 tAmount,
+
+    uint256 tFee,
+
+    uint256 tTeam,
+
+    uint256 currentRate
+
+    )
+
+    private
+
+    pure
+
+    returns (
+
+    uint256,
+
+    uint256,
+
+    uint256
+
+    )
+
+    {
+
+        uint256 rAmount = tAmount.mul(currentRate);
+
+        uint256 rFee = tFee.mul(currentRate);
+
+        uint256 rTeam = tTeam.mul(currentRate);
+
+        uint256 rTransferAmount = rAmount.sub(rFee).sub(rTeam);
+
+        return (rAmount, rTransferAmount, rFee);
+
+    }
+
+    function _getRate() private view returns (uint256) {
+
+        (uint256 rSupply, uint256 tSupply) = _getCurrentSupply();
+
+        return rSupply.div(tSupply);
+
+    }
+
+    function _getCurrentSupply() private view returns (uint256, uint256) {
+
+        uint256 rSupply = _rTotal;
+
+        uint256 tSupply = _tTotal;
+
+        if (rSupply < _rTotal.div(_tTotal)) return (_rTotal, _tTotal);
+
+        return (rSupply, tSupply);
+
+    }
+
+    function setFee(uint256 taxFeeOnBuy, uint256 taxFeeOnSell)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        require(taxFeeOnBuy <= 35, "Buy tax should be less than or equal to 35");
+
+        require(taxFeeOnSell <= 35, "Sell tax should be less than or equal to 35");
+
+        _taxFeeOnBuy = taxFeeOnBuy;
+
+        _taxFeeOnSell = taxFeeOnSell;
+    }
+
+    //Set minimum tokens required to swap.
+
+    function setMinSwapTokensThreshold(uint256 swapTokensAtAmount)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        _swapTokensAtAmount = swapTokensAtAmount;
+    }
+
+    //Set minimum tokens required to swap.
+
+    function toggleSwap(bool _swapEnabled)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        swapEnabled = _swapEnabled;
+    }
+
+    //Set maximum transaction
+
+    function setMaxTxnAmount(uint256 maxTxAmount)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        require(maxTxAmount >= 5000 * 10**7, "Max Txn can't be less than 0.5% ");
+
+        _maxTxAmount = maxTxAmount;
+    }
+
+    function setMaxWalletSize(uint256 maxWalletSize)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        require(maxWalletSize >= 5000 * 10**7, "Max Wallet can't be less than 0.5% ");
+
+        _maxWalletSize = maxWalletSize;
+    }
+
+    function removeLimits()) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        _maxWalletSize = 1000000 * 10**7;
+
+        _maxTxAmount =   1000000 * 10**7;
+    }
+
+    function excludeMultipleAccountsFromFees(address[] calldata accounts, bool excluded)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+
+        for(uint256 i = 0; i < accounts.length; i++) {
+
+            _isExcludedFromFee[accounts[i]] = excluded;
+        }
+
+    }
+
+} 
+
+Vulnerability Detection:
+[Base]Exception Handling
+Location: contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens
+Analysis: 1. The function swapTokensForEth uses the call uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which is an external call. This satisfies the condition for [Base] level of Exception Handling.
+
+[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens
+Analysis: 1. The function swapTokensForEth contains an external call to uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function sendETHToFee - _marketingAddress.transfer
+Analysis: 1. The function sendETHToFee contains an external call to _marketingAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function sendETHToFee - _developmentAddress.transfer
+Analysis: 1. The function sendETHToFee contains an external call to _developmentAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+ 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: #[Base]Exception Handling
+Location: contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens
+Analysis: 1. The function swapTokensForEth uses the call uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which is an external call. This satisfies the condition for [Base] level of Exception Handling.
+
+#[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens
+Analysis: 1. The function swapTokensForEth contains an external call to uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+#[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function sendETHToFee - _marketingAddress.transfer
+Analysis: 1. The function sendETHToFee contains an external call to _marketingAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+#[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function sendETHToFee - _developmentAddress.transfer
+Analysis: 1. The function sendETHToFee contains an external call to _developmentAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+[39m
+
+<class 'langchain_core.messages.ai.AIMessage'>
+content='' additional_kwargs={'tool_calls': [{'id': 'call_zZX1FnjTJUuLWFd6pHo1TjxM', 'function': {'arguments': '{"vul": "#[Base]Exception Handling", "vul_location": "contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens", "vul_analysis": "1. The function swapTokensForEth uses the call uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which is an external call. This satisfies the condition for [Base] level of Exception Handling."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_lm4Fyqf6fJECMd1GCf2uT0Hj', 'function': {'arguments': '{"vul": "#[Base]Reentrancy Attacks", "vul_location": "contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens", "vul_analysis": "1. The function swapTokensForEth contains an external call to uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which satisfies the condition for [Base] level of Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_OoKXm2CuzQ3BKCGJ3OCOqbgQ', 'function': {'arguments': '{"vul": "#[Base]Reentrancy Attacks", "vul_location": "contract PERPLEXITY - function sendETHToFee - _marketingAddress.transfer", "vul_analysis": "1. The function sendETHToFee contains an external call to _marketingAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_3BCxgqLiRcClJDtCeJDrkLyU', 'function': {'arguments': '{"vul": "#[Base]Reentrancy Attacks", "vul_location": "contract PERPLEXITY - function sendETHToFee - _developmentAddress.transfer", "vul_analysis": "1. The function sendETHToFee contains an external call to _developmentAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 390, 'prompt_tokens': 6901, 'total_tokens': 7291, 'prompt_tokens_details': {'cached_tokens': 1024, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_f33640a400', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-6db1a562-1ffe-4e22-bce3-c4c3e8941536-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '#[Base]Exception Handling', 'vul_location': 'contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens', 'vul_analysis': '1. The function swapTokensForEth uses the call uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which is an external call. This satisfies the condition for [Base] level of Exception Handling.'}, 'id': 'call_zZX1FnjTJUuLWFd6pHo1TjxM'}, {'name': 'normalized_output', 'args': {'vul': '#[Base]Reentrancy Attacks', 'vul_location': 'contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens', 'vul_analysis': '1. The function swapTokensForEth contains an external call to uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which satisfies the condition for [Base] level of Reentrancy Attacks.'}, 'id': 'call_lm4Fyqf6fJECMd1GCf2uT0Hj'}, {'name': 'normalized_output', 'args': {'vul': '#[Base]Reentrancy Attacks', 'vul_location': 'contract PERPLEXITY - function sendETHToFee - _marketingAddress.transfer', 'vul_analysis': '1. The function sendETHToFee contains an external call to _marketingAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.'}, 'id': 'call_OoKXm2CuzQ3BKCGJ3OCOqbgQ'}, {'name': 'normalized_output', 'args': {'vul': '#[Base]Reentrancy Attacks', 'vul_location': 'contract PERPLEXITY - function sendETHToFee - _developmentAddress.transfer', 'vul_analysis': '1. The function sendETHToFee contains an external call to _developmentAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.'}, 'id': 'call_3BCxgqLiRcClJDtCeJDrkLyU'}] usage_metadata={'input_tokens': 6901, 'output_tokens': 390, 'total_tokens': 7291}
+[['#[Base]Exception Handling', 'contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens'], ['#[Base]Reentrancy Attacks', 'contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens'], ['#[Base]Reentrancy Attacks', 'contract PERPLEXITY - function sendETHToFee - _marketingAddress.transfer'], ['#[Base]Reentrancy Attacks', 'contract PERPLEXITY - function sendETHToFee - _developmentAddress.transfer']]
+[1, 1, 1, 1]
+[0, 1, 1, 1]
+
+
+
+[32mResults Proc: #[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function swapTokensForEth - uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens
+Analysis: 1. The function swapTokensForEth contains an external call to uniswapV2Router.swapExactTokensForETHSupportingFeeOnTransferTokens, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+#[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function sendETHToFee - _marketingAddress.transfer
+Analysis: 1. The function sendETHToFee contains an external call to _marketingAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+#[Base]Reentrancy Attacks
+Location: contract PERPLEXITY - function sendETHToFee - _developmentAddress.transfer
+Analysis: 1. The function sendETHToFee contains an external call to _developmentAddress.transfer, which satisfies the condition for [Base] level of Reentrancy Attacks.
+
+[39m
+
+[31mLLM Response: ['#[Base]Reentrancy Attacks', '#[Base]Reentrancy Attacks', '#[Base]Reentrancy Attacks'][39m
+

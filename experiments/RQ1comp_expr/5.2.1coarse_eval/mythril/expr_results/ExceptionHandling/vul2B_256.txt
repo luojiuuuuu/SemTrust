@@ -1,0 +1,51 @@
+==== Dependence on predictable environment variable ====
+SWC ID: 120
+Severity: Low
+Contract: CoFiToken
+Function name: getPriorVotes(address,uint256)
+PC address: 4376
+Estimated Gas Usage: 332 - 427
+A control flow decision is made based on The block.number environment variable.
+The block.number environment variable is used to determine a control flow decision. Note that the values of variables like coinbase, gaslimit, block number and timestamp are predictable and can be manipulated by a malicious miner. Also keep in mind that attackers know hashes of earlier blocks. Don't use any of those environment variables as sources of randomness and be aware that use of these variables introduces a certain level of trust into miners.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_256.sol:918
+
+require(blockNumber < block.number, "CoFi::getPriorVotes: not yet determined")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: getPriorVotes(address,uint256), txdata: 0x782d6fe140404040404040404040404010004040802080000280404001800240010001004040404040404040404040404040404040404040404040404040404040404040, value: 0x0
+
+==== Dependence on predictable environment variable ====
+SWC ID: 116
+Severity: Low
+Contract: CoFiToken
+Function name: delegateBySig(address,uint256,uint256,uint8,bytes32,bytes32)
+PC address: 7984
+Estimated Gas Usage: 13865 - 72108
+A control flow decision is made based on The block.timestamp environment variable.
+The block.timestamp environment variable is used to determine a control flow decision. Note that the values of variables like coinbase, gaslimit, block number and timestamp are predictable and can be manipulated by a malicious miner. Also keep in mind that attackers know hashes of earlier blocks. Don't use any of those environment variables as sources of randomness and be aware that use of these variables introduces a certain level of trust into miners.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_256.sol:888
+
+require(now <= expiry, "CoFi::delegateBySig: signature expired")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: delegateBySig(address,uint256,uint256,uint8,bytes32,bytes32), txdata: 0xc3cda520000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000104004004000400000200400014020001000008008000180400001804000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', 0, 112153799487358939882617589627455536223025703837452756631026567483506688, 0, '0000000000000000000000000000000000000000000000000000000000000000', '0000000000000000000000000000000000000000000000000000000000000000'), value: 0x0
+
+

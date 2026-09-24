@@ -1,0 +1,1945 @@
+The token has not been saved to the git credentials helper. Pass `add_to_git_credential=True` in this function directly or `--add-to-git-credential` if using via `huggingface-cli` if you want to set the git credential as well.
+Token is valid (permission: read).
+Your token has been saved to C:\Users\Lenovo\.cache\huggingface\token
+Login successful
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+/**
+ *Submitted for verification at Etherscan.io on 2020-10-17
+*/
+
+// File: contracts\ComptrollerInterface.sol
+
+pragma solidity ^0.5.16;
+
+contract ComptrollerInterface {
+    /// @notice Indicator that this is a Comptroller contract (for inspection)
+    bool public constant isComptroller = true;
+
+    /*** Assets You Are In ***/
+
+    function enterMarkets(address[] calldata cTokens) external returns (uint[] memory);
+    function exitMarket(address cToken) external returns (uint);
+
+    /*** Policy Hooks ***/
+
+    function mintAllowed(address cToken, address minter, uint mintAmount) external returns (uint);
+    function mintVerify(address cToken, address minter, uint mintAmount, uint mintTokens) external;
+
+    function redeemAllowed(address cToken, address redeemer, uint redeemTokens) external returns (uint);
+    function redeemVerify(address cToken, address redeemer, uint redeemAmount, uint redeemTokens) external;
+
+    function borrowAllowed(address cToken, address borrower, uint borrowAmount) external returns (uint);
+    function borrowVerify(address cToken, address borrower, uint borrowAmount) external;
+
+    function repayBorrowAllowed(
+        address cToken,
+        address payer,
+        address borrower,
+        uint repayAmount) external returns (uint);
+    function repayBorrowVerify(
+        address cToken,
+        address payer,
+        address borrower,
+        uint repayAmount,
+        uint borrowerIndex) external;
+
+    function liquidateBorrowAllowed(
+        address cTokenBorrowed,
+        address cTokenCollateral,
+        address liquidator,
+        address borrower,
+        uint repayAmount) external returns (uint);
+    function liquidateBorrowVerify(
+        address cTokenBorrowed,
+        address cTokenCollateral,
+        address liquidator,
+        address borrower,
+        uint repayAmount,
+        uint seizeTokens) external;
+
+    function seizeAllowed(
+        address cTokenCollateral,
+        address cTokenBorrowed,
+        address liquidator,
+        address borrower,
+        uint seizeTokens) external returns (uint);
+    function seizeVerify(
+        address cTokenCollateral,
+        address cTokenBorrowed,
+        address liquidator,
+        address borrower,
+        uint seizeTokens) external;
+
+    function transferAllowed(address cToken, address src, address dst, uint transferTokens) external returns (uint);
+    function transferVerify(address cToken, address src, address dst, uint transferTokens) external;
+
+    /*** Liquidity/Liquidation Calculations ***/
+
+    function liquidateCalculateSeizeTokens(
+        address cTokenBorrowed,
+        address cTokenCollateral,
+        uint repayAmount) external view returns (uint, uint);
+}
+
+// File: contracts\InterestRateModel.sol
+
+pragma solidity ^0.5.16;
+
+/**
+  * @title Compound's InterestRateModel Interface
+  * @author Compound
+  */
+contract InterestRateModel {
+    /// @notice Indicator that this is an InterestRateModel contract (for inspection)
+    bool public constant isInterestRateModel = true;
+
+    /**
+      * @notice Calculates the current borrow interest rate per block
+      * @param cash The total amount of cash the market has
+      * @param borrows The total amount of borrows the market has outstanding
+      * @param reserves The total amount of reserves the market has
+      * @return The borrow rate per block (as a percentage, and scaled by 1e18)
+      */
+    function getBorrowRate(uint cash, uint borrows, uint reserves) external view returns (uint);
+
+    /**
+      * @notice Calculates the current supply interest rate per block
+      * @param cash The total amount of cash the market has
+      * @param borrows The total amount of borrows the market has outstanding
+      * @param reserves The total amount of reserves the market has
+      * @param reserveFactorMantissa The current reserve factor the market has
+      * @return The supply rate per block (as a percentage, and scaled by 1e18)
+      */
+    function getSupplyRate(uint cash, uint borrows, uint reserves, uint reserveFactorMantissa) external view returns (uint);
+
+}
+
+// File: contracts\CTokenInterfaces.sol
+
+pragma solidity ^0.5.16;
+
+
+
+contract CTokenStorage {
+    /**
+     * @dev Guard variable for re-entrancy checks
+     */
+    bool internal _notEntered;
+
+    /**
+     * @notice EIP-20 token name for this token
+     */
+    string public name;
+
+    /**
+     * @notice EIP-20 token symbol for this token
+     */
+    string public symbol;
+
+    /**
+     * @notice EIP-20 token decimals for this token
+     */
+    uint8 public decimals;
+
+    /**
+     * @notice Maximum borrow rate that can ever be applied (.0005% / block)
+     */
+
+    uint internal constant borrowRateMaxMantissa = 0.0005e16;
+
+    /**
+     * @notice Maximum fraction of interest that can be set aside for reserves
+     */
+    uint internal constant reserveFactorMaxMantissa = 1e18;
+
+    /**
+     * @notice Administrator for this contract
+     */
+    address payable public admin;
+
+    /**
+     * @notice Pending administrator for this contract
+     */
+    address payable public pendingAdmin;
+
+    /**
+     * @notice Contract which oversees inter-cToken operations
+     */
+    ComptrollerInterface public comptroller;
+
+    /**
+     * @notice Model which tells what the current interest rate should be
+     */
+    InterestRateModel public interestRateModel;
+
+    /**
+     * @notice Initial exchange rate used when minting the first CTokens (used when totalSupply = 0)
+     */
+    uint internal initialExchangeRateMantissa;
+
+    /**
+     * @notice Fraction of interest currently set aside for reserves
+     */
+    uint public reserveFactorMantissa;
+
+    /**
+     * @notice Block number that interest was last accrued at
+     */
+    uint public accrualBlockNumber;
+
+    /**
+     * @notice Accumulator of the total earned interest rate since the opening of the market
+     */
+    uint public borrowIndex;
+
+    /**
+     * @notice Total amount of outstanding borrows of the underlying in this market
+     */
+    uint public totalBorrows;
+
+    /**
+     * @notice Total amount of reserves of the underlying held in this market
+     */
+    uint public totalReserves;
+
+    /**
+     * @notice Total number of tokens in circulation
+     */
+    uint public totalSupply;
+
+    /**
+     * @notice Official record of token balances for each account
+     */
+    mapping (address => uint) internal accountTokens;
+
+    /**
+     * @notice Approved token transfer amounts on behalf of others
+     */
+    mapping (address => mapping (address => uint)) internal transferAllowances;
+
+    /**
+     * @notice Container for borrow balance information
+     * @member principal Total balance (with accrued interest), after applying the most recent balance-changing action
+     * @member interestIndex Global borrowIndex as of the most recent balance-changing action
+     */
+    struct BorrowSnapshot {
+        uint principal;
+        uint interestIndex;
+    }
+
+    /**
+     * @notice Mapping of account addresses to outstanding borrow balances
+     */
+    mapping(address => BorrowSnapshot) internal accountBorrows;
+}
+
+contract CTokenInterface is CTokenStorage {
+    /**
+     * @notice Indicator that this is a CToken contract (for inspection)
+     */
+    bool public constant isCToken = true;
+
+
+    /*** Market Events ***/
+
+    /**
+     * @notice Event emitted when interest is accrued
+     */
+    event AccrueInterest(uint cashPrior, uint interestAccumulated, uint borrowIndex, uint totalBorrows);
+
+    /**
+     * @notice Event emitted when tokens are minted
+     */
+    event Mint(address minter, uint mintAmount, uint mintTokens);
+
+    /**
+     * @notice Event emitted when tokens are redeemed
+     */
+    event Redeem(address redeemer, uint redeemAmount, uint redeemTokens);
+
+    /**
+     * @notice Event emitted when underlying is borrowed
+     */
+    event Borrow(address borrower, uint borrowAmount, uint accountBorrows, uint totalBorrows);
+
+    /**
+     * @notice Event emitted when a borrow is repaid
+     */
+    event RepayBorrow(address payer, address borrower, uint repayAmount, uint accountBorrows, uint totalBorrows);
+
+    /**
+     * @notice Event emitted when a borrow is liquidated
+     */
+    event LiquidateBorrow(address liquidator, address borrower, uint repayAmount, address cTokenCollateral, uint seizeTokens);
+
+
+    /*** Admin Events ***/
+
+    /**
+     * @notice Event emitted when pendingAdmin is changed
+     */
+    event NewPendingAdmin(address oldPendingAdmin, address newPendingAdmin);
+
+    /**
+     * @notice Event emitted when pendingAdmin is accepted, which means admin is updated
+     */
+    event NewAdmin(address oldAdmin, address newAdmin);
+
+    /**
+     * @notice Event emitted when comptroller is changed
+     */
+    event NewComptroller(ComptrollerInterface oldComptroller, ComptrollerInterface newComptroller);
+
+    /**
+     * @notice Event emitted when interestRateModel is changed
+     */
+    event NewMarketInterestRateModel(InterestRateModel oldInterestRateModel, InterestRateModel newInterestRateModel);
+
+    /**
+     * @notice Event emitted when the reserve factor is changed
+     */
+    event NewReserveFactor(uint oldReserveFactorMantissa, uint newReserveFactorMantissa);
+
+    /**
+     * @notice Event emitted when the reserves are added
+     */
+    event ReservesAdded(address benefactor, uint addAmount, uint newTotalReserves);
+
+    /**
+     * @notice Event emitted when the reserves are reduced
+     */
+    event ReservesReduced(address admin, uint reduceAmount, uint newTotalReserves);
+
+    /**
+     * @notice EIP20 Transfer event
+     */
+    event Transfer(address indexed from, address indexed to, uint amount);
+
+    /**
+     * @notice EIP20 Approval event
+     */
+    event Approval(address indexed owner, address indexed spender, uint amount);
+
+    /**
+     * @notice Failure event
+     */
+    event Failure(uint error, uint info, uint detail);
+
+
+    /*** User Interface ***/
+
+    function transfer(address dst, uint amount) external returns (bool);
+    function transferFrom(address src, address dst, uint amount) external returns (bool);
+    function approve(address spender, uint amount) external returns (bool);
+    function allowance(address owner, address spender) external view returns (uint);
+    function balanceOf(address owner) external view returns (uint);
+    function balanceOfUnderlying(address owner) external returns (uint);
+    function getAccountSnapshot(address account) external view returns (uint, uint, uint, uint);
+    function borrowRatePerBlock() external view returns (uint);
+    function supplyRatePerBlock() external view returns (uint);
+    function totalBorrowsCurrent() external returns (uint);
+    function borrowBalanceCurrent(address account) external returns (uint);
+    function borrowBalanceStored(address account) public view returns (uint);
+    function exchangeRateCurrent() public returns (uint);
+    function exchangeRateStored() public view returns (uint);
+    function getCash() external view returns (uint);
+    function accrueInterest() public returns (uint);
+    function seize(address liquidator, address borrower, uint seizeTokens) external returns (uint);
+
+
+    /*** Admin Functions ***/
+
+    function _setPendingAdmin(address payable newPendingAdmin) external returns (uint);
+    function _acceptAdmin() external returns (uint);
+    function _setComptroller(ComptrollerInterface newComptroller) public returns (uint);
+    function _setReserveFactor(uint newReserveFactorMantissa) external returns (uint);
+    function _reduceReserves(uint reduceAmount) external returns (uint);
+    function _setInterestRateModel(InterestRateModel newInterestRateModel) public returns (uint);
+}
+
+contract CErc20Storage {
+    /**
+     * @notice Underlying asset for this CToken
+     */
+    address public underlying;
+}
+
+contract CErc20Interface is CErc20Storage {
+
+    /*** User Interface ***/
+
+    function mint(uint mintAmount) external returns (uint);
+    function redeem(uint redeemTokens) external returns (uint);
+    function redeemUnderlying(uint redeemAmount) external returns (uint);
+    function borrow(uint borrowAmount) external returns (uint);
+    function repayBorrow(uint repayAmount) external returns (uint);
+    function repayBorrowBehalf(address borrower, uint repayAmount) external returns (uint);
+    function liquidateBorrow(address borrower, uint repayAmount, CTokenInterface cTokenCollateral) external returns (uint);
+
+
+    /*** Admin Functions ***/
+
+    function _addReserves(uint addAmount) external returns (uint);
+}
+
+contract CDelegationStorage {
+    /**
+     * @notice Implementation address for this contract
+     */
+    address public implementation;
+}
+
+contract CDelegatorInterface is CDelegationStorage {
+    /**
+     * @notice Emitted when implementation is changed
+     */
+    event NewImplementation(address oldImplementation, address newImplementation);
+
+    /**
+     * @notice Called by the admin to update the implementation of the delegator
+     * @param implementation_ The address of the new implementation for delegation
+     * @param allowResign Flag to indicate whether to call _resignImplementation on the old implementation
+     * @param becomeImplementationData The encoded bytes data to be passed to _becomeImplementation
+     */
+    function _setImplementation(address implementation_, bool allowResign, bytes memory becomeImplementationData) public;
+}
+
+contract CDelegateInterface is CDelegationStorage {
+    /**
+     * @notice Called by the delegator on a delegate to initialize it for duty
+     * @dev Should revert if any issues arise which make it unfit for delegation
+     * @param data The encoded bytes data for any initialization
+     */
+    function _becomeImplementation(bytes memory data) public;
+
+    /**
+     * @notice Called by the delegator on a delegate to forfeit its responsibility
+     */
+    function _resignImplementation() public;
+}
+
+// File: contracts\CErc20Delegator.sol
+
+pragma solidity ^0.5.16;
+
+
+/**
+ * @title Compound's CErc20Delegator Contract
+ * @notice CTokens which wrap an EIP-20 underlying and delegate to an implementation
+ * @author Compound
+ */
+contract CErc20Delegator is CTokenInterface, CErc20Interface, CDelegatorInterface {
+    /**
+     * @notice Construct a new money market
+     * @param underlying_ The address of the underlying asset
+     * @param comptroller_ The address of the Comptroller
+     * @param interestRateModel_ The address of the interest rate model
+     * @param initialExchangeRateMantissa_ The initial exchange rate, scaled by 1e18
+     * @param name_ ERC-20 name of this token
+     * @param symbol_ ERC-20 symbol of this token
+     * @param decimals_ ERC-20 decimal precision of this token
+     * @param admin_ Address of the administrator of this token
+     * @param implementation_ The address of the implementation the contract delegates to
+     * @param becomeImplementationData The encoded args for becomeImplementation
+     */
+    constructor(address underlying_,
+                ComptrollerInterface comptroller_,
+                InterestRateModel interestRateModel_,
+                uint initialExchangeRateMantissa_,
+                string memory name_,
+                string memory symbol_,
+                uint8 decimals_,
+                address payable admin_,
+                address implementation_,
+                bytes memory becomeImplementationData) public {
+        // Creator of the contract is admin during initialization
+        admin = msg.sender;
+
+        // First delegate gets to initialize the delegator (i.e. storage contract)
+        delegateTo(implementation_, abi.encodeWithSignature("initialize(address,address,address,uint256,string,string,uint8)",
+                                                            underlying_,
+                                                            comptroller_,
+                                                            interestRateModel_,
+                                                            initialExchangeRateMantissa_,
+                                                            name_,
+                                                            symbol_,
+                                                            decimals_));
+
+        // New implementations always get set via the settor (post-initialize)
+        _setImplementation(implementation_, false, becomeImplementationData);
+
+        // Set the proper admin now that initialization is done
+        admin = admin_;
+    }
+
+    /**
+     * @notice Called by the admin to update the implementation of the delegator
+     * @param implementation_ The address of the new implementation for delegation
+     * @param allowResign Flag to indicate whether to call _resignImplementation on the old implementation
+     * @param becomeImplementationData The encoded bytes data to be passed to _becomeImplementation
+     */
+    function _setImplementation(address implementation_, bool allowResign, bytes memory becomeImplementationData) public {
+        require(msg.sender == admin, "CErc20Delegator::_setImplementation: Caller must be admin");
+
+        if (allowResign) {
+            delegateToImplementation(abi.encodeWithSignature("_resignImplementation()"));
+        }
+
+        address oldImplementation = implementation;
+        implementation = implementation_;
+
+        delegateToImplementation(abi.encodeWithSignature("_becomeImplementation(bytes)", becomeImplementationData));
+
+        emit NewImplementation(oldImplementation, implementation);
+    }
+
+    /**
+     * @notice Sender supplies assets into the market and receives cTokens in exchange
+     * @dev Accrues interest whether or not the operation succeeds, unless reverted
+     * @param mintAmount The amount of the underlying asset to supply
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function mint(uint mintAmount) external returns (uint) {
+        mintAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Sender redeems cTokens in exchange for the underlying asset
+     * @dev Accrues interest whether or not the operation succeeds, unless reverted
+     * @param redeemTokens The number of cTokens to redeem into underlying
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function redeem(uint redeemTokens) external returns (uint) {
+        redeemTokens; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Sender redeems cTokens in exchange for a specified amount of underlying asset
+     * @dev Accrues interest whether or not the operation succeeds, unless reverted
+     * @param redeemAmount The amount of underlying to redeem
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function redeemUnderlying(uint redeemAmount) external returns (uint) {
+        redeemAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+      * @notice Sender borrows assets from the protocol to their own address
+      * @param borrowAmount The amount of the underlying asset to borrow
+      * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+      */
+    function borrow(uint borrowAmount) external returns (uint) {
+        borrowAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Sender repays their own borrow
+     * @param repayAmount The amount to repay
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function repayBorrow(uint repayAmount) external returns (uint) {
+        repayAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Sender repays a borrow belonging to borrower
+     * @param borrower the account with the debt being payed off
+     * @param repayAmount The amount to repay
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function repayBorrowBehalf(address borrower, uint repayAmount) external returns (uint) {
+        borrower; repayAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice The sender liquidates the borrowers collateral.
+     *  The collateral seized is transferred to the liquidator.
+     * @param borrower The borrower of this cToken to be liquidated
+     * @param cTokenCollateral The market in which to seize collateral from the borrower
+     * @param repayAmount The amount of the underlying borrowed asset to repay
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function liquidateBorrow(address borrower, uint repayAmount, CTokenInterface cTokenCollateral) external returns (uint) {
+        borrower; repayAmount; cTokenCollateral; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Transfer `amount` tokens from `msg.sender` to `dst`
+     * @param dst The address of the destination account
+     * @param amount The number of tokens to transfer
+     * @return Whether or not the transfer succeeded
+     */
+    function transfer(address dst, uint amount) external returns (bool) {
+        dst; amount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Transfer `amount` tokens from `src` to `dst`
+     * @param src The address of the source account
+     * @param dst The address of the destination account
+     * @param amount The number of tokens to transfer
+     * @return Whether or not the transfer succeeded
+     */
+    function transferFrom(address src, address dst, uint256 amount) external returns (bool) {
+        src; dst; amount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Approve `spender` to transfer up to `amount` from `src`
+     * @dev This will overwrite the approval amount for `spender`
+     *  and is subject to issues noted [here](https://eips.ethereum.org/EIPS/eip-20#approve)
+     * @param spender The address of the account which may transfer tokens
+     * @param amount The number of tokens that are approved (-1 means infinite)
+     * @return Whether or not the approval succeeded
+     */
+    function approve(address spender, uint256 amount) external returns (bool) {
+        spender; amount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Get the current allowance from `owner` for `spender`
+     * @param owner The address of the account which owns the tokens to be spent
+     * @param spender The address of the account which may transfer tokens
+     * @return The number of tokens allowed to be spent (-1 means infinite)
+     */
+    function allowance(address owner, address spender) external view returns (uint) {
+        owner; spender; // Shh
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Get the token balance of the `owner`
+     * @param owner The address of the account to query
+     * @return The number of tokens owned by `owner`
+     */
+    function balanceOf(address owner) external view returns (uint) {
+        owner; // Shh
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Get the underlying balance of the `owner`
+     * @dev This also accrues interest in a transaction
+     * @param owner The address of the account to query
+     * @return The amount of underlying owned by `owner`
+     */
+    function balanceOfUnderlying(address owner) external returns (uint) {
+        owner; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Get a snapshot of the account's balances, and the cached exchange rate
+     * @dev This is used by comptroller to more efficiently perform liquidity checks.
+     * @param account Address of the account to snapshot
+     * @return (possible error, token balance, borrow balance, exchange rate mantissa)
+     */
+    function getAccountSnapshot(address account) external view returns (uint, uint, uint, uint) {
+        account; // Shh
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Returns the current per-block borrow interest rate for this cToken
+     * @return The borrow interest rate per block, scaled by 1e18
+     */
+    function borrowRatePerBlock() external view returns (uint) {
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Returns the current per-block supply interest rate for this cToken
+     * @return The supply interest rate per block, scaled by 1e18
+     */
+    function supplyRatePerBlock() external view returns (uint) {
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Returns the current total borrows plus accrued interest
+     * @return The total borrows with interest
+     */
+    function totalBorrowsCurrent() external returns (uint) {
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Accrue interest to updated borrowIndex and then calculate account's borrow balance using the updated borrowIndex
+     * @param account The address whose balance should be calculated after updating borrowIndex
+     * @return The calculated balance
+     */
+    function borrowBalanceCurrent(address account) external returns (uint) {
+        account; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Return the borrow balance of account based on stored data
+     * @param account The address whose balance should be calculated
+     * @return The calculated balance
+     */
+    function borrowBalanceStored(address account) public view returns (uint) {
+        account; // Shh
+        delegateToViewAndReturn();
+    }
+
+   /**
+     * @notice Accrue interest then return the up-to-date exchange rate
+     * @return Calculated exchange rate scaled by 1e18
+     */
+    function exchangeRateCurrent() public returns (uint) {
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Calculates the exchange rate from the underlying to the CToken
+     * @dev This function does not accrue interest before calculating the exchange rate
+     * @return Calculated exchange rate scaled by 1e18
+     */
+    function exchangeRateStored() public view returns (uint) {
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Get cash balance of this cToken in the underlying asset
+     * @return The quantity of underlying asset owned by this contract
+     */
+    function getCash() external view returns (uint) {
+        delegateToViewAndReturn();
+    }
+
+    /**
+      * @notice Applies accrued interest to total borrows and reserves.
+      * @dev This calculates interest accrued from the last checkpointed block
+      *      up to the current block and writes new checkpoint to storage.
+      */
+    function accrueInterest() public returns (uint) {
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Transfers collateral tokens (this market) to the liquidator.
+     * @dev Will fail unless called by another cToken during the process of liquidation.
+     *  Its absolutely critical to use msg.sender as the borrowed cToken and not a parameter.
+     * @param liquidator The account receiving seized collateral
+     * @param borrower The account having collateral seized
+     * @param seizeTokens The number of cTokens to seize
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function seize(address liquidator, address borrower, uint seizeTokens) external returns (uint) {
+        liquidator; borrower; seizeTokens; // Shh
+        delegateAndReturn();
+    }
+
+    /*** Admin Functions ***/
+
+    /**
+      * @notice Begins transfer of admin rights. The newPendingAdmin must call `_acceptAdmin` to finalize the transfer.
+      * @dev Admin function to begin change of admin. The newPendingAdmin must call `_acceptAdmin` to finalize the transfer.
+      * @param newPendingAdmin New pending admin.
+      * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+      */
+    function _setPendingAdmin(address payable newPendingAdmin) external returns (uint) {
+        newPendingAdmin; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+      * @notice Sets a new comptroller for the market
+      * @dev Admin function to set a new comptroller
+      * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+      */
+    function _setComptroller(ComptrollerInterface newComptroller) public returns (uint) {
+        newComptroller; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+      * @notice accrues interest and sets a new reserve factor for the protocol using _setReserveFactorFresh
+      * @dev Admin function to accrue interest and set a new reserve factor
+      * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+      */
+    function _setReserveFactor(uint newReserveFactorMantissa) external returns (uint) {
+        newReserveFactorMantissa; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+      * @notice Accepts transfer of admin rights. msg.sender must be pendingAdmin
+      * @dev Admin function for pending admin to accept role and update admin
+      * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+      */
+    function _acceptAdmin() external returns (uint) {
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Accrues interest and adds reserves by transferring from admin
+     * @param addAmount Amount of reserves to add
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function _addReserves(uint addAmount) external returns (uint) {
+        addAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Accrues interest and reduces reserves by transferring to admin
+     * @param reduceAmount Amount of reduction to reserves
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function _reduceReserves(uint reduceAmount) external returns (uint) {
+        reduceAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Accrues interest and updates the interest rate model using _setInterestRateModelFresh
+     * @dev Admin function to accrue interest and update the interest rate model
+     * @param newInterestRateModel the new interest rate model to use
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function _setInterestRateModel(InterestRateModel newInterestRateModel) public returns (uint) {
+        newInterestRateModel; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Internal method to delegate execution to another contract
+     * @dev It returns to the external caller whatever the implementation returns or forwards reverts
+     * @param callee The contract to delegatecall
+     * @param data The raw data to delegatecall
+     * @return The returned bytes from the delegatecall
+     */
+    function delegateTo(address callee, bytes memory data) internal returns (bytes memory) {
+        (bool success, bytes memory returnData) = (false, bytes(msg.data));
+	 callee.delegatecall(data);	//inject UNHANDLED EXCEPTION
+
+        assembly {
+            if eq(success, 0) {
+                revert(add(returnData, 0x20), returndatasize)
+            }
+        }
+        return returnData;
+    }
+
+    /**
+     * @notice Delegates execution to the implementation contract
+     * @dev It returns to the external caller whatever the implementation returns or forwards reverts
+     * @param data The raw data to delegatecall
+     * @return The returned bytes from the delegatecall
+     */
+    function delegateToImplementation(bytes memory data) public returns (bytes memory) {
+        return delegateTo(implementation, data);
+    }
+
+    /**
+     * @notice Delegates execution to an implementation contract
+     * @dev It returns to the external caller whatever the implementation returns or forwards reverts
+     *  There are an additional 2 prefix uints from the wrapper returndata, which we ignore since we make an extra hop.
+     * @param data The raw data to delegatecall
+     * @return The returned bytes from the delegatecall
+     */
+    function delegateToViewImplementation(bytes memory data) public view returns (bytes memory) {
+        (bool success, bytes memory returnData) = address(this).staticcall(abi.encodeWithSignature("delegateToImplementation(bytes)", data));
+        assembly {
+            if eq(success, 0) {
+                revert(add(returnData, 0x20), returndatasize)
+            }
+        }
+        return abi.decode(returnData, (bytes));
+    }
+
+    function delegateToViewAndReturn() private view returns (bytes memory) {
+        (bool success, ) = address(this).staticcall(abi.encodeWithSignature("delegateToImplementation(bytes)", msg.data));
+
+        assembly {
+            let free_mem_ptr := mload(0x40)
+            returndatacopy(free_mem_ptr, 0, returndatasize)
+
+            switch success
+            case 0 { revert(free_mem_ptr, returndatasize) }
+            default { return(add(free_mem_ptr, 0x40), returndatasize) }
+        }
+    }
+
+    function delegateAndReturn() private returns (bytes memory) {
+        (bool success, ) = (false, bytes(msg.data));
+	 implementation.delegatecall(msg.data);	//inject UNHANDLED EXCEPTION
+
+
+        assembly {
+            let free_mem_ptr := mload(0x40)
+            returndatacopy(free_mem_ptr, 0, returndatasize)
+
+            switch success
+            case 0 { revert(free_mem_ptr, returndatasize) }
+            default { return(free_mem_ptr, returndatasize) }
+        }
+    }
+
+    /**
+     * @notice Delegates execution to an implementation contract
+     * @dev It returns to the external caller whatever the implementation returns or forwards reverts
+     */
+    function () external payable {
+        require(msg.value == 0,"CErc20Delegator:fallback: cannot send value to fallback");
+
+        // delegate all other functions to current implementation
+        delegateAndReturn();
+    }
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+[32mThink: The contract is too long to analyze.[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+/**
+ *Submitted for verification at Etherscan.io on 2020-10-17
+*/
+
+// File: contracts\ComptrollerInterface.sol
+
+pragma solidity ^0.5.16;
+
+contract ComptrollerInterface {
+    /// @notice Indicator that this is a Comptroller contract (for inspection)
+    bool public constant isComptroller = true;
+
+    /*** Assets You Are In ***/
+
+    function enterMarkets(address[] calldata cTokens) external returns (uint[] memory);
+    function exitMarket(address cToken) external returns (uint);
+
+    /*** Policy Hooks ***/
+
+    function mintAllowed(address cToken, address minter, uint mintAmount) external returns (uint);
+    function mintVerify(address cToken, address minter, uint mintAmount, uint mintTokens) external;
+
+    function redeemAllowed(address cToken, address redeemer, uint redeemTokens) external returns (uint);
+    function redeemVerify(address cToken, address redeemer, uint redeemAmount, uint redeemTokens) external;
+
+    function borrowAllowed(address cToken, address borrower, uint borrowAmount) external returns (uint);
+    function borrowVerify(address cToken, address borrower, uint borrowAmount) external;
+
+    function repayBorrowAllowed(
+        address cToken,
+        address payer,
+        address borrower,
+        uint repayAmount) external returns (uint);
+    function repayBorrowVerify(
+        address cToken,
+        address payer,
+        address borrower,
+        uint repayAmount,
+        uint borrowerIndex) external;
+
+    function liquidateBorrowAllowed(
+        address cTokenBorrowed,
+        address cTokenCollateral,
+        address liquidator,
+        address borrower,
+        uint repayAmount) external returns (uint);
+    function liquidateBorrowVerify(
+        address cTokenBorrowed,
+        address cTokenCollateral,
+        address liquidator,
+        address borrower,
+        uint repayAmount,
+        uint seizeTokens) external;
+
+    function seizeAllowed(
+        address cTokenCollateral,
+        address cTokenBorrowed,
+        address liquidator,
+        address borrower,
+        uint seizeTokens) external returns (uint);
+    function seizeVerify(
+        address cTokenCollateral,
+        address cTokenBorrowed,
+        address liquidator,
+        address borrower,
+        uint seizeTokens) external;
+
+    function transferAllowed(address cToken, address src, address dst, uint transferTokens) external returns (uint);
+    function transferVerify(address cToken, address src, address dst, uint transferTokens) external;
+
+    /*** Liquidity/Liquidation Calculations ***/
+
+    function liquidateCalculateSeizeTokens(
+        address cTokenBorrowed,
+        address cTokenCollateral,
+        uint repayAmount) external view returns (uint, uint);
+}
+
+// File: contracts\InterestRateModel.sol
+
+pragma solidity ^0.5.16;
+
+/**
+  * @title Compound's InterestRateModel Interface
+  * @author Compound
+  */
+contract InterestRateModel {
+    /// @notice Indicator that this is an InterestRateModel contract (for inspection)
+    bool public constant isInterestRateModel = true;
+
+    /**
+      * @notice Calculates the current borrow interest rate per block
+      * @param cash The total amount of cash the market has
+      * @param borrows The total amount of borrows the market has outstanding
+      * @param reserves The total amount of reserves the market has
+      * @return The borrow rate per block (as a percentage, and scaled by 1e18)
+      */
+    function getBorrowRate(uint cash, uint borrows, uint reserves) external view returns (uint);
+
+    /**
+      * @notice Calculates the current supply interest rate per block
+      * @param cash The total amount of cash the market has
+      * @param borrows The total amount of borrows the market has outstanding
+      * @param reserves The total amount of reserves the market has
+      * @param reserveFactorMantissa The current reserve factor the market has
+      * @return The supply rate per block (as a percentage, and scaled by 1e18)
+      */
+    function getSupplyRate(uint cash, uint borrows, uint reserves, uint reserveFactorMantissa) external view returns (uint);
+
+}
+
+// File: contracts\CTokenInterfaces.sol
+
+pragma solidity ^0.5.16;
+
+
+
+contract CTokenStorage {
+    /**
+     * @dev Guard variable for re-entrancy checks
+     */
+    bool internal _notEntered;
+
+    /**
+     * @notice EIP-20 token name for this token
+     */
+    string public name;
+
+    /**
+     * @notice EIP-20 token symbol for this token
+     */
+    string public symbol;
+
+    /**
+     * @notice EIP-20 token decimals for this token
+     */
+    uint8 public decimals;
+
+    /**
+     * @notice Maximum borrow rate that can ever be applied (.0005% / block)
+     */
+
+    uint internal constant borrowRateMaxMantissa = 0.0005e16;
+
+    /**
+     * @notice Maximum fraction of interest that can be set aside for reserves
+     */
+    uint internal constant reserveFactorMaxMantissa = 1e18;
+
+    /**
+     * @notice Administrator for this contract
+     */
+    address payable public admin;
+
+    /**
+     * @notice Pending administrator for this contract
+     */
+    address payable public pendingAdmin;
+
+    /**
+     * @notice Contract which oversees inter-cToken operations
+     */
+    ComptrollerInterface public comptroller;
+
+    /**
+     * @notice Model which tells what the current interest rate should be
+     */
+    InterestRateModel public interestRateModel;
+
+    /**
+     * @notice Initial exchange rate used when minting the first CTokens (used when totalSupply = 0)
+     */
+    uint internal initialExchangeRateMantissa;
+
+    /**
+     * @notice Fraction of interest currently set aside for reserves
+     */
+    uint public reserveFactorMantissa;
+
+    /**
+     * @notice Block number that interest was last accrued at
+     */
+    uint public accrualBlockNumber;
+
+    /**
+     * @notice Accumulator of the total earned interest rate since the opening of the market
+     */
+    uint public borrowIndex;
+
+    /**
+     * @notice Total amount of outstanding borrows of the underlying in this market
+     */
+    uint public totalBorrows;
+
+    /**
+     * @notice Total amount of reserves of the underlying held in this market
+     */
+    uint public totalReserves;
+
+    /**
+     * @notice Total number of tokens in circulation
+     */
+    uint public totalSupply;
+
+    /**
+     * @notice Official record of token balances for each account
+     */
+    mapping (address => uint) internal accountTokens;
+
+    /**
+     * @notice Approved token transfer amounts on behalf of others
+     */
+    mapping (address => mapping (address => uint)) internal transferAllowances;
+
+    /**
+     * @notice Container for borrow balance information
+     * @member principal Total balance (with accrued interest), after applying the most recent balance-changing action
+     * @member interestIndex Global borrowIndex as of the most recent balance-changing action
+     */
+    struct BorrowSnapshot {
+        uint principal;
+        uint interestIndex;
+    }
+
+    /**
+     * @notice Mapping of account addresses to outstanding borrow balances
+     */
+    mapping(address => BorrowSnapshot) internal accountBorrows;
+}
+
+contract CTokenInterface is CTokenStorage {
+    /**
+     * @notice Indicator that this is a CToken contract (for inspection)
+     */
+    bool public constant isCToken = true;
+
+
+    /*** Market Events ***/
+
+    /**
+     * @notice Event emitted when interest is accrued
+     */
+    event AccrueInterest(uint cashPrior, uint interestAccumulated, uint borrowIndex, uint totalBorrows);
+
+    /**
+     * @notice Event emitted when tokens are minted
+     */
+    event Mint(address minter, uint mintAmount, uint mintTokens);
+
+    /**
+     * @notice Event emitted when tokens are redeemed
+     */
+    event Redeem(address redeemer, uint redeemAmount, uint redeemTokens);
+
+    /**
+     * @notice Event emitted when underlying is borrowed
+     */
+    event Borrow(address borrower, uint borrowAmount, uint accountBorrows, uint totalBorrows);
+
+    /**
+     * @notice Event emitted when a borrow is repaid
+     */
+    event RepayBorrow(address payer, address borrower, uint repayAmount, uint accountBorrows, uint totalBorrows);
+
+    /**
+     * @notice Event emitted when a borrow is liquidated
+     */
+    event LiquidateBorrow(address liquidator, address borrower, uint repayAmount, address cTokenCollateral, uint seizeTokens);
+
+
+    /*** Admin Events ***/
+
+    /**
+     * @notice Event emitted when pendingAdmin is changed
+     */
+    event NewPendingAdmin(address oldPendingAdmin, address newPendingAdmin);
+
+    /**
+     * @notice Event emitted when pendingAdmin is accepted, which means admin is updated
+     */
+    event NewAdmin(address oldAdmin, address newAdmin);
+
+    /**
+     * @notice Event emitted when comptroller is changed
+     */
+    event NewComptroller(ComptrollerInterface oldComptroller, ComptrollerInterface newComptroller);
+
+    /**
+     * @notice Event emitted when interestRateModel is changed
+     */
+    event NewMarketInterestRateModel(InterestRateModel oldInterestRateModel, InterestRateModel newInterestRateModel);
+
+    /**
+     * @notice Event emitted when the reserve factor is changed
+     */
+    event NewReserveFactor(uint oldReserveFactorMantissa, uint newReserveFactorMantissa);
+
+    /**
+     * @notice Event emitted when the reserves are added
+     */
+    event ReservesAdded(address benefactor, uint addAmount, uint newTotalReserves);
+
+    /**
+     * @notice Event emitted when the reserves are reduced
+     */
+    event ReservesReduced(address admin, uint reduceAmount, uint newTotalReserves);
+
+    /**
+     * @notice EIP20 Transfer event
+     */
+    event Transfer(address indexed from, address indexed to, uint amount);
+
+    /**
+     * @notice EIP20 Approval event
+     */
+    event Approval(address indexed owner, address indexed spender, uint amount);
+
+    /**
+     * @notice Failure event
+     */
+    event Failure(uint error, uint info, uint detail);
+
+
+    /*** User Interface ***/
+
+    function transfer(address dst, uint amount) external returns (bool);
+    function transferFrom(address src, address dst, uint amount) external returns (bool);
+    function approve(address spender, uint amount) external returns (bool);
+    function allowance(address owner, address spender) external view returns (uint);
+    function balanceOf(address owner) external view returns (uint);
+    function balanceOfUnderlying(address owner) external returns (uint);
+    function getAccountSnapshot(address account) external view returns (uint, uint, uint, uint);
+    function borrowRatePerBlock() external view returns (uint);
+    function supplyRatePerBlock() external view returns (uint);
+    function totalBorrowsCurrent() external returns (uint);
+    function borrowBalanceCurrent(address account) external returns (uint);
+    function borrowBalanceStored(address account) public view returns (uint);
+    function exchangeRateCurrent() public returns (uint);
+    function exchangeRateStored() public view returns (uint);
+    function getCash() external view returns (uint);
+    function accrueInterest() public returns (uint);
+    function seize(address liquidator, address borrower, uint seizeTokens) external returns (uint);
+
+
+    /*** Admin Functions ***/
+
+    function _setPendingAdmin(address payable newPendingAdmin) external returns (uint);
+    function _acceptAdmin() external returns (uint);
+    function _setComptroller(ComptrollerInterface newComptroller) public returns (uint);
+    function _setReserveFactor(uint newReserveFactorMantissa) external returns (uint);
+    function _reduceReserves(uint reduceAmount) external returns (uint);
+    function _setInterestRateModel(InterestRateModel newInterestRateModel) public returns (uint);
+}
+
+contract CErc20Storage {
+    /**
+     * @notice Underlying asset for this CToken
+     */
+    address public underlying;
+}
+
+contract CErc20Interface is CErc20Storage {
+
+    /*** User Interface ***/
+
+    function mint(uint mintAmount) external returns (uint);
+    function redeem(uint redeemTokens) external returns (uint);
+    function redeemUnderlying(uint redeemAmount) external returns (uint);
+    function borrow(uint borrowAmount) external returns (uint);
+    function repayBorrow(uint repayAmount) external returns (uint);
+    function repayBorrowBehalf(address borrower, uint repayAmount) external returns (uint);
+    function liquidateBorrow(address borrower, uint repayAmount, CTokenInterface cTokenCollateral) external returns (uint);
+
+
+    /*** Admin Functions ***/
+
+    function _addReserves(uint addAmount) external returns (uint);
+}
+
+contract CDelegationStorage {
+    /**
+     * @notice Implementation address for this contract
+     */
+    address public implementation;
+}
+
+contract CDelegatorInterface is CDelegationStorage {
+    /**
+     * @notice Emitted when implementation is changed
+     */
+    event NewImplementation(address oldImplementation, address newImplementation);
+
+    /**
+     * @notice Called by the admin to update the implementation of the delegator
+     * @param implementation_ The address of the new implementation for delegation
+     * @param allowResign Flag to indicate whether to call _resignImplementation on the old implementation
+     * @param becomeImplementationData The encoded bytes data to be passed to _becomeImplementation
+     */
+    function _setImplementation(address implementation_, bool allowResign, bytes memory becomeImplementationData) public;
+}
+
+contract CDelegateInterface is CDelegationStorage {
+    /**
+     * @notice Called by the delegator on a delegate to initialize it for duty
+     * @dev Should revert if any issues arise which make it unfit for delegation
+     * @param data The encoded bytes data for any initialization
+     */
+    function _becomeImplementation(bytes memory data) public;
+
+    /**
+     * @notice Called by the delegator on a delegate to forfeit its responsibility
+     */
+    function _resignImplementation() public;
+}
+
+// File: contracts\CErc20Delegator.sol
+
+pragma solidity ^0.5.16;
+
+
+/**
+ * @title Compound's CErc20Delegator Contract
+ * @notice CTokens which wrap an EIP-20 underlying and delegate to an implementation
+ * @author Compound
+ */
+contract CErc20Delegator is CTokenInterface, CErc20Interface, CDelegatorInterface {
+    /**
+     * @notice Construct a new money market
+     * @param underlying_ The address of the underlying asset
+     * @param comptroller_ The address of the Comptroller
+     * @param interestRateModel_ The address of the interest rate model
+     * @param initialExchangeRateMantissa_ The initial exchange rate, scaled by 1e18
+     * @param name_ ERC-20 name of this token
+     * @param symbol_ ERC-20 symbol of this token
+     * @param decimals_ ERC-20 decimal precision of this token
+     * @param admin_ Address of the administrator of this token
+     * @param implementation_ The address of the implementation the contract delegates to
+     * @param becomeImplementationData The encoded args for becomeImplementation
+     */
+    constructor(address underlying_,
+                ComptrollerInterface comptroller_,
+                InterestRateModel interestRateModel_,
+                uint initialExchangeRateMantissa_,
+                string memory name_,
+                string memory symbol_,
+                uint8 decimals_,
+                address payable admin_,
+                address implementation_,
+                bytes memory becomeImplementationData) public {
+        // Creator of the contract is admin during initialization
+        admin = msg.sender;
+
+        // First delegate gets to initialize the delegator (i.e. storage contract)
+        delegateTo(implementation_, abi.encodeWithSignature("initialize(address,address,address,uint256,string,string,uint8)",
+                                                            underlying_,
+                                                            comptroller_,
+                                                            interestRateModel_,
+                                                            initialExchangeRateMantissa_,
+                                                            name_,
+                                                            symbol_,
+                                                            decimals_));
+
+        // New implementations always get set via the settor (post-initialize)
+        _setImplementation(implementation_, false, becomeImplementationData);
+
+        // Set the proper admin now that initialization is done
+        admin = admin_;
+    }
+
+    /**
+     * @notice Called by the admin to update the implementation of the delegator
+     * @param implementation_ The address of the new implementation for delegation
+     * @param allowResign Flag to indicate whether to call _resignImplementation on the old implementation
+     * @param becomeImplementationData The encoded bytes data to be passed to _becomeImplementation
+     */
+    function _setImplementation(address implementation_, bool allowResign, bytes memory becomeImplementationData) public {
+        require(msg.sender == admin, "CErc20Delegator::_setImplementation: Caller must be admin");
+
+        if (allowResign) {
+            delegateToImplementation(abi.encodeWithSignature("_resignImplementation()"));
+        }
+
+        address oldImplementation = implementation;
+        implementation = implementation_;
+
+        delegateToImplementation(abi.encodeWithSignature("_becomeImplementation(bytes)", becomeImplementationData));
+
+        emit NewImplementation(oldImplementation, implementation);
+    }
+
+    /**
+     * @notice Sender supplies assets into the market and receives cTokens in exchange
+     * @dev Accrues interest whether or not the operation succeeds, unless reverted
+     * @param mintAmount The amount of the underlying asset to supply
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function mint(uint mintAmount) external returns (uint) {
+        mintAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Sender redeems cTokens in exchange for the underlying asset
+     * @dev Accrues interest whether or not the operation succeeds, unless reverted
+     * @param redeemTokens The number of cTokens to redeem into underlying
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function redeem(uint redeemTokens) external returns (uint) {
+        redeemTokens; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Sender redeems cTokens in exchange for a specified amount of underlying asset
+     * @dev Accrues interest whether or not the operation succeeds, unless reverted
+     * @param redeemAmount The amount of underlying to redeem
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function redeemUnderlying(uint redeemAmount) external returns (uint) {
+        redeemAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+      * @notice Sender borrows assets from the protocol to their own address
+      * @param borrowAmount The amount of the underlying asset to borrow
+      * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+      */
+    function borrow(uint borrowAmount) external returns (uint) {
+        borrowAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Sender repays their own borrow
+     * @param repayAmount The amount to repay
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function repayBorrow(uint repayAmount) external returns (uint) {
+        repayAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Sender repays a borrow belonging to borrower
+     * @param borrower the account with the debt being payed off
+     * @param repayAmount The amount to repay
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function repayBorrowBehalf(address borrower, uint repayAmount) external returns (uint) {
+        borrower; repayAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice The sender liquidates the borrowers collateral.
+     *  The collateral seized is transferred to the liquidator.
+     * @param borrower The borrower of this cToken to be liquidated
+     * @param cTokenCollateral The market in which to seize collateral from the borrower
+     * @param repayAmount The amount of the underlying borrowed asset to repay
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function liquidateBorrow(address borrower, uint repayAmount, CTokenInterface cTokenCollateral) external returns (uint) {
+        borrower; repayAmount; cTokenCollateral; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Transfer `amount` tokens from `msg.sender` to `dst`
+     * @param dst The address of the destination account
+     * @param amount The number of tokens to transfer
+     * @return Whether or not the transfer succeeded
+     */
+    function transfer(address dst, uint amount) external returns (bool) {
+        dst; amount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Transfer `amount` tokens from `src` to `dst`
+     * @param src The address of the source account
+     * @param dst The address of the destination account
+     * @param amount The number of tokens to transfer
+     * @return Whether or not the transfer succeeded
+     */
+    function transferFrom(address src, address dst, uint256 amount) external returns (bool) {
+        src; dst; amount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Approve `spender` to transfer up to `amount` from `src`
+     * @dev This will overwrite the approval amount for `spender`
+     *  and is subject to issues noted [here](https://eips.ethereum.org/EIPS/eip-20#approve)
+     * @param spender The address of the account which may transfer tokens
+     * @param amount The number of tokens that are approved (-1 means infinite)
+     * @return Whether or not the approval succeeded
+     */
+    function approve(address spender, uint256 amount) external returns (bool) {
+        spender; amount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Get the current allowance from `owner` for `spender`
+     * @param owner The address of the account which owns the tokens to be spent
+     * @param spender The address of the account which may transfer tokens
+     * @return The number of tokens allowed to be spent (-1 means infinite)
+     */
+    function allowance(address owner, address spender) external view returns (uint) {
+        owner; spender; // Shh
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Get the token balance of the `owner`
+     * @param owner The address of the account to query
+     * @return The number of tokens owned by `owner`
+     */
+    function balanceOf(address owner) external view returns (uint) {
+        owner; // Shh
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Get the underlying balance of the `owner`
+     * @dev This also accrues interest in a transaction
+     * @param owner The address of the account to query
+     * @return The amount of underlying owned by `owner`
+     */
+    function balanceOfUnderlying(address owner) external returns (uint) {
+        owner; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Get a snapshot of the account's balances, and the cached exchange rate
+     * @dev This is used by comptroller to more efficiently perform liquidity checks.
+     * @param account Address of the account to snapshot
+     * @return (possible error, token balance, borrow balance, exchange rate mantissa)
+     */
+    function getAccountSnapshot(address account) external view returns (uint, uint, uint, uint) {
+        account; // Shh
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Returns the current per-block borrow interest rate for this cToken
+     * @return The borrow interest rate per block, scaled by 1e18
+     */
+    function borrowRatePerBlock() external view returns (uint) {
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Returns the current per-block supply interest rate for this cToken
+     * @return The supply interest rate per block, scaled by 1e18
+     */
+    function supplyRatePerBlock() external view returns (uint) {
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Returns the current total borrows plus accrued interest
+     * @return The total borrows with interest
+     */
+    function totalBorrowsCurrent() external returns (uint) {
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Accrue interest to updated borrowIndex and then calculate account's borrow balance using the updated borrowIndex
+     * @param account The address whose balance should be calculated after updating borrowIndex
+     * @return The calculated balance
+     */
+    function borrowBalanceCurrent(address account) external returns (uint) {
+        account; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Return the borrow balance of account based on stored data
+     * @param account The address whose balance should be calculated
+     * @return The calculated balance
+     */
+    function borrowBalanceStored(address account) public view returns (uint) {
+        account; // Shh
+        delegateToViewAndReturn();
+    }
+
+   /**
+     * @notice Accrue interest then return the up-to-date exchange rate
+     * @return Calculated exchange rate scaled by 1e18
+     */
+    function exchangeRateCurrent() public returns (uint) {
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Calculates the exchange rate from the underlying to the CToken
+     * @dev This function does not accrue interest before calculating the exchange rate
+     * @return Calculated exchange rate scaled by 1e18
+     */
+    function exchangeRateStored() public view returns (uint) {
+        delegateToViewAndReturn();
+    }
+
+    /**
+     * @notice Get cash balance of this cToken in the underlying asset
+     * @return The quantity of underlying asset owned by this contract
+     */
+    function getCash() external view returns (uint) {
+        delegateToViewAndReturn();
+    }
+
+    /**
+      * @notice Applies accrued interest to total borrows and reserves.
+      * @dev This calculates interest accrued from the last checkpointed block
+      *      up to the current block and writes new checkpoint to storage.
+      */
+    function accrueInterest() public returns (uint) {
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Transfers collateral tokens (this market) to the liquidator.
+     * @dev Will fail unless called by another cToken during the process of liquidation.
+     *  Its absolutely critical to use msg.sender as the borrowed cToken and not a parameter.
+     * @param liquidator The account receiving seized collateral
+     * @param borrower The account having collateral seized
+     * @param seizeTokens The number of cTokens to seize
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function seize(address liquidator, address borrower, uint seizeTokens) external returns (uint) {
+        liquidator; borrower; seizeTokens; // Shh
+        delegateAndReturn();
+    }
+
+    /*** Admin Functions ***/
+
+    /**
+      * @notice Begins transfer of admin rights. The newPendingAdmin must call `_acceptAdmin` to finalize the transfer.
+      * @dev Admin function to begin change of admin. The newPendingAdmin must call `_acceptAdmin` to finalize the transfer.
+      * @param newPendingAdmin New pending admin.
+      * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+      */
+    function _setPendingAdmin(address payable newPendingAdmin) external returns (uint) {
+        newPendingAdmin; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+      * @notice Sets a new comptroller for the market
+      * @dev Admin function to set a new comptroller
+      * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+      */
+    function _setComptroller(ComptrollerInterface newComptroller) public returns (uint) {
+        newComptroller; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+      * @notice accrues interest and sets a new reserve factor for the protocol using _setReserveFactorFresh
+      * @dev Admin function to accrue interest and set a new reserve factor
+      * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+      */
+    function _setReserveFactor(uint newReserveFactorMantissa) external returns (uint) {
+        newReserveFactorMantissa; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+      * @notice Accepts transfer of admin rights. msg.sender must be pendingAdmin
+      * @dev Admin function for pending admin to accept role and update admin
+      * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+      */
+    function _acceptAdmin() external returns (uint) {
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Accrues interest and adds reserves by transferring from admin
+     * @param addAmount Amount of reserves to add
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function _addReserves(uint addAmount) external returns (uint) {
+        addAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Accrues interest and reduces reserves by transferring to admin
+     * @param reduceAmount Amount of reduction to reserves
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function _reduceReserves(uint reduceAmount) external returns (uint) {
+        reduceAmount; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Accrues interest and updates the interest rate model using _setInterestRateModelFresh
+     * @dev Admin function to accrue interest and update the interest rate model
+     * @param newInterestRateModel the new interest rate model to use
+     * @return uint 0=success, otherwise a failure (see ErrorReporter.sol for details)
+     */
+    function _setInterestRateModel(InterestRateModel newInterestRateModel) public returns (uint) {
+        newInterestRateModel; // Shh
+        delegateAndReturn();
+    }
+
+    /**
+     * @notice Internal method to delegate execution to another contract
+     * @dev It returns to the external caller whatever the implementation returns or forwards reverts
+     * @param callee The contract to delegatecall
+     * @param data The raw data to delegatecall
+     * @return The returned bytes from the delegatecall
+     */
+    function delegateTo(address callee, bytes memory data) internal returns (bytes memory) {
+        (bool success, bytes memory returnData) = (false, bytes(msg.data));
+	 callee.delegatecall(data);	//inject UNHANDLED EXCEPTION
+
+        assembly {
+            if eq(success, 0) {
+                revert(add(returnData, 0x20), returndatasize)
+            }
+        }
+        return returnData;
+    }
+
+    /**
+     * @notice Delegates execution to the implementation contract
+     * @dev It returns to the external caller whatever the implementation returns or forwards reverts
+     * @param data The raw data to delegatecall
+     * @return The returned bytes from the delegatecall
+     */
+    function delegateToImplementation(bytes memory data) public returns (bytes memory) {
+        return delegateTo(implementation, data);
+    }
+
+    /**
+     * @notice Delegates execution to an implementation contract
+     * @dev It returns to the external caller whatever the implementation returns or forwards reverts
+     *  There are an additional 2 prefix uints from the wrapper returndata, which we ignore since we make an extra hop.
+     * @param data The raw data to delegatecall
+     * @return The returned bytes from the delegatecall
+     */
+    function delegateToViewImplementation(bytes memory data) public view returns (bytes memory) {
+        (bool success, bytes memory returnData) = address(this).staticcall(abi.encodeWithSignature("delegateToImplementation(bytes)", data));
+        assembly {
+            if eq(success, 0) {
+                revert(add(returnData, 0x20), returndatasize)
+            }
+        }
+        return abi.decode(returnData, (bytes));
+    }
+
+    function delegateToViewAndReturn() private view returns (bytes memory) {
+        (bool success, ) = address(this).staticcall(abi.encodeWithSignature("delegateToImplementation(bytes)", msg.data));
+
+        assembly {
+            let free_mem_ptr := mload(0x40)
+            returndatacopy(free_mem_ptr, 0, returndatasize)
+
+            switch success
+            case 0 { revert(free_mem_ptr, returndatasize) }
+            default { return(add(free_mem_ptr, 0x40), returndatasize) }
+        }
+    }
+
+    function delegateAndReturn() private returns (bytes memory) {
+        (bool success, ) = (false, bytes(msg.data));
+	 implementation.delegatecall(msg.data);	//inject UNHANDLED EXCEPTION
+
+
+        assembly {
+            let free_mem_ptr := mload(0x40)
+            returndatacopy(free_mem_ptr, 0, returndatasize)
+
+            switch success
+            case 0 { revert(free_mem_ptr, returndatasize) }
+            default { return(free_mem_ptr, returndatasize) }
+        }
+    }
+
+    /**
+     * @notice Delegates execution to an implementation contract
+     * @dev It returns to the external caller whatever the implementation returns or forwards reverts
+     */
+    function () external payable {
+        require(msg.value == 0,"CErc20Delegator:fallback: cannot send value to fallback");
+
+        // delegate all other functions to current implementation
+        delegateAndReturn();
+    }
+} 
+
+Vulnerability Detection:
+The contract is too long to analyze. 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: The contract is too long to analyze.[39m
+
+[]
+[31mLLM Response: 
+The contract is too long to analyze.[39m
+

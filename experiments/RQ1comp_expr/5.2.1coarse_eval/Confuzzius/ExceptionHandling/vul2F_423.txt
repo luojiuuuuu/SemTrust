@@ -1,0 +1,609 @@
+2026-01-19 23:38:04,658 - Main     - INFO - [1mInitializing seed to 1[0m
+2026-01-19 23:38:04,724 - Fuzzer   - INFO - [1mFuzzing contract [1mTokenSender[0m[0m
+2026-01-19 23:38:04,728 - Fuzzer   - INFO - === ConFuzzius: Initial Seed Pool (Generation 0) ===
+  #1: fallback()
+  #2: token()
+  #3: fill()
+  #4: hasTerminated()
+  #5: execute()
+  #6: next()
+  #7: transfers()
+  #8: nTransfers()
+  #9: totalToDistribute()
+  #10: owner()
+  #11: changeOwner()
+  #12: run()
+  #13: receive()
+  #14: token()
+  #15: fill()
+  #16: hasTerminated()
+  #17: execute()
+  #18: next()
+  #19: transfers()
+  #20: nTransfers()
+  #21: totalToDistribute()
+  #22: owner()
+  #23: changeOwner()
+  #24: run()
+=== End of Initial Seed Pool ===
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:40:1[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33mcontract TokenSender is Owned {
+    Token public token; // the token we are working with
+    uint public totalToDistribute;
+
+    uint public next;
+
+
+    struct Transfer {
+        address addr;
+        uint amount;
+    }
+
+    Transfer[] public transfers;
+
+    function TokenSender(address _token) {
+        token = Token(_token);
+    }
+
+    // this is a used to save gas
+    uint constant D160 = 0x0010000000000000000000000000000000000000000;
+
+    // This is the function that makes the list of transfers and various
+    //  checks around that list, it is a little tricky, the data input is
+    //  structured with the `amount` and the (receiving) `addr` combined as one
+    //  long number and then this number is deconstructed in this function to
+    //  save gas and reduce the number of `0`'s that are needed to be stored
+    //   on the blockchain
+    function fill(uint[] data) onlyOwner {
+
+        // If the send has started then we just throw
+        if (next>0) throw;
+
+        uint acc;
+        uint offset = transfers.length;
+        transfers.length = transfers.length + data.length;
+        for (uint i = 0; i < data.length; i++ ) {
+            address addr = address( data[i] & (D160-1) );
+            uint amount = data[i] / D160;
+
+            transfers[offset + i].addr = addr;
+            transfers[offset + i].amount = amount;
+            acc += amount;
+        }
+        totalToDistribute += acc;
+    }
+    // This function actually makes the sends and tracks the amount of gas used
+    //  if it takes more gas than was sent with the transaction then this
+    //  function will need to be called a few times until
+    function run() onlyOwner {
+        if (transfers.length == 0) return;
+
+        // Keep next in the stack var mNext to save gas
+        uint mNext = next;
+
+        // Set the contract as finalized to avoid reentrance
+        next = transfers.length;
+
+        if ((mNext == 0 ) && ( token.balanceOf(this) != totalToDistribute)) throw;
+
+        while ((mNext<transfers.length) && ( gas() > 150000 )) {
+            uint amount = transfers[mNext].amount;
+            address addr = transfers[mNext].addr;
+            if (amount > 0) {
+                if (!token.transfer(addr, transfers[mNext].amount)) throw;
+            }
+            mNext ++;
+        }
+
+        // Set the next to the actual state.
+        next = mNext;
+    }
+
+
+    ///////////////////////
+    // Helper functions
+    ///////////////////////
+
+    function hasTerminated() constant returns (bool) {
+        if (transfers.length == 0) return false;
+        if (next < transfers.length) return false;
+        return true;
+    }
+
+    function nTransfers() constant returns (uint) {
+        return transfers.length;
+    }
+
+    function gas() internal constant returns (uint _gas) {
+        assembly {
+            _gas:= gas
+        }
+    }
+
+}[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33mTransaction:[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33mValue:     0 Wei[0m
+2026-01-19 23:38:04,730 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,731 - Detector - INFO - [1m[33mInput:     0x00000000[0m
+2026-01-19 23:38:04,731 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:41:1[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33mToken public token[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,732 - Detector - INFO - [1m[33mTransaction - token():[0m
+2026-01-19 23:38:04,733 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,733 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:04,733 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,733 - Detector - INFO - [1m[33mValue:     1 Wei[0m
+2026-01-19 23:38:04,733 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,733 - Detector - INFO - [1m[33mInput:     0xfc0c546a[0m
+2026-01-19 23:38:04,733 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:117:1[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mfunction hasTerminated() constant returns (bool) {
+        if (transfers.length == 0) return false;
+        if (next < transfers.length) return false;
+        return true;
+    }[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mTransaction - hasTerminated():[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mFrom:      0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mValue:     1 Wei[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33mInput:     0x5f2befb9[0m
+2026-01-19 23:38:04,738 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:29:1[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mfunction execute(address _dst, uint _value, bytes _data) onlyOwner {
+          //<MishandledEX>
+        _dst.call.value(_value)(_data);
+    }[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mTransaction - execute(address,uint256,bytes):[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mValue:     1 Wei[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33mInput:     0xb61d27f6000000000000000000000000cafebabe[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m           cafebabecafebabecafebabecafebabe8a9a021ea6[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m           48a7dd06839eb905b6e6e307d4bedc51431193e6c3[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m           f3391a2b8f1f000000000000000000000000000000[0m
+2026-01-19 23:38:04,740 - Detector - INFO - [1m[33m           000000000000000000000000000000006000000000[0m
+2026-01-19 23:38:04,741 - Detector - INFO - [1m[33m           000000000000000000000000000000000000000000[0m
+2026-01-19 23:38:04,741 - Detector - INFO - [1m[33m           00000000000021192fa1feb9dc4b1ebe55e5b8f9b6[0m
+2026-01-19 23:38:04,741 - Detector - INFO - [1m[33m           80eff76c81d4e9ab304d4896f9e17fd8f081640000[0m
+2026-01-19 23:38:04,741 - Detector - INFO - [1m[33m           000000000000000000000000000000000000000000[0m
+2026-01-19 23:38:04,741 - Detector - INFO - [1m[33m           0000000000000000[0m
+2026-01-19 23:38:04,741 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:44:5[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33muint public next[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33mTransaction - next():[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33mValue:     1 Wei[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33mInput:     0x4c8fe526[0m
+2026-01-19 23:38:04,742 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,744 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,744 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,744 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,744 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,744 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,744 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,744 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,744 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:52:1[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33mTransfer[] public transfers[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33mTransaction - transfers(uint256):[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33mValue:     1 Wei[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33mInput:     0x9377d711bcfbb050acab1a6bc69d4bd8b3fa7aa7[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33m           e1fab9d78c7e134f5dfbd3d12c4a3698[0m
+2026-01-19 23:38:04,745 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,747 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,747 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,747 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,747 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,747 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:42:1[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33muint public totalToDistribute[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33mTransaction - totalToDistribute():[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33mFrom:      0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33mValue:     1 Wei[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33mInput:     0x211a04db[0m
+2026-01-19 23:38:04,748 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,753 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,753 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,753 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,753 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,753 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:22:1[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33mfunction changeOwner(address _newOwner) onlyOwner {
+        owner = _newOwner;
+    }[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33mTransaction - changeOwner(address):[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33mValue:     1 Wei[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33mInput:     0xa6f9dae1000000000000000000000000deadbeef[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33m           deadbeefdeadbeefdeadbeefdeadbeef[0m
+2026-01-19 23:38:04,754 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:67:1[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mfunction fill(uint[] data) onlyOwner {
+
+        // If the send has started then we just throw
+        if (next>0) throw;
+
+        uint acc;
+        uint offset = transfers.length;
+        transfers.length = transfers.length + data.length;
+        for (uint i = 0; i < data.length; i++ ) {
+            address addr = address( data[i] & (D160-1) );
+            uint amount = data[i] / D160;
+
+            transfers[offset + i].addr = addr;
+            transfers[offset + i].amount = amount;
+            acc += amount;
+        }
+        totalToDistribute += acc;
+    }[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mTransaction - fill(uint256[]):[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mValue:     1 Wei[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33mInput:     0x884b5dc200000000000000000000000000000000[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m           000000000000000000000000000000200000000000[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m           000000000000000000000000000000000000000000[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m           000000000000[0m
+2026-01-19 23:38:04,763 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:52:1[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33mTransfer[] public transfers[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33mTransaction - transfers(uint256):[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33mValue:     0 Wei[0m
+2026-01-19 23:38:04,773 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,774 - Detector - INFO - [1m[33mInput:     0x9377d711ffffffffffffffffffffffffffffffff[0m
+2026-01-19 23:38:04,774 - Detector - INFO - [1m[33m           fffffffffffffffffffffffffffffffd[0m
+2026-01-19 23:38:04,774 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:123:1[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mfunction nTransfers() constant returns (uint) {
+        return transfers.length;
+    }[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mTransaction - nTransfers():[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mFrom:      0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mValue:     1 Wei[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33mInput:     0x3585e500[0m
+2026-01-19 23:38:04,775 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:15:1[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33maddress public owner[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,778 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,779 - Detector - INFO - [1m[33mTransaction - owner():[0m
+2026-01-19 23:38:04,779 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,779 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:04,779 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,779 - Detector - INFO - [1m[33mValue:     1 Wei[0m
+2026-01-19 23:38:04,779 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,779 - Detector - INFO - [1m[33mInput:     0x8da5cb5b[0m
+2026-01-19 23:38:04,779 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:88:1[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mfunction run() onlyOwner {
+        if (transfers.length == 0) return;
+
+        // Keep next in the stack var mNext to save gas
+        uint mNext = next;
+
+        // Set the contract as finalized to avoid reentrance
+        next = transfers.length;
+
+        if ((mNext == 0 ) && ( token.balanceOf(this) != totalToDistribute)) throw;
+
+        while ((mNext<transfers.length) && ( gas() > 150000 )) {
+            uint amount = transfers[mNext].amount;
+            address addr = transfers[mNext].addr;
+            if (amount > 0) {
+                if (!token.transfer(addr, transfers[mNext].amount)) throw;
+            }
+            mNext ++;
+        }
+
+        // Set the next to the actual state.
+        next = mNext;
+    }[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mTransaction - run():[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mFrom:      0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mValue:     1 Wei[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33mInput:     0xc0406226[0m
+2026-01-19 23:38:04,784 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,786 - Analysis - INFO - [1mGeneration number 0 	 Code coverage: 38.82% (566/1458) 	 Branch coverage: 46.43% (52/112) 	 Transactions: 25 (24 unique)   	 Time: 0.057829856872558594[0m
+2026-01-19 23:38:04,854 - Analysis - INFO - [1mGeneration number 1 	 Code coverage: 38.82% (566/1458) 	 Branch coverage: 46.43% (52/112) 	 Transactions: 52 (38 unique)   	 Time: 0.1265859603881836[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33m        !!! Unchecked return value detected !!!         [0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33mSWC-ID:   104[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:2:1[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33m * @source: etherscan.io 
+ * @author: -
+ * @vulnerable_at_lines: 30
+Modified by noamasamreen93
+ */
+
+pragma solidity >=0.4.11;
+
+contract Owned {
+    function Owned() {
+        owner = msg[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33mTransaction 1 - changeOwner(address):[0m
+2026-01-19 23:38:04,989 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mValue:     0 Wei[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mInput:     0xa6f9dae1000000000000000000000000deadbeef[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m           deadbeefdeadbeefdeadbeefdeadbeef[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mTransaction 2 - owner():[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mFrom:      0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mValue:     0 Wei[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mInput:     0x8da5cb5b[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mTransaction 3 - execute(address,uint256,bytes):[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mFrom:      0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mValue:     0 Wei[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33mInput:     0xb61d27f6000000000000000000000000cafebabe[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m           cafebabecafebabecafebabecafebabe0000000000[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m           000000000000000000000000000000000000000000[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m           000000000000000000000000000000000000000000[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m           000000000000000000000000000000006000000000[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m           000000000000000000000000000000000000000000[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m           00000000000001f000000000000000000000000000[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m           000000000000000000000000000000000000[0m
+2026-01-19 23:38:04,991 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:05,039 - Analysis - INFO - [1mGeneration number 2 	 Code coverage: 49.31% (719/1458) 	 Branch coverage: 54.46% (61/112) 	 Transactions: 101 (53 unique)   	 Time: 0.3113281726837158[0m
+2026-01-19 23:38:05,331 - Analysis - INFO - [1mGeneration number 3 	 Code coverage: 61.87% (902/1458) 	 Branch coverage: 61.61% (69/112) 	 Transactions: 172 (72 unique)   	 Time: 0.6028754711151123[0m
+2026-01-19 23:38:05,713 - Analysis - INFO - [1mGeneration number 4 	 Code coverage: 61.87% (902/1458) 	 Branch coverage: 61.61% (69/112) 	 Transactions: 259 (93 unique)   	 Time: 0.9849982261657715[0m
+2026-01-19 23:38:06,220 - Analysis - INFO - [1mGeneration number 5 	 Code coverage: 61.87% (902/1458) 	 Branch coverage: 61.61% (69/112) 	 Transactions: 363 (114 unique)   	 Time: 1.4919285774230957[0m
+2026-01-19 23:38:06,754 - Analysis - INFO - [1mGeneration number 6 	 Code coverage: 61.87% (902/1458) 	 Branch coverage: 61.61% (69/112) 	 Transactions: 469 (136 unique)   	 Time: 2.026118516921997[0m
+2026-01-19 23:38:07,305 - Analysis - INFO - [1mGeneration number 7 	 Code coverage: 61.87% (902/1458) 	 Branch coverage: 61.61% (69/112) 	 Transactions: 575 (158 unique)   	 Time: 2.5769670009613037[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m          !!! Assertion failure detected !!!         [0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mSWC-ID:   110[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mSeverity: Medium[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mSource code line:[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mEEA-VulBench-Base/ExceptionHandling/vul2F_423.sol:97:1[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mtoken.balanceOf(this)[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mTransaction sequence:[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mTransaction 1 - changeOwner(address):[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mFrom:      0x3501454135014541350145413501454135014541[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mValue:     0 Wei[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mInput:     0xa6f9dae1000000000000000000000000cafebabe[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m           cafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mTransaction 2 - fill(uint256[]):[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mValue:     0 Wei[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mInput:     0x884b5dc200000000000000000000000000000000[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m           000000000000000000000000000000200000000000[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m           000000000000000000000000000000000000000000[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m           000000000001ffffffffffffffffffffffffffffff[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m           fffffffffffffffffffffffffffffffffd[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mTransaction 3 - changeOwner(address):[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mFrom:      0x3501454135014541350145413501454135014541[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mValue:     0 Wei[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mInput:     0xa6f9dae100000000000000000000000000000000[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m           00000000000000000000000000000000[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mTransaction 4 - execute(address,uint256,bytes):[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mFrom:      0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mValue:     0 Wei[0m
+2026-01-19 23:38:07,740 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33mInput:     0xb61d27f6000000000000000000000000cafebabe[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33m           cafebabecafebabecafebabecafebabedc8412f552[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33m           7ea8f47d48153bb022b2c16e7439112ead6af04f5a[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33m           d3bf8d208d1a000000000000000000000000000000[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33m           000000000000000000000000000000006000000000[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33m           000000000000000000000000000000000000000000[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33m           00000000000020e161af37f86cb9078738c370f07e[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33m           8d3b583bad38c275f34aed056ad6ea8eeca4[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33mTransaction 5 - run():[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33mFrom:      0xcafebabecafebabecafebabecafebabecafebabe[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33mTo:        0x2c5e8a3b3aad9df32339409534e64dfcabcd3a65[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33mValue:     0 Wei[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33mGas Limit: 4500000[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33mInput:     0xc0406226[0m
+2026-01-19 23:38:07,741 - Detector - INFO - [1m[33m-----------------------------------------------------[0m
+2026-01-19 23:38:07,892 - Analysis - INFO - [1mGeneration number 8 	 Code coverage: 67.90% (990/1458) 	 Branch coverage: 65.18% (73/112) 	 Transactions: 687 (182 unique)   	 Time: 3.1639506816864014[0m
+2026-01-19 23:38:08,456 - Analysis - INFO - [1mGeneration number 9 	 Code coverage: 68.04% (992/1458) 	 Branch coverage: 66.07% (74/112) 	 Transactions: 802 (205 unique)   	 Time: 3.728196382522583[0m
+2026-01-19 23:38:09,085 - Analysis - INFO - [1mGeneration number 10 	 Code coverage: 69.00% (1006/1458) 	 Branch coverage: 66.96% (75/112) 	 Transactions: 919 (228 unique)   	 Time: 4.357421398162842[0m
+2026-01-19 23:38:09,683 - Analysis - INFO - [1mGeneration number 11 	 Code coverage: 69.00% (1006/1458) 	 Branch coverage: 68.75% (77/112) 	 Transactions: 1033 (252 unique)   	 Time: 4.955747127532959[0m
+2026-01-19 23:38:10,365 - Analysis - INFO - [1mGeneration number 12 	 Code coverage: 69.00% (1006/1458) 	 Branch coverage: 68.75% (77/112) 	 Transactions: 1144 (276 unique)   	 Time: 5.637530088424683[0m
+2026-01-19 23:38:11,045 - Analysis - INFO - [1mGeneration number 13 	 Code coverage: 69.00% (1006/1458) 	 Branch coverage: 68.75% (77/112) 	 Transactions: 1256 (300 unique)   	 Time: 6.317517995834351[0m
+2026-01-19 23:38:11,732 - Analysis - INFO - [1mGeneration number 14 	 Code coverage: 69.00% (1006/1458) 	 Branch coverage: 68.75% (77/112) 	 Transactions: 1366 (324 unique)   	 Time: 7.004080533981323[0m
+2026-01-19 23:38:12,413 - Analysis - INFO - [1mGeneration number 15 	 Code coverage: 69.00% (1006/1458) 	 Branch coverage: 68.75% (77/112) 	 Transactions: 1474 (348 unique)   	 Time: 7.685319185256958[0m
+2026-01-19 23:38:13,094 - Analysis - INFO - [1mGeneration number 16 	 Code coverage: 69.00% (1006/1458) 	 Branch coverage: 68.75% (77/112) 	 Transactions: 1577 (370 unique)   	 Time: 8.366685628890991[0m
+2026-01-19 23:38:13,799 - Analysis - INFO - [1mGeneration number 17 	 Code coverage: 69.00% (1006/1458) 	 Branch coverage: 68.75% (77/112) 	 Transactions: 1687 (393 unique)   	 Time: 9.071569919586182[0m
+2026-01-19 23:38:14,595 - Analysis - INFO - [1mGeneration number 18 	 Code coverage: 69.00% (1006/1458) 	 Branch coverage: 68.75% (77/112) 	 Transactions: 1797 (417 unique)   	 Time: 9.867030382156372[0m
+2026-01-19 23:38:15,628 - Analysis - INFO - [1mGeneration number 19 	 Code coverage: 69.00% (1006/1458) 	 Branch coverage: 68.75% (77/112) 	 Transactions: 1905 (441 unique)   	 Time: 10.899775743484497[0m
+2026-01-19 23:38:16,451 - Analysis - INFO - [1mGeneration number 20 	 Code coverage: 69.00% (1006/1458) 	 Branch coverage: 68.75% (77/112) 	 Transactions: 2013 (465 unique)   	 Time: 11.723244428634644[0m
+2026-01-19 23:38:16,483 - Analysis - INFO - [1m-----------------------------------------------------[0m
+2026-01-19 23:38:16,483 - Analysis - INFO - Number of generations: 	 20
+2026-01-19 23:38:16,483 - Analysis - INFO - Number of transactions: 	 2013 (465 unique)
+2026-01-19 23:38:16,483 - Analysis - INFO - Transactions per second: 	 171
+2026-01-19 23:38:16,483 - Analysis - INFO - Total code coverage: 	 69.00% (1006/1458)
+2026-01-19 23:38:16,483 - Analysis - INFO - Total branch coverage: 	 68.75% (77/112)
+2026-01-19 23:38:16,483 - Analysis - INFO - Total execution time: 	 11.75 seconds
+2026-01-19 23:38:16,483 - Analysis - INFO - Total memory consumption: 	 159.58 MB

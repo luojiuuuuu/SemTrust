@@ -1,0 +1,1188 @@
+The token has not been saved to the git credentials helper. Pass `add_to_git_credential=True` in this function directly or `--add-to-git-credential` if using via `huggingface-cli` if you want to set the git credential as well.
+Token is valid (permission: read).
+Your token has been saved to C:\Users\Lenovo\.cache\huggingface\token
+Login successful
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+pragma solidity ^0.4.18;
+
+// File: zeppelin-solidity/contracts/math/SafeMath.sol
+
+/**
+ * @title SafeMath
+ * @dev Math operations with safety checks that throw on error
+ */
+library SafeMath {
+  function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+    if (a == 0) {
+      return 0;
+    }
+    uint256 c = a * b;
+    assert(c / a == b);
+    return c;
+  }
+
+  function div(uint256 a, uint256 b) internal pure returns (uint256) {
+    // assert(b > 0); // Solidity automatically throws when dividing by 0
+    uint256 c = a / b;
+    // assert(a == b * c + a % b); // There is no case in which this doesn't hold
+    return c;
+  }
+
+  function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+    assert(b <= a);
+    return a - b;
+  }
+
+  function add(uint256 a, uint256 b) internal pure returns (uint256) {
+    uint256 c = a + b;
+    assert(c >= a);
+    return c;
+  }
+}
+
+// File: zeppelin-solidity/contracts/ownership/Ownable.sol
+
+/**
+ * @title Ownable
+ * @dev The Ownable contract has an owner address, and provides basic authorization control
+ * functions, this simplifies the implementation of "user permissions".
+ */
+contract Ownable {
+  address public owner;
+
+
+  event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+
+  /**
+   * @dev The Ownable constructor sets the original `owner` of the contract to the sender
+   * account.
+   */
+  function Ownable() public {
+    owner = msg.sender;
+  }
+
+
+  /**
+   * @dev Throws if called by any account other than the owner.
+   */
+  modifier onlyOwner() {
+    require(msg.sender == owner);
+    _;
+  }
+
+
+  /**
+   * @dev Allows the current owner to transfer control of the contract to a newOwner.
+   * @param newOwner The address to transfer ownership to.
+   */
+  function transferOwnership(address newOwner) public onlyOwner {
+    require(newOwner != address(0));
+    OwnershipTransferred(owner, newOwner);
+    owner = newOwner;
+  }
+
+}
+
+// File: zeppelin-solidity/contracts/token/ERC20Basic.sol
+
+/**
+ * @title ERC20Basic
+ * @dev Simpler version of ERC20 interface
+ * @dev see https://github.com/ethereum/EIPs/issues/179
+ */
+contract ERC20Basic {
+  uint256 public totalSupply;
+  function balanceOf(address who) public view returns (uint256);
+  function transfer(address to, uint256 value) public returns (bool);
+  event Transfer(address indexed from, address indexed to, uint256 value);
+}
+
+// File: zeppelin-solidity/contracts/token/BasicToken.sol
+
+/**
+ * @title Basic token
+ * @dev Basic version of StandardToken, with no allowances.
+ */
+contract BasicToken is ERC20Basic {
+  using SafeMath for uint256;
+
+  mapping(address => uint256) balances;
+
+  /**
+  * @dev transfer token for a specified address
+  * @param _to The address to transfer to.
+  * @param _value The amount to be transferred.
+  */
+  function transfer(address _to, uint256 _value) public returns (bool) {
+    require(_to != address(0));
+    require(_value <= balances[msg.sender]);
+
+    // SafeMath.sub will throw if there is not enough balance.
+    balances[msg.sender] = balances[msg.sender].sub(_value);
+    balances[_to] = balances[_to].add(_value);
+    Transfer(msg.sender, _to, _value);
+    return true;
+  }
+
+  /**
+  * @dev Gets the balance of the specified address.
+  * @param _owner The address to query the the balance of.
+  * @return An uint256 representing the amount owned by the passed address.
+  */
+  function balanceOf(address _owner) public view returns (uint256 balance) {
+    return balances[_owner];
+  }
+
+}
+
+// File: contracts/InkPublicPresale.sol
+
+contract InkPublicPresale is Ownable {
+  using SafeMath for uint256;
+
+  // Flag to indicate whether or not the presale is currently active or is paused.
+  // This flag is used both before the presale is finalized as well as after.
+  // Pausing the presale before finalize means that no further contributions can
+  // be made. Pausing the presale after finalize means that no one can claim
+  // XNK tokens.
+  bool public active;
+
+  // Flag to indicate whether or not contributions can be refunded.
+  bool private refundable;
+
+  // The global minimum contribution (in Wei) imposed on all contributors.
+  uint256 public globalMin;
+  // The global maximum contribution (in Wei) imposed on all contributors.
+  // Contributor also have a personal max. When evaluating whether or not they
+  // can make a contribution, the lower of the global max and personal max is
+  // used.
+  uint256 public globalMax;
+  // The max amount of Ether (in Wei) that is available for contribution.
+  uint256 public etherCap;
+  // The running count of Ether (in Wei) that is already contributed.
+  uint256 private etherContributed;
+  // The running count of XNK that is purchased by contributors.
+  uint256 private xnkPurchased;
+  // The address of the XNK token contract. When this address is set, the
+  // presale is considered finalized and no further contributions can be made.
+  address public tokenAddress;
+  // Max gas price for contributing transactions.
+  uint256 public maxGasPrice;
+
+  // Contributors storage mapping.
+  mapping(address => Contributor) private contributors;
+
+  struct Contributor {
+    bool whitelisted;
+    // The individual rate (in XNK).
+    uint256 rate;
+    // The individual max contribution (in Wei).
+    uint256 max;
+    // The amount (in Wei) the contributor has contributed.
+    uint256 balance;
+  }
+
+  // The presale is considered finalized when the token address is set.
+  modifier finalized {
+    require(tokenAddress != address(0));
+    _;
+  }
+
+  // The presale is considered not finalized when the token address is not set.
+  modifier notFinalized {
+    require(tokenAddress == address(0));
+    _;
+  }
+
+  function InkPublicPresale() public {
+    globalMax = 1000000000000000000; // 1.0 Ether
+    globalMin = 100000000000000000;  // 0.1 Ether
+    maxGasPrice = 40000000000;       // 40 Gwei
+  }
+
+  function updateMaxGasPrice(uint256 _maxGasPrice) public onlyOwner {
+    require(_maxGasPrice > 0);
+
+    maxGasPrice = _maxGasPrice;
+  }
+
+  // Returns the amount of Ether contributed by all contributors.
+  function getEtherContributed() public view onlyOwner returns (uint256) {
+    return etherContributed;
+  }
+
+  // Returns the amount of XNK purchased by all contributes.
+  function getXNKPurchased() public view onlyOwner returns (uint256) {
+    return xnkPurchased;
+  }
+
+  // Update the global ether cap. If the new cap is set to something less than
+  // or equal to the current contributed ether (etherContributed), then no
+  // new contributions can be made.
+  function updateEtherCap(uint256 _newEtherCap) public notFinalized onlyOwner {
+    etherCap = _newEtherCap;
+  }
+
+  // Update the global max contribution.
+  function updateGlobalMax(uint256 _globalMax) public notFinalized onlyOwner {
+    require(_globalMax > globalMin);
+
+    globalMax = _globalMax;
+  }
+
+  // Update the global minimum contribution.
+  function updateGlobalMin(uint256 _globalMin) public notFinalized onlyOwner {
+    require(_globalMin > 0);
+    require(_globalMin < globalMax);
+
+    globalMin = _globalMin;
+  }
+
+  function updateTokenAddress(address _tokenAddress) public finalized onlyOwner {
+    require(_tokenAddress != address(0));
+
+    tokenAddress = _tokenAddress;
+  }
+
+  // Pause the presale (disables contributions and token claiming).
+  function pause() public onlyOwner {
+    require(active);
+    active = false;
+  }
+
+  // Resume the presale (enables contributions and token claiming).
+  function resume() public onlyOwner {
+    require(!active);
+    active = true;
+  }
+
+  // Allow contributors to call the refund function to get their contributions
+  // returned to their whitelisted address.
+  function enableRefund() public onlyOwner {
+    require(!refundable);
+    refundable = true;
+  }
+
+  // Disallow refunds (this is the case by default).
+  function disableRefund() public onlyOwner {
+    require(refundable);
+    refundable = false;
+  }
+
+  // Add a contributor to the whitelist.
+  function addContributor(address _account, uint256 _rate, uint256 _max) public onlyOwner notFinalized {
+    require(_account != address(0));
+    require(_rate > 0);
+    require(_max >= globalMin);
+    require(!contributors[_account].whitelisted);
+
+    contributors[_account].whitelisted = true;
+    contributors[_account].max = _max;
+    contributors[_account].rate = _rate;
+  }
+
+  // Updates a contributor's rate and/or max.
+  function updateContributor(address _account, uint256 _newRate, uint256 _newMax) public onlyOwner notFinalized {
+    require(_account != address(0));
+    require(_newRate > 0);
+    require(_newMax >= globalMin);
+    require(contributors[_account].whitelisted);
+
+    // Account for any changes in rate since we are keeping track of total XNK
+    // purchased.
+    if (contributors[_account].balance > 0 && contributors[_account].rate != _newRate) {
+      // Put back the purchased XNK for the old rate.
+      xnkPurchased = xnkPurchased.sub(contributors[_account].balance.mul(contributors[_account].rate));
+
+      // Purchase XNK at the new rate.
+      xnkPurchased = xnkPurchased.add(contributors[_account].balance.mul(_newRate));
+    }
+
+    contributors[_account].rate = _newRate;
+    contributors[_account].max = _newMax;
+  }
+
+  // Remove the contributor from the whitelist. This also refunds their
+  // contribution if they have made any.
+  function removeContributor(address _account) public onlyOwner {
+    require(_account != address(0));
+    require(contributors[_account].whitelisted);
+
+    // Remove from whitelist.
+    contributors[_account].whitelisted = false;
+
+    // If contributions were made, refund it.
+    if (contributors[_account].balance > 0) {
+      uint256 balance = contributors[_account].balance;
+
+      contributors[_account].balance = 0;
+      xnkPurchased = xnkPurchased.sub(balance.mul(contributors[_account].rate));
+      etherContributed = etherContributed.sub(balance);
+
+      // XXX: The exclamation point does nothing. We just want to get rid of the
+      // compiler warning that we're not using the returned value of the Ether
+      // transfer. The transfer *can* fail but we don't want it to stop the
+      // removal of the contributor. We will deal if the transfer failure
+      // manually outside this contract.
+      !_account.call.value(balance)();
+    }
+
+    delete contributors[_account];
+  }
+
+  function withdrawXNK(address _to) public onlyOwner {
+    require(_to != address(0));
+
+    BasicToken token = BasicToken(tokenAddress);
+    assert(token.transfer(_to, token.balanceOf(this)));
+  }
+
+  function withdrawEther(address _to) public finalized onlyOwner {
+    require(_to != address(0));
+
+    assert(_to.call.value(this.balance)());
+  }
+
+  // Returns a contributor's balance.
+  function balanceOf(address _account) public view returns (uint256) {
+    require(_account != address(0));
+
+    return contributors[_account].balance;
+  }
+
+  // When refunds are enabled, contributors can call this function get their
+  // contributed Ether back. The contributor must still be whitelisted.
+  function refund() public {
+    require(active);
+    require(refundable);
+    require(contributors[msg.sender].whitelisted);
+
+    uint256 balance = contributors[msg.sender].balance;
+
+    require(balance > 0);
+
+    contributors[msg.sender].balance = 0;
+    etherContributed = etherContributed.sub(balance);
+    xnkPurchased = xnkPurchased.sub(balance.mul(contributors[msg.sender].rate));
+
+    assert(msg.sender.call.value(balance)());
+  }
+
+  function airdrop(address _account) public finalized onlyOwner {
+    _processPayout(_account);
+  }
+
+  // Finalize the presale by specifying the XNK token's contract address.
+  // No further contributions can be made. The presale will be in the
+  // "token claiming" phase.
+  function finalize(address _tokenAddress) public notFinalized onlyOwner {
+    require(_tokenAddress != address(0));
+
+    tokenAddress = _tokenAddress;
+  }
+
+  // Fallback/payable method for contributions and token claiming.
+  function () public payable {
+    // Allow the owner to send Ether to the contract arbitrarily.
+    if (msg.sender == owner && msg.value > 0) {
+      return;
+    }
+
+    require(active);
+    require(contributors[msg.sender].whitelisted);
+
+    if (tokenAddress == address(0)) {
+      // Presale is still accepting contributions.
+      _processContribution();
+    } else {
+      // Presale has been finalized and the user is attempting to claim
+      // XNK tokens.
+      _processPayout(msg.sender);
+    }
+  }
+
+  // Process the contribution.
+  function _processContribution() private {
+    // Must be contributing a positive amount.
+    require(msg.value > 0);
+    // Limit the transaction's gas price.
+    require(tx.gasprice <= maxGasPrice);
+    // The sum of the contributor's total contributions must be higher than the
+    // global minimum.
+    require(contributors[msg.sender].balance.add(msg.value) >= globalMin);
+    // The global contribution cap must be higher than what has been contributed
+    // by everyone. Otherwise, there's zero room for any contribution.
+    require(etherCap > etherContributed);
+    // Make sure that this specific contribution does not take the total
+    // contribution by everyone over the global contribution cap.
+    require(msg.value <= etherCap.sub(etherContributed));
+
+    uint256 newBalance = contributors[msg.sender].balance.add(msg.value);
+
+    // We limit the individual's contribution based on whichever is lower
+    // between their individual max or the global max.
+    if (globalMax <= contributors[msg.sender].max) {
+      require(newBalance <= globalMax);
+    } else {
+      require(newBalance <= contributors[msg.sender].max);
+    }
+
+    // Increment the contributor's balance.
+    contributors[msg.sender].balance = newBalance;
+    // Increment the total amount of Ether contributed by everyone.
+    etherContributed = etherContributed.add(msg.value);
+    // Increment the total amount of XNK purchased by everyone.
+    xnkPurchased = xnkPurchased.add(msg.value.mul(contributors[msg.sender].rate));
+  }
+
+  // Process the token claim.
+  function _processPayout(address _recipient) private {
+    // The transaction must be 0 Ether.
+    require(msg.value == 0);
+
+    uint256 balance = contributors[_recipient].balance;
+
+    // The contributor must have contributed something.
+    require(balance > 0);
+
+    // Figure out the amount of XNK the contributor will receive.
+    uint256 amount = balance.mul(contributors[_recipient].rate);
+
+    // Zero out the contributor's balance to denote that they have received
+    // their tokens.
+    contributors[_recipient].balance = 0;
+
+    // Transfer XNK to the contributor.
+    assert(BasicToken(tokenAddress).transfer(_recipient, amount));
+  }
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+[32mThink: #[M]Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks 
+Location: contract InkPublicPresale - function removeContributor - !_account.call.value(balance)()
+Analysis:
+1. The `removeContributor` function contains a call to an external address using `_account.call.value(balance)()`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `removeContributor` function does not have any reentrancy lock, which meets vul level [S] for Reentrancy Attacks.
+3. The address of the external call is `_account`, which is a function argument, meeting vul level [M] for Reentrancy Attacks.
+4. The `removeContributor` function does not contain any `selfdestruct()` or `suicide()` instructions, but the `call.value()` function can lead to unintended behavior if the called contract is malicious, meeting vul level [M] for Unprotected SELFDESTRUCT Instruction.
+
+#[S]Exception Handling, #Reentrancy Attacks 
+Location: contract InkPublicPresale - function refund - assert(msg.sender.call.value(balance)())
+Analysis:
+1. The `refund` function contains a call to an external address using `msg.sender.call.value(balance)()`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `refund` function does not have any reentrancy lock, which meets vul level [S] for Reentrancy Attacks.
+3. The `refund` function uses `assert` to check the result of the external call, which can lead to an exception if the call fails, meeting vul level [S] for Exception Handling.
+
+#[M]Unexpected Ether balance 
+Location: contract InkPublicPresale - function _processPayout - require(msg.value == 0)
+Analysis:
+1. The `_processPayout` function contains a strict-equal operator "==" in `require(msg.value == 0)`, which meets vul level [S] for Unexpected Ether balance.
+2. The function has a conditional statement that involves changes to state variables, meeting vul level [M] for Unexpected Ether balance.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function withdrawXNK - assert(token.transfer(_to, token.balanceOf(this)))
+Analysis:
+1. The `withdrawXNK` function contains an `assert` statement that can fail if the `token.transfer` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function withdrawEther - assert(_to.call.value(this.balance)())
+Analysis:
+1. The `withdrawEther` function contains an `assert` statement that can fail if the `_to.call.value` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function refund - assert(msg.sender.call.value(balance)())
+Analysis:
+1. The `refund` function contains an `assert` statement that can fail if the `msg.sender.call.value` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function _processPayout - assert(BasicToken(tokenAddress).transfer(_recipient, amount))
+Analysis:
+1. The `_processPayout` function contains an `assert` statement that can fail if the `BasicToken(tokenAddress).transfer` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation.[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+pragma solidity ^0.4.18;
+
+// File: zeppelin-solidity/contracts/math/SafeMath.sol
+
+/**
+ * @title SafeMath
+ * @dev Math operations with safety checks that throw on error
+ */
+library SafeMath {
+  function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+    if (a == 0) {
+      return 0;
+    }
+    uint256 c = a * b;
+    assert(c / a == b);
+    return c;
+  }
+
+  function div(uint256 a, uint256 b) internal pure returns (uint256) {
+    // assert(b > 0); // Solidity automatically throws when dividing by 0
+    uint256 c = a / b;
+    // assert(a == b * c + a % b); // There is no case in which this doesn't hold
+    return c;
+  }
+
+  function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+    assert(b <= a);
+    return a - b;
+  }
+
+  function add(uint256 a, uint256 b) internal pure returns (uint256) {
+    uint256 c = a + b;
+    assert(c >= a);
+    return c;
+  }
+}
+
+// File: zeppelin-solidity/contracts/ownership/Ownable.sol
+
+/**
+ * @title Ownable
+ * @dev The Ownable contract has an owner address, and provides basic authorization control
+ * functions, this simplifies the implementation of "user permissions".
+ */
+contract Ownable {
+  address public owner;
+
+
+  event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+
+  /**
+   * @dev The Ownable constructor sets the original `owner` of the contract to the sender
+   * account.
+   */
+  function Ownable() public {
+    owner = msg.sender;
+  }
+
+
+  /**
+   * @dev Throws if called by any account other than the owner.
+   */
+  modifier onlyOwner() {
+    require(msg.sender == owner);
+    _;
+  }
+
+
+  /**
+   * @dev Allows the current owner to transfer control of the contract to a newOwner.
+   * @param newOwner The address to transfer ownership to.
+   */
+  function transferOwnership(address newOwner) public onlyOwner {
+    require(newOwner != address(0));
+    OwnershipTransferred(owner, newOwner);
+    owner = newOwner;
+  }
+
+}
+
+// File: zeppelin-solidity/contracts/token/ERC20Basic.sol
+
+/**
+ * @title ERC20Basic
+ * @dev Simpler version of ERC20 interface
+ * @dev see https://github.com/ethereum/EIPs/issues/179
+ */
+contract ERC20Basic {
+  uint256 public totalSupply;
+  function balanceOf(address who) public view returns (uint256);
+  function transfer(address to, uint256 value) public returns (bool);
+  event Transfer(address indexed from, address indexed to, uint256 value);
+}
+
+// File: zeppelin-solidity/contracts/token/BasicToken.sol
+
+/**
+ * @title Basic token
+ * @dev Basic version of StandardToken, with no allowances.
+ */
+contract BasicToken is ERC20Basic {
+  using SafeMath for uint256;
+
+  mapping(address => uint256) balances;
+
+  /**
+  * @dev transfer token for a specified address
+  * @param _to The address to transfer to.
+  * @param _value The amount to be transferred.
+  */
+  function transfer(address _to, uint256 _value) public returns (bool) {
+    require(_to != address(0));
+    require(_value <= balances[msg.sender]);
+
+    // SafeMath.sub will throw if there is not enough balance.
+    balances[msg.sender] = balances[msg.sender].sub(_value);
+    balances[_to] = balances[_to].add(_value);
+    Transfer(msg.sender, _to, _value);
+    return true;
+  }
+
+  /**
+  * @dev Gets the balance of the specified address.
+  * @param _owner The address to query the the balance of.
+  * @return An uint256 representing the amount owned by the passed address.
+  */
+  function balanceOf(address _owner) public view returns (uint256 balance) {
+    return balances[_owner];
+  }
+
+}
+
+// File: contracts/InkPublicPresale.sol
+
+contract InkPublicPresale is Ownable {
+  using SafeMath for uint256;
+
+  // Flag to indicate whether or not the presale is currently active or is paused.
+  // This flag is used both before the presale is finalized as well as after.
+  // Pausing the presale before finalize means that no further contributions can
+  // be made. Pausing the presale after finalize means that no one can claim
+  // XNK tokens.
+  bool public active;
+
+  // Flag to indicate whether or not contributions can be refunded.
+  bool private refundable;
+
+  // The global minimum contribution (in Wei) imposed on all contributors.
+  uint256 public globalMin;
+  // The global maximum contribution (in Wei) imposed on all contributors.
+  // Contributor also have a personal max. When evaluating whether or not they
+  // can make a contribution, the lower of the global max and personal max is
+  // used.
+  uint256 public globalMax;
+  // The max amount of Ether (in Wei) that is available for contribution.
+  uint256 public etherCap;
+  // The running count of Ether (in Wei) that is already contributed.
+  uint256 private etherContributed;
+  // The running count of XNK that is purchased by contributors.
+  uint256 private xnkPurchased;
+  // The address of the XNK token contract. When this address is set, the
+  // presale is considered finalized and no further contributions can be made.
+  address public tokenAddress;
+  // Max gas price for contributing transactions.
+  uint256 public maxGasPrice;
+
+  // Contributors storage mapping.
+  mapping(address => Contributor) private contributors;
+
+  struct Contributor {
+    bool whitelisted;
+    // The individual rate (in XNK).
+    uint256 rate;
+    // The individual max contribution (in Wei).
+    uint256 max;
+    // The amount (in Wei) the contributor has contributed.
+    uint256 balance;
+  }
+
+  // The presale is considered finalized when the token address is set.
+  modifier finalized {
+    require(tokenAddress != address(0));
+    _;
+  }
+
+  // The presale is considered not finalized when the token address is not set.
+  modifier notFinalized {
+    require(tokenAddress == address(0));
+    _;
+  }
+
+  function InkPublicPresale() public {
+    globalMax = 1000000000000000000; // 1.0 Ether
+    globalMin = 100000000000000000;  // 0.1 Ether
+    maxGasPrice = 40000000000;       // 40 Gwei
+  }
+
+  function updateMaxGasPrice(uint256 _maxGasPrice) public onlyOwner {
+    require(_maxGasPrice > 0);
+
+    maxGasPrice = _maxGasPrice;
+  }
+
+  // Returns the amount of Ether contributed by all contributors.
+  function getEtherContributed() public view onlyOwner returns (uint256) {
+    return etherContributed;
+  }
+
+  // Returns the amount of XNK purchased by all contributes.
+  function getXNKPurchased() public view onlyOwner returns (uint256) {
+    return xnkPurchased;
+  }
+
+  // Update the global ether cap. If the new cap is set to something less than
+  // or equal to the current contributed ether (etherContributed), then no
+  // new contributions can be made.
+  function updateEtherCap(uint256 _newEtherCap) public notFinalized onlyOwner {
+    etherCap = _newEtherCap;
+  }
+
+  // Update the global max contribution.
+  function updateGlobalMax(uint256 _globalMax) public notFinalized onlyOwner {
+    require(_globalMax > globalMin);
+
+    globalMax = _globalMax;
+  }
+
+  // Update the global minimum contribution.
+  function updateGlobalMin(uint256 _globalMin) public notFinalized onlyOwner {
+    require(_globalMin > 0);
+    require(_globalMin < globalMax);
+
+    globalMin = _globalMin;
+  }
+
+  function updateTokenAddress(address _tokenAddress) public finalized onlyOwner {
+    require(_tokenAddress != address(0));
+
+    tokenAddress = _tokenAddress;
+  }
+
+  // Pause the presale (disables contributions and token claiming).
+  function pause() public onlyOwner {
+    require(active);
+    active = false;
+  }
+
+  // Resume the presale (enables contributions and token claiming).
+  function resume() public onlyOwner {
+    require(!active);
+    active = true;
+  }
+
+  // Allow contributors to call the refund function to get their contributions
+  // returned to their whitelisted address.
+  function enableRefund() public onlyOwner {
+    require(!refundable);
+    refundable = true;
+  }
+
+  // Disallow refunds (this is the case by default).
+  function disableRefund() public onlyOwner {
+    require(refundable);
+    refundable = false;
+  }
+
+  // Add a contributor to the whitelist.
+  function addContributor(address _account, uint256 _rate, uint256 _max) public onlyOwner notFinalized {
+    require(_account != address(0));
+    require(_rate > 0);
+    require(_max >= globalMin);
+    require(!contributors[_account].whitelisted);
+
+    contributors[_account].whitelisted = true;
+    contributors[_account].max = _max;
+    contributors[_account].rate = _rate;
+  }
+
+  // Updates a contributor's rate and/or max.
+  function updateContributor(address _account, uint256 _newRate, uint256 _newMax) public onlyOwner notFinalized {
+    require(_account != address(0));
+    require(_newRate > 0);
+    require(_newMax >= globalMin);
+    require(contributors[_account].whitelisted);
+
+    // Account for any changes in rate since we are keeping track of total XNK
+    // purchased.
+    if (contributors[_account].balance > 0 && contributors[_account].rate != _newRate) {
+      // Put back the purchased XNK for the old rate.
+      xnkPurchased = xnkPurchased.sub(contributors[_account].balance.mul(contributors[_account].rate));
+
+      // Purchase XNK at the new rate.
+      xnkPurchased = xnkPurchased.add(contributors[_account].balance.mul(_newRate));
+    }
+
+    contributors[_account].rate = _newRate;
+    contributors[_account].max = _newMax;
+  }
+
+  // Remove the contributor from the whitelist. This also refunds their
+  // contribution if they have made any.
+  function removeContributor(address _account) public onlyOwner {
+    require(_account != address(0));
+    require(contributors[_account].whitelisted);
+
+    // Remove from whitelist.
+    contributors[_account].whitelisted = false;
+
+    // If contributions were made, refund it.
+    if (contributors[_account].balance > 0) {
+      uint256 balance = contributors[_account].balance;
+
+      contributors[_account].balance = 0;
+      xnkPurchased = xnkPurchased.sub(balance.mul(contributors[_account].rate));
+      etherContributed = etherContributed.sub(balance);
+
+      // XXX: The exclamation point does nothing. We just want to get rid of the
+      // compiler warning that we're not using the returned value of the Ether
+      // transfer. The transfer *can* fail but we don't want it to stop the
+      // removal of the contributor. We will deal if the transfer failure
+      // manually outside this contract.
+      !_account.call.value(balance)();
+    }
+
+    delete contributors[_account];
+  }
+
+  function withdrawXNK(address _to) public onlyOwner {
+    require(_to != address(0));
+
+    BasicToken token = BasicToken(tokenAddress);
+    assert(token.transfer(_to, token.balanceOf(this)));
+  }
+
+  function withdrawEther(address _to) public finalized onlyOwner {
+    require(_to != address(0));
+
+    assert(_to.call.value(this.balance)());
+  }
+
+  // Returns a contributor's balance.
+  function balanceOf(address _account) public view returns (uint256) {
+    require(_account != address(0));
+
+    return contributors[_account].balance;
+  }
+
+  // When refunds are enabled, contributors can call this function get their
+  // contributed Ether back. The contributor must still be whitelisted.
+  function refund() public {
+    require(active);
+    require(refundable);
+    require(contributors[msg.sender].whitelisted);
+
+    uint256 balance = contributors[msg.sender].balance;
+
+    require(balance > 0);
+
+    contributors[msg.sender].balance = 0;
+    etherContributed = etherContributed.sub(balance);
+    xnkPurchased = xnkPurchased.sub(balance.mul(contributors[msg.sender].rate));
+
+    assert(msg.sender.call.value(balance)());
+  }
+
+  function airdrop(address _account) public finalized onlyOwner {
+    _processPayout(_account);
+  }
+
+  // Finalize the presale by specifying the XNK token's contract address.
+  // No further contributions can be made. The presale will be in the
+  // "token claiming" phase.
+  function finalize(address _tokenAddress) public notFinalized onlyOwner {
+    require(_tokenAddress != address(0));
+
+    tokenAddress = _tokenAddress;
+  }
+
+  // Fallback/payable method for contributions and token claiming.
+  function () public payable {
+    // Allow the owner to send Ether to the contract arbitrarily.
+    if (msg.sender == owner && msg.value > 0) {
+      return;
+    }
+
+    require(active);
+    require(contributors[msg.sender].whitelisted);
+
+    if (tokenAddress == address(0)) {
+      // Presale is still accepting contributions.
+      _processContribution();
+    } else {
+      // Presale has been finalized and the user is attempting to claim
+      // XNK tokens.
+      _processPayout(msg.sender);
+    }
+  }
+
+  // Process the contribution.
+  function _processContribution() private {
+    // Must be contributing a positive amount.
+    require(msg.value > 0);
+    // Limit the transaction's gas price.
+    require(tx.gasprice <= maxGasPrice);
+    // The sum of the contributor's total contributions must be higher than the
+    // global minimum.
+    require(contributors[msg.sender].balance.add(msg.value) >= globalMin);
+    // The global contribution cap must be higher than what has been contributed
+    // by everyone. Otherwise, there's zero room for any contribution.
+    require(etherCap > etherContributed);
+    // Make sure that this specific contribution does not take the total
+    // contribution by everyone over the global contribution cap.
+    require(msg.value <= etherCap.sub(etherContributed));
+
+    uint256 newBalance = contributors[msg.sender].balance.add(msg.value);
+
+    // We limit the individual's contribution based on whichever is lower
+    // between their individual max or the global max.
+    if (globalMax <= contributors[msg.sender].max) {
+      require(newBalance <= globalMax);
+    } else {
+      require(newBalance <= contributors[msg.sender].max);
+    }
+
+    // Increment the contributor's balance.
+    contributors[msg.sender].balance = newBalance;
+    // Increment the total amount of Ether contributed by everyone.
+    etherContributed = etherContributed.add(msg.value);
+    // Increment the total amount of XNK purchased by everyone.
+    xnkPurchased = xnkPurchased.add(msg.value.mul(contributors[msg.sender].rate));
+  }
+
+  // Process the token claim.
+  function _processPayout(address _recipient) private {
+    // The transaction must be 0 Ether.
+    require(msg.value == 0);
+
+    uint256 balance = contributors[_recipient].balance;
+
+    // The contributor must have contributed something.
+    require(balance > 0);
+
+    // Figure out the amount of XNK the contributor will receive.
+    uint256 amount = balance.mul(contributors[_recipient].rate);
+
+    // Zero out the contributor's balance to denote that they have received
+    // their tokens.
+    contributors[_recipient].balance = 0;
+
+    // Transfer XNK to the contributor.
+    assert(BasicToken(tokenAddress).transfer(_recipient, amount));
+  }
+} 
+
+Vulnerability Detection:
+#[M]Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks 
+Location: contract InkPublicPresale - function removeContributor - !_account.call.value(balance)()
+Analysis:
+1. The `removeContributor` function contains a call to an external address using `_account.call.value(balance)()`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `removeContributor` function does not have any reentrancy lock, which meets vul level [S] for Reentrancy Attacks.
+3. The address of the external call is `_account`, which is a function argument, meeting vul level [M] for Reentrancy Attacks.
+4. The `removeContributor` function does not contain any `selfdestruct()` or `suicide()` instructions, but the `call.value()` function can lead to unintended behavior if the called contract is malicious, meeting vul level [M] for Unprotected SELFDESTRUCT Instruction.
+
+#[S]Exception Handling, #Reentrancy Attacks 
+Location: contract InkPublicPresale - function refund - assert(msg.sender.call.value(balance)())
+Analysis:
+1. The `refund` function contains a call to an external address using `msg.sender.call.value(balance)()`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `refund` function does not have any reentrancy lock, which meets vul level [S] for Reentrancy Attacks.
+3. The `refund` function uses `assert` to check the result of the external call, which can lead to an exception if the call fails, meeting vul level [S] for Exception Handling.
+
+#[M]Unexpected Ether balance 
+Location: contract InkPublicPresale - function _processPayout - require(msg.value == 0)
+Analysis:
+1. The `_processPayout` function contains a strict-equal operator "==" in `require(msg.value == 0)`, which meets vul level [S] for Unexpected Ether balance.
+2. The function has a conditional statement that involves changes to state variables, meeting vul level [M] for Unexpected Ether balance.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function withdrawXNK - assert(token.transfer(_to, token.balanceOf(this)))
+Analysis:
+1. The `withdrawXNK` function contains an `assert` statement that can fail if the `token.transfer` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function withdrawEther - assert(_to.call.value(this.balance)())
+Analysis:
+1. The `withdrawEther` function contains an `assert` statement that can fail if the `_to.call.value` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function refund - assert(msg.sender.call.value(balance)())
+Analysis:
+1. The `refund` function contains an `assert` statement that can fail if the `msg.sender.call.value` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function _processPayout - assert(BasicToken(tokenAddress).transfer(_recipient, amount))
+Analysis:
+1. The `_processPayout` function contains an `assert` statement that can fail if the `BasicToken(tokenAddress).transfer` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation. 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: #[M]Reentrancy Attacks 
+Location: contract InkPublicPresale - function removeContributor - !_account.call.value(balance)()
+Analysis: 
+1. The `removeContributor` function contains a call to an external address using `_account.call.value(balance)()`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `removeContributor` function does not have any reentrancy lock, which meets vul level [S] for Reentrancy Attacks.
+3. The address of the external call is `_account`, which is a function argument, meeting vul level [M] for Reentrancy Attacks.
+
+#[S]Exception Handling, #Reentrancy Attacks 
+Location: contract InkPublicPresale - function refund - assert(msg.sender.call.value(balance)())
+Analysis: 
+1. The `refund` function contains a call to an external address using `msg.sender.call.value(balance)()`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `refund` function does not have any reentrancy lock, which meets vul level [S] for Reentrancy Attacks.
+3. The `refund` function uses `assert` to check the result of the external call, which can lead to an exception if the call fails, meeting vul level [S] for Exception Handling.
+
+#[M]Unexpected Ether balance 
+Location: contract InkPublicPresale - function _processPayout - require(msg.value == 0)
+Analysis: 
+1. The `_processPayout` function contains a strict-equal operator "==" in `require(msg.value == 0)`, which meets vul level [S] for Unexpected Ether balance.
+2. The function has a conditional statement that involves changes to state variables, meeting vul level [M] for Unexpected Ether balance.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function withdrawXNK - assert(token.transfer(_to, token.balanceOf(this)))
+Analysis: 
+1. The `withdrawXNK` function contains an `assert` statement that can fail if the `token.transfer` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function withdrawEther - assert(_to.call.value(this.balance)())
+Analysis: 
+1. The `withdrawEther` function contains an `assert` statement that can fail if the `_to.call.value` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function refund - assert(msg.sender.call.value(balance)())
+Analysis: 
+1. The `refund` function contains an `assert` statement that can fail if the `msg.sender.call.value` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation.
+
+#[Q]Assert Violation 
+Location: contract InkPublicPresale - function _processPayout - assert(BasicToken(tokenAddress).transfer(_recipient, amount))
+Analysis: 
+1. The `_processPayout` function contains an `assert` statement that can fail if the `BasicToken(tokenAddress).transfer` call fails, meeting vul level [M] for Assert Violation.
+2. The `assert` statement is used to check the result of an external call, which can be complex and difficult to analyze, meeting vul level [Q] for Assert Violation.[39m
+
+['#[M]Reentrancy Attacks ', '#[S]Exception Handling', '#Reentrancy Attacks ', '#[M]Unexpected Ether balance ', '#[Q]Assert Violation ', '#[Q]Assert Violation ', '#[Q]Assert Violation ', '#[Q]Assert Violation ']
+[31mLLM Response: ['[S]Exception Handling', 'Reentrancy Attacks', '[M]Unexpected Ether balance', '[M]Reentrancy Attacks', '[Q]Assert Violation'][39m
+

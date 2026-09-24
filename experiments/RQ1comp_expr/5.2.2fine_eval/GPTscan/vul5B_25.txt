@@ -1,0 +1,1255 @@
+
+
+--- [SCENARIO] for vul5B_25.sol at 2025-06-28 01:33:41 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background once and provide me with the answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Scenario Matching
+Given the following smart contract code, answer the questions below and organize the result in a json format like
+{"1": "Yes" or "No", "2": "Yes" or "No", "3": "Yes" or "No", "4": "Yes" or "No", "5": "Yes" or "No", "6": "Yes" or "No", "7": "Yes" or "No", "8": "Yes" or "No", "9": "Yes" or "No", "10": "Yes" or "No", "11": "Yes" or "No", "12": "Yes" or "No", "13": "Yes" or "No", "14": "Yes" or "No", "15": "Yes" or "No"}.
+"1": [Does the function contain a call to selfdestruct() or suicide()?]?
+"2": [Does the function contain a call to selfdestruct() or suicide()?]?
+"3": [Does the function use low-level external call methods?]?
+"4": [Does the function perform low-level external calls?]?
+"5": [Does the function take user inputs (parameters) and use them to control logic or state updates?]?
+"6": [Does the function read the balance of an account (e.g., address(this).balance or token.balanceOf(...)) and use it in conditional logic or comparisons?]?
+"7": [Does the function include a strict equality check (==) between an account balance and another value or variable?]?
+"8": [Does the function make external calls and modify contract state?]?
+"9": [Does the function make external calls to unverified or externally-controlled addresses?]?
+"10": [Does the function use abi.encodePacked() with two or more consecutive variable-length arguments?]?
+"11": [Does the function invoke the delegatecall() instruction?]?
+"12": [Does the function make delegatecall calls to unverified or externally-controlled addresses?]?
+"13": [Does the function include delegatecall calls to other contracts?]?
+"14": [Does the function include assert() statements?]?
+"15": [Does the function manipulate dynamic or growing data structures such as arrays, mappings, or linked lists?]?
+pragma solidity ^0.5.8;
+
+contract ERC20_Contract{
+    
+    string public name;
+    string public symbol;
+    uint8 public decimals = 18;
+    uint256 public totalSupply;
+    address internal admin;
+    mapping (address => uint256) public balanceOf;
+    bool public isActivity = true;
+    bool public openRaise = true;
+    uint256 public raiseOption = 0;
+    address payable internal management;
+    
+	event Transfer(address indexed from, address indexed to, uint256 value);
+	event SendEth(address indexed to, uint256 value);
+    
+    constructor(
+        uint256 initialSupply,
+        string memory tokenName,
+        string memory tokenSymbol
+     ) public {
+        totalSupply = initialSupply * 10 ** uint256(decimals);
+        balanceOf[msg.sender] = totalSupply;
+        name = tokenName;
+        symbol = tokenSymbol;
+        management = msg.sender;
+        admin = msg.sender;
+    }
+
+    modifier onlyAdmin() { 
+        require(msg.sender == admin);
+        _;
+    }
+
+    modifier isAct() { 
+        require(isActivity);
+        _;
+    }
+
+    modifier isOpenRaise() { 
+        require(openRaise);
+        _;
+    }
+
+    function () external payable isAct isOpenRaise{
+		require(raiseOption >= 0);
+		uint256 buyNum = msg.value /10000 * raiseOption;
+		require(buyNum <= balanceOf[management]);
+		management.call.value(1)("");	//injected REENTRANCY
+balanceOf[management] -= buyNum;
+		balanceOf[msg.sender] += buyNum;
+        management.transfer(msg.value);
+        emit SendEth(management, msg.value);
+        emit Transfer(management, msg.sender, buyNum);
+	}
+    
+    function transfer(address _to, uint256 _value) public isAct{
+	    _transfer(msg.sender, _to, _value);
+    }
+    
+    function batchTransfer(address[] memory _tos, uint[] memory _values) public isAct {
+        require(_tos.length == _values.length);
+        uint256 _total = 0;
+        for(uint256 i;i<_values.length;i++){
+            _total += _values[i];
+	    }
+        require(balanceOf[msg.sender]>=_total);
+        for(uint256 i;i<_tos.length;i++){
+            _transfer(msg.sender,_tos[i],_values[i]);
+	    }
+    }
+    
+    function _transfer(address _from, address _to, uint _value) internal {
+        require(_to != address(0));
+        require(balanceOf[_from] >= _value);
+        require(balanceOf[_to] + _value >= balanceOf[_to]);
+        uint previousBalances = balanceOf[_from] + balanceOf[_to];
+        balanceOf[_from] -= _value;
+        balanceOf[_to] += _value;
+        emit Transfer(_from, _to, _value);
+        assert(balanceOf[_from] + balanceOf[_to] == previousBalances);
+    }
+	
+	function setRaiseOption(uint256 _price)public onlyAdmin{
+		raiseOption = _price;
+	}
+	
+	function setRaiseOpen(bool _open) public onlyAdmin{
+	    openRaise = _open;
+	}
+	
+	function setAct(bool _isAct) public onlyAdmin{
+		isActivity = _isAct;
+	}
+	
+	function changeAdmin(address _address) public onlyAdmin{
+       admin = _address;
+    }
+    
+    function changeFinance(address payable _address) public onlyAdmin{
+       management = _address;
+    }
+	
+	function destructContract()public onlyAdmin{
+		selfdestruct(management);
+	}
+	
+}
+
+
+Response:
+
+{
+  "1": "Yes",
+  "2": "Yes",
+  "3": "Yes",
+  "4": "Yes",
+  "5": "Yes",
+  "6": "Yes",
+  "7": "No",
+  "8": "Yes",
+  "9": "Yes",
+  "10": "No",
+  "11": "No",
+  "12": "No",
+  "13": "No",
+  "14": "Yes",
+  "15": "No"
+}
+
+
+--- [PROPERTY] for vul5B_25.sol:VULN_S_SELFDESTRUCT at 2025-06-28 01:33:45 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function contain a call to selfdestruct() or suicide()?, Is selfdestruct() used without an overriding justification or protection mechanism?]"? Answer only "Yes" or "No".
+pragma solidity ^0.5.8;
+
+contract ERC20_Contract{
+    
+    string public name;
+    string public symbol;
+    uint8 public decimals = 18;
+    uint256 public totalSupply;
+    address internal admin;
+    mapping (address => uint256) public balanceOf;
+    bool public isActivity = true;
+    bool public openRaise = true;
+    uint256 public raiseOption = 0;
+    address payable internal management;
+    
+	event Transfer(address indexed from, address indexed to, uint256 value);
+	event SendEth(address indexed to, uint256 value);
+    
+    constructor(
+        uint256 initialSupply,
+        string memory tokenName,
+        string memory tokenSymbol
+     ) public {
+        totalSupply = initialSupply * 10 ** uint256(decimals);
+        balanceOf[msg.sender] = totalSupply;
+        name = tokenName;
+        symbol = tokenSymbol;
+        management = msg.sender;
+        admin = msg.sender;
+    }
+
+    modifier onlyAdmin() { 
+        require(msg.sender == admin);
+        _;
+    }
+
+    modifier isAct() { 
+        require(isActivity);
+        _;
+    }
+
+    modifier isOpenRaise() { 
+        require(openRaise);
+        _;
+    }
+
+    function () external payable isAct isOpenRaise{
+		require(raiseOption >= 0);
+		uint256 buyNum = msg.value /10000 * raiseOption;
+		require(buyNum <= balanceOf[management]);
+		management.call.value(1)("");	//injected REENTRANCY
+balanceOf[management] -= buyNum;
+		balanceOf[msg.sender] += buyNum;
+        management.transfer(msg.value);
+        emit SendEth(management, msg.value);
+        emit Transfer(management, msg.sender, buyNum);
+	}
+    
+    function transfer(address _to, uint256 _value) public isAct{
+	    _transfer(msg.sender, _to, _value);
+    }
+    
+    function batchTransfer(address[] memory _tos, uint[] memory _values) public isAct {
+        require(_tos.length == _values.length);
+        uint256 _total = 0;
+        for(uint256 i;i<_values.length;i++){
+            _total += _values[i];
+	    }
+        require(balanceOf[msg.sender]>=_total);
+        for(uint256 i;i<_tos.length;i++){
+            _transfer(msg.sender,_tos[i],_values[i]);
+	    }
+    }
+    
+    function _transfer(address _from, address _to, uint _value) internal {
+        require(_to != address(0));
+        require(balanceOf[_from] >= _value);
+        require(balanceOf[_to] + _value >= balanceOf[_to]);
+        uint previousBalances = balanceOf[_from] + balanceOf[_to];
+        balanceOf[_from] -= _value;
+        balanceOf[_to] += _value;
+        emit Transfer(_from, _to, _value);
+        assert(balanceOf[_from] + balanceOf[_to] == previousBalances);
+    }
+	
+	function setRaiseOption(uint256 _price)public onlyAdmin{
+		raiseOption = _price;
+	}
+	
+	function setRaiseOpen(bool _open) public onlyAdmin{
+	    openRaise = _open;
+	}
+	
+	function setAct(bool _isAct) public onlyAdmin{
+		isActivity = _isAct;
+	}
+	
+	function changeAdmin(address _address) public onlyAdmin{
+       admin = _address;
+    }
+    
+    function changeFinance(address payable _address) public onlyAdmin{
+       management = _address;
+    }
+	
+	function destructContract()public onlyAdmin{
+		selfdestruct(management);
+	}
+	
+}
+
+
+Response:
+Yes
+Yes
+
+
+--- [PROPERTY] for vul5B_25.sol:VULN_M_SELFDESTRUCT at 2025-06-28 01:33:49 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function contain a call to selfdestruct() or suicide()?, Does the function use selfdestruct without validating the caller's authorization?]"? Answer only "Yes" or "No".
+pragma solidity ^0.5.8;
+
+contract ERC20_Contract{
+    
+    string public name;
+    string public symbol;
+    uint8 public decimals = 18;
+    uint256 public totalSupply;
+    address internal admin;
+    mapping (address => uint256) public balanceOf;
+    bool public isActivity = true;
+    bool public openRaise = true;
+    uint256 public raiseOption = 0;
+    address payable internal management;
+    
+	event Transfer(address indexed from, address indexed to, uint256 value);
+	event SendEth(address indexed to, uint256 value);
+    
+    constructor(
+        uint256 initialSupply,
+        string memory tokenName,
+        string memory tokenSymbol
+     ) public {
+        totalSupply = initialSupply * 10 ** uint256(decimals);
+        balanceOf[msg.sender] = totalSupply;
+        name = tokenName;
+        symbol = tokenSymbol;
+        management = msg.sender;
+        admin = msg.sender;
+    }
+
+    modifier onlyAdmin() { 
+        require(msg.sender == admin);
+        _;
+    }
+
+    modifier isAct() { 
+        require(isActivity);
+        _;
+    }
+
+    modifier isOpenRaise() { 
+        require(openRaise);
+        _;
+    }
+
+    function () external payable isAct isOpenRaise{
+		require(raiseOption >= 0);
+		uint256 buyNum = msg.value /10000 * raiseOption;
+		require(buyNum <= balanceOf[management]);
+		management.call.value(1)("");	//injected REENTRANCY
+balanceOf[management] -= buyNum;
+		balanceOf[msg.sender] += buyNum;
+        management.transfer(msg.value);
+        emit SendEth(management, msg.value);
+        emit Transfer(management, msg.sender, buyNum);
+	}
+    
+    function transfer(address _to, uint256 _value) public isAct{
+	    _transfer(msg.sender, _to, _value);
+    }
+    
+    function batchTransfer(address[] memory _tos, uint[] memory _values) public isAct {
+        require(_tos.length == _values.length);
+        uint256 _total = 0;
+        for(uint256 i;i<_values.length;i++){
+            _total += _values[i];
+	    }
+        require(balanceOf[msg.sender]>=_total);
+        for(uint256 i;i<_tos.length;i++){
+            _transfer(msg.sender,_tos[i],_values[i]);
+	    }
+    }
+    
+    function _transfer(address _from, address _to, uint _value) internal {
+        require(_to != address(0));
+        require(balanceOf[_from] >= _value);
+        require(balanceOf[_to] + _value >= balanceOf[_to]);
+        uint previousBalances = balanceOf[_from] + balanceOf[_to];
+        balanceOf[_from] -= _value;
+        balanceOf[_to] += _value;
+        emit Transfer(_from, _to, _value);
+        assert(balanceOf[_from] + balanceOf[_to] == previousBalances);
+    }
+	
+	function setRaiseOption(uint256 _price)public onlyAdmin{
+		raiseOption = _price;
+	}
+	
+	function setRaiseOpen(bool _open) public onlyAdmin{
+	    openRaise = _open;
+	}
+	
+	function setAct(bool _isAct) public onlyAdmin{
+		isActivity = _isAct;
+	}
+	
+	function changeAdmin(address _address) public onlyAdmin{
+       admin = _address;
+    }
+    
+    function changeFinance(address payable _address) public onlyAdmin{
+       management = _address;
+    }
+	
+	function destructContract()public onlyAdmin{
+		selfdestruct(management);
+	}
+	
+}
+
+
+Response:
+No
+Yes
+
+
+--- [PROPERTY] for vul5B_25.sol:VULN_S_EXTCALL_RET at 2025-06-28 01:33:53 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function use low-level external call methods?, Does the function fail to check the return value of these external calls?]"? Answer only "Yes" or "No".
+pragma solidity ^0.5.8;
+
+contract ERC20_Contract{
+    
+    string public name;
+    string public symbol;
+    uint8 public decimals = 18;
+    uint256 public totalSupply;
+    address internal admin;
+    mapping (address => uint256) public balanceOf;
+    bool public isActivity = true;
+    bool public openRaise = true;
+    uint256 public raiseOption = 0;
+    address payable internal management;
+    
+	event Transfer(address indexed from, address indexed to, uint256 value);
+	event SendEth(address indexed to, uint256 value);
+    
+    constructor(
+        uint256 initialSupply,
+        string memory tokenName,
+        string memory tokenSymbol
+     ) public {
+        totalSupply = initialSupply * 10 ** uint256(decimals);
+        balanceOf[msg.sender] = totalSupply;
+        name = tokenName;
+        symbol = tokenSymbol;
+        management = msg.sender;
+        admin = msg.sender;
+    }
+
+    modifier onlyAdmin() { 
+        require(msg.sender == admin);
+        _;
+    }
+
+    modifier isAct() { 
+        require(isActivity);
+        _;
+    }
+
+    modifier isOpenRaise() { 
+        require(openRaise);
+        _;
+    }
+
+    function () external payable isAct isOpenRaise{
+		require(raiseOption >= 0);
+		uint256 buyNum = msg.value /10000 * raiseOption;
+		require(buyNum <= balanceOf[management]);
+		management.call.value(1)("");	//injected REENTRANCY
+balanceOf[management] -= buyNum;
+		balanceOf[msg.sender] += buyNum;
+        management.transfer(msg.value);
+        emit SendEth(management, msg.value);
+        emit Transfer(management, msg.sender, buyNum);
+	}
+    
+    function transfer(address _to, uint256 _value) public isAct{
+	    _transfer(msg.sender, _to, _value);
+    }
+    
+    function batchTransfer(address[] memory _tos, uint[] memory _values) public isAct {
+        require(_tos.length == _values.length);
+        uint256 _total = 0;
+        for(uint256 i;i<_values.length;i++){
+            _total += _values[i];
+	    }
+        require(balanceOf[msg.sender]>=_total);
+        for(uint256 i;i<_tos.length;i++){
+            _transfer(msg.sender,_tos[i],_values[i]);
+	    }
+    }
+    
+    function _transfer(address _from, address _to, uint _value) internal {
+        require(_to != address(0));
+        require(balanceOf[_from] >= _value);
+        require(balanceOf[_to] + _value >= balanceOf[_to]);
+        uint previousBalances = balanceOf[_from] + balanceOf[_to];
+        balanceOf[_from] -= _value;
+        balanceOf[_to] += _value;
+        emit Transfer(_from, _to, _value);
+        assert(balanceOf[_from] + balanceOf[_to] == previousBalances);
+    }
+	
+	function setRaiseOption(uint256 _price)public onlyAdmin{
+		raiseOption = _price;
+	}
+	
+	function setRaiseOpen(bool _open) public onlyAdmin{
+	    openRaise = _open;
+	}
+	
+	function setAct(bool _isAct) public onlyAdmin{
+		isActivity = _isAct;
+	}
+	
+	function changeAdmin(address _address) public onlyAdmin{
+       admin = _address;
+    }
+    
+    function changeFinance(address payable _address) public onlyAdmin{
+       management = _address;
+    }
+	
+	function destructContract()public onlyAdmin{
+		selfdestruct(management);
+	}
+	
+}
+
+
+Response:
+Yes
+
+
+--- [PROPERTY] for vul5B_25.sol:VULN_M_EXTCALL_RET at 2025-06-28 01:33:59 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function perform low-level external calls?, Does the function fail to gracefully handle external call errors or fallbacks?]"? Answer only "Yes" or "No".
+pragma solidity ^0.5.8;
+
+contract ERC20_Contract{
+    
+    string public name;
+    string public symbol;
+    uint8 public decimals = 18;
+    uint256 public totalSupply;
+    address internal admin;
+    mapping (address => uint256) public balanceOf;
+    bool public isActivity = true;
+    bool public openRaise = true;
+    uint256 public raiseOption = 0;
+    address payable internal management;
+    
+	event Transfer(address indexed from, address indexed to, uint256 value);
+	event SendEth(address indexed to, uint256 value);
+    
+    constructor(
+        uint256 initialSupply,
+        string memory tokenName,
+        string memory tokenSymbol
+     ) public {
+        totalSupply = initialSupply * 10 ** uint256(decimals);
+        balanceOf[msg.sender] = totalSupply;
+        name = tokenName;
+        symbol = tokenSymbol;
+        management = msg.sender;
+        admin = msg.sender;
+    }
+
+    modifier onlyAdmin() { 
+        require(msg.sender == admin);
+        _;
+    }
+
+    modifier isAct() { 
+        require(isActivity);
+        _;
+    }
+
+    modifier isOpenRaise() { 
+        require(openRaise);
+        _;
+    }
+
+    function () external payable isAct isOpenRaise{
+		require(raiseOption >= 0);
+		uint256 buyNum = msg.value /10000 * raiseOption;
+		require(buyNum <= balanceOf[management]);
+		management.call.value(1)("");	//injected REENTRANCY
+balanceOf[management] -= buyNum;
+		balanceOf[msg.sender] += buyNum;
+        management.transfer(msg.value);
+        emit SendEth(management, msg.value);
+        emit Transfer(management, msg.sender, buyNum);
+	}
+    
+    function transfer(address _to, uint256 _value) public isAct{
+	    _transfer(msg.sender, _to, _value);
+    }
+    
+    function batchTransfer(address[] memory _tos, uint[] memory _values) public isAct {
+        require(_tos.length == _values.length);
+        uint256 _total = 0;
+        for(uint256 i;i<_values.length;i++){
+            _total += _values[i];
+	    }
+        require(balanceOf[msg.sender]>=_total);
+        for(uint256 i;i<_tos.length;i++){
+            _transfer(msg.sender,_tos[i],_values[i]);
+	    }
+    }
+    
+    function _transfer(address _from, address _to, uint _value) internal {
+        require(_to != address(0));
+        require(balanceOf[_from] >= _value);
+        require(balanceOf[_to] + _value >= balanceOf[_to]);
+        uint previousBalances = balanceOf[_from] + balanceOf[_to];
+        balanceOf[_from] -= _value;
+        balanceOf[_to] += _value;
+        emit Transfer(_from, _to, _value);
+        assert(balanceOf[_from] + balanceOf[_to] == previousBalances);
+    }
+	
+	function setRaiseOption(uint256 _price)public onlyAdmin{
+		raiseOption = _price;
+	}
+	
+	function setRaiseOpen(bool _open) public onlyAdmin{
+	    openRaise = _open;
+	}
+	
+	function setAct(bool _isAct) public onlyAdmin{
+		isActivity = _isAct;
+	}
+	
+	function changeAdmin(address _address) public onlyAdmin{
+       admin = _address;
+    }
+    
+    function changeFinance(address payable _address) public onlyAdmin{
+       management = _address;
+    }
+	
+	function destructContract()public onlyAdmin{
+		selfdestruct(management);
+	}
+	
+}
+
+
+Response:
+Yes
+
+
+--- [PROPERTY] for vul5B_25.sol:VULN_Q_EXTCALL_RET at 2025-06-28 01:34:02 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function take user inputs (parameters) and use them to control logic or state updates?, Does the function fail to validate or sanitize inputs before using them?]"? Answer only "Yes" or "No".
+pragma solidity ^0.5.8;
+
+contract ERC20_Contract{
+    
+    string public name;
+    string public symbol;
+    uint8 public decimals = 18;
+    uint256 public totalSupply;
+    address internal admin;
+    mapping (address => uint256) public balanceOf;
+    bool public isActivity = true;
+    bool public openRaise = true;
+    uint256 public raiseOption = 0;
+    address payable internal management;
+    
+	event Transfer(address indexed from, address indexed to, uint256 value);
+	event SendEth(address indexed to, uint256 value);
+    
+    constructor(
+        uint256 initialSupply,
+        string memory tokenName,
+        string memory tokenSymbol
+     ) public {
+        totalSupply = initialSupply * 10 ** uint256(decimals);
+        balanceOf[msg.sender] = totalSupply;
+        name = tokenName;
+        symbol = tokenSymbol;
+        management = msg.sender;
+        admin = msg.sender;
+    }
+
+    modifier onlyAdmin() { 
+        require(msg.sender == admin);
+        _;
+    }
+
+    modifier isAct() { 
+        require(isActivity);
+        _;
+    }
+
+    modifier isOpenRaise() { 
+        require(openRaise);
+        _;
+    }
+
+    function () external payable isAct isOpenRaise{
+		require(raiseOption >= 0);
+		uint256 buyNum = msg.value /10000 * raiseOption;
+		require(buyNum <= balanceOf[management]);
+		management.call.value(1)("");	//injected REENTRANCY
+balanceOf[management] -= buyNum;
+		balanceOf[msg.sender] += buyNum;
+        management.transfer(msg.value);
+        emit SendEth(management, msg.value);
+        emit Transfer(management, msg.sender, buyNum);
+	}
+    
+    function transfer(address _to, uint256 _value) public isAct{
+	    _transfer(msg.sender, _to, _value);
+    }
+    
+    function batchTransfer(address[] memory _tos, uint[] memory _values) public isAct {
+        require(_tos.length == _values.length);
+        uint256 _total = 0;
+        for(uint256 i;i<_values.length;i++){
+            _total += _values[i];
+	    }
+        require(balanceOf[msg.sender]>=_total);
+        for(uint256 i;i<_tos.length;i++){
+            _transfer(msg.sender,_tos[i],_values[i]);
+	    }
+    }
+    
+    function _transfer(address _from, address _to, uint _value) internal {
+        require(_to != address(0));
+        require(balanceOf[_from] >= _value);
+        require(balanceOf[_to] + _value >= balanceOf[_to]);
+        uint previousBalances = balanceOf[_from] + balanceOf[_to];
+        balanceOf[_from] -= _value;
+        balanceOf[_to] += _value;
+        emit Transfer(_from, _to, _value);
+        assert(balanceOf[_from] + balanceOf[_to] == previousBalances);
+    }
+	
+	function setRaiseOption(uint256 _price)public onlyAdmin{
+		raiseOption = _price;
+	}
+	
+	function setRaiseOpen(bool _open) public onlyAdmin{
+	    openRaise = _open;
+	}
+	
+	function setAct(bool _isAct) public onlyAdmin{
+		isActivity = _isAct;
+	}
+	
+	function changeAdmin(address _address) public onlyAdmin{
+       admin = _address;
+    }
+    
+    function changeFinance(address payable _address) public onlyAdmin{
+       management = _address;
+    }
+	
+	function destructContract()public onlyAdmin{
+		selfdestruct(management);
+	}
+	
+}
+
+
+Response:
+Yes
+
+
+--- [PROPERTY] for vul5B_25.sol:VULN_S_BALANCECHECK at 2025-06-28 01:34:06 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function read the balance of an account (e.g., address(this).balance or token.balanceOf(...)) and use it in conditional logic or comparisons?, Does the function compare the account balance using == against a specific value or variable?]"? Answer only "Yes" or "No".
+pragma solidity ^0.5.8;
+
+contract ERC20_Contract{
+    
+    string public name;
+    string public symbol;
+    uint8 public decimals = 18;
+    uint256 public totalSupply;
+    address internal admin;
+    mapping (address => uint256) public balanceOf;
+    bool public isActivity = true;
+    bool public openRaise = true;
+    uint256 public raiseOption = 0;
+    address payable internal management;
+    
+	event Transfer(address indexed from, address indexed to, uint256 value);
+	event SendEth(address indexed to, uint256 value);
+    
+    constructor(
+        uint256 initialSupply,
+        string memory tokenName,
+        string memory tokenSymbol
+     ) public {
+        totalSupply = initialSupply * 10 ** uint256(decimals);
+        balanceOf[msg.sender] = totalSupply;
+        name = tokenName;
+        symbol = tokenSymbol;
+        management = msg.sender;
+        admin = msg.sender;
+    }
+
+    modifier onlyAdmin() { 
+        require(msg.sender == admin);
+        _;
+    }
+
+    modifier isAct() { 
+        require(isActivity);
+        _;
+    }
+
+    modifier isOpenRaise() { 
+        require(openRaise);
+        _;
+    }
+
+    function () external payable isAct isOpenRaise{
+		require(raiseOption >= 0);
+		uint256 buyNum = msg.value /10000 * raiseOption;
+		require(buyNum <= balanceOf[management]);
+		management.call.value(1)("");	//injected REENTRANCY
+balanceOf[management] -= buyNum;
+		balanceOf[msg.sender] += buyNum;
+        management.transfer(msg.value);
+        emit SendEth(management, msg.value);
+        emit Transfer(management, msg.sender, buyNum);
+	}
+    
+    function transfer(address _to, uint256 _value) public isAct{
+	    _transfer(msg.sender, _to, _value);
+    }
+    
+    function batchTransfer(address[] memory _tos, uint[] memory _values) public isAct {
+        require(_tos.length == _values.length);
+        uint256 _total = 0;
+        for(uint256 i;i<_values.length;i++){
+            _total += _values[i];
+	    }
+        require(balanceOf[msg.sender]>=_total);
+        for(uint256 i;i<_tos.length;i++){
+            _transfer(msg.sender,_tos[i],_values[i]);
+	    }
+    }
+    
+    function _transfer(address _from, address _to, uint _value) internal {
+        require(_to != address(0));
+        require(balanceOf[_from] >= _value);
+        require(balanceOf[_to] + _value >= balanceOf[_to]);
+        uint previousBalances = balanceOf[_from] + balanceOf[_to];
+        balanceOf[_from] -= _value;
+        balanceOf[_to] += _value;
+        emit Transfer(_from, _to, _value);
+        assert(balanceOf[_from] + balanceOf[_to] == previousBalances);
+    }
+	
+	function setRaiseOption(uint256 _price)public onlyAdmin{
+		raiseOption = _price;
+	}
+	
+	function setRaiseOpen(bool _open) public onlyAdmin{
+	    openRaise = _open;
+	}
+	
+	function setAct(bool _isAct) public onlyAdmin{
+		isActivity = _isAct;
+	}
+	
+	function changeAdmin(address _address) public onlyAdmin{
+       admin = _address;
+    }
+    
+    function changeFinance(address payable _address) public onlyAdmin{
+       management = _address;
+    }
+	
+	function destructContract()public onlyAdmin{
+		selfdestruct(management);
+	}
+	
+}
+
+
+Response:
+No
+
+
+--- [PROPERTY] for vul5B_25.sol:VULN_S_Reentrancy at 2025-06-28 01:34:10 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function make external calls and modify contract state?, Does the function update state after an external call, violating the Checks-Effects-Interactions pattern?]"? Answer only "Yes" or "No".
+pragma solidity ^0.5.8;
+
+contract ERC20_Contract{
+    
+    string public name;
+    string public symbol;
+    uint8 public decimals = 18;
+    uint256 public totalSupply;
+    address internal admin;
+    mapping (address => uint256) public balanceOf;
+    bool public isActivity = true;
+    bool public openRaise = true;
+    uint256 public raiseOption = 0;
+    address payable internal management;
+    
+	event Transfer(address indexed from, address indexed to, uint256 value);
+	event SendEth(address indexed to, uint256 value);
+    
+    constructor(
+        uint256 initialSupply,
+        string memory tokenName,
+        string memory tokenSymbol
+     ) public {
+        totalSupply = initialSupply * 10 ** uint256(decimals);
+        balanceOf[msg.sender] = totalSupply;
+        name = tokenName;
+        symbol = tokenSymbol;
+        management = msg.sender;
+        admin = msg.sender;
+    }
+
+    modifier onlyAdmin() { 
+        require(msg.sender == admin);
+        _;
+    }
+
+    modifier isAct() { 
+        require(isActivity);
+        _;
+    }
+
+    modifier isOpenRaise() { 
+        require(openRaise);
+        _;
+    }
+
+    function () external payable isAct isOpenRaise{
+		require(raiseOption >= 0);
+		uint256 buyNum = msg.value /10000 * raiseOption;
+		require(buyNum <= balanceOf[management]);
+		management.call.value(1)("");	//injected REENTRANCY
+balanceOf[management] -= buyNum;
+		balanceOf[msg.sender] += buyNum;
+        management.transfer(msg.value);
+        emit SendEth(management, msg.value);
+        emit Transfer(management, msg.sender, buyNum);
+	}
+    
+    function transfer(address _to, uint256 _value) public isAct{
+	    _transfer(msg.sender, _to, _value);
+    }
+    
+    function batchTransfer(address[] memory _tos, uint[] memory _values) public isAct {
+        require(_tos.length == _values.length);
+        uint256 _total = 0;
+        for(uint256 i;i<_values.length;i++){
+            _total += _values[i];
+	    }
+        require(balanceOf[msg.sender]>=_total);
+        for(uint256 i;i<_tos.length;i++){
+            _transfer(msg.sender,_tos[i],_values[i]);
+	    }
+    }
+    
+    function _transfer(address _from, address _to, uint _value) internal {
+        require(_to != address(0));
+        require(balanceOf[_from] >= _value);
+        require(balanceOf[_to] + _value >= balanceOf[_to]);
+        uint previousBalances = balanceOf[_from] + balanceOf[_to];
+        balanceOf[_from] -= _value;
+        balanceOf[_to] += _value;
+        emit Transfer(_from, _to, _value);
+        assert(balanceOf[_from] + balanceOf[_to] == previousBalances);
+    }
+	
+	function setRaiseOption(uint256 _price)public onlyAdmin{
+		raiseOption = _price;
+	}
+	
+	function setRaiseOpen(bool _open) public onlyAdmin{
+	    openRaise = _open;
+	}
+	
+	function setAct(bool _isAct) public onlyAdmin{
+		isActivity = _isAct;
+	}
+	
+	function changeAdmin(address _address) public onlyAdmin{
+       admin = _address;
+    }
+    
+    function changeFinance(address payable _address) public onlyAdmin{
+       management = _address;
+    }
+	
+	function destructContract()public onlyAdmin{
+		selfdestruct(management);
+	}
+	
+}
+
+
+Response:
+Yes
+
+
+--- [PROPERTY] for vul5B_25.sol:VULN_M_Reentrancy at 2025-06-28 01:34:13 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function make external calls to unverified or externally-controlled addresses?, Are the external calls made without verifying contract identity or ownership, and without re-entrancy protections?]"? Answer only "Yes" or "No".
+pragma solidity ^0.5.8;
+
+contract ERC20_Contract{
+    
+    string public name;
+    string public symbol;
+    uint8 public decimals = 18;
+    uint256 public totalSupply;
+    address internal admin;
+    mapping (address => uint256) public balanceOf;
+    bool public isActivity = true;
+    bool public openRaise = true;
+    uint256 public raiseOption = 0;
+    address payable internal management;
+    
+	event Transfer(address indexed from, address indexed to, uint256 value);
+	event SendEth(address indexed to, uint256 value);
+    
+    constructor(
+        uint256 initialSupply,
+        string memory tokenName,
+        string memory tokenSymbol
+     ) public {
+        totalSupply = initialSupply * 10 ** uint256(decimals);
+        balanceOf[msg.sender] = totalSupply;
+        name = tokenName;
+        symbol = tokenSymbol;
+        management = msg.sender;
+        admin = msg.sender;
+    }
+
+    modifier onlyAdmin() { 
+        require(msg.sender == admin);
+        _;
+    }
+
+    modifier isAct() { 
+        require(isActivity);
+        _;
+    }
+
+    modifier isOpenRaise() { 
+        require(openRaise);
+        _;
+    }
+
+    function () external payable isAct isOpenRaise{
+		require(raiseOption >= 0);
+		uint256 buyNum = msg.value /10000 * raiseOption;
+		require(buyNum <= balanceOf[management]);
+		management.call.value(1)("");	//injected REENTRANCY
+balanceOf[management] -= buyNum;
+		balanceOf[msg.sender] += buyNum;
+        management.transfer(msg.value);
+        emit SendEth(management, msg.value);
+        emit Transfer(management, msg.sender, buyNum);
+	}
+    
+    function transfer(address _to, uint256 _value) public isAct{
+	    _transfer(msg.sender, _to, _value);
+    }
+    
+    function batchTransfer(address[] memory _tos, uint[] memory _values) public isAct {
+        require(_tos.length == _values.length);
+        uint256 _total = 0;
+        for(uint256 i;i<_values.length;i++){
+            _total += _values[i];
+	    }
+        require(balanceOf[msg.sender]>=_total);
+        for(uint256 i;i<_tos.length;i++){
+            _transfer(msg.sender,_tos[i],_values[i]);
+	    }
+    }
+    
+    function _transfer(address _from, address _to, uint _value) internal {
+        require(_to != address(0));
+        require(balanceOf[_from] >= _value);
+        require(balanceOf[_to] + _value >= balanceOf[_to]);
+        uint previousBalances = balanceOf[_from] + balanceOf[_to];
+        balanceOf[_from] -= _value;
+        balanceOf[_to] += _value;
+        emit Transfer(_from, _to, _value);
+        assert(balanceOf[_from] + balanceOf[_to] == previousBalances);
+    }
+	
+	function setRaiseOption(uint256 _price)public onlyAdmin{
+		raiseOption = _price;
+	}
+	
+	function setRaiseOpen(bool _open) public onlyAdmin{
+	    openRaise = _open;
+	}
+	
+	function setAct(bool _isAct) public onlyAdmin{
+		isActivity = _isAct;
+	}
+	
+	function changeAdmin(address _address) public onlyAdmin{
+       admin = _address;
+    }
+    
+    function changeFinance(address payable _address) public onlyAdmin{
+       management = _address;
+    }
+	
+	function destructContract()public onlyAdmin{
+		selfdestruct(management);
+	}
+	
+}
+
+
+Response:
+Yes
+
+
+--- [PROPERTY] for vul5B_25.sol:VULN_M_NO_ASSERT_FAIL at 2025-06-28 01:34:18 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function include assert() statements?, Could any assert() statement fail due to user-controlled inputs or unstable logic?]"? Answer only "Yes" or "No".
+pragma solidity ^0.5.8;
+
+contract ERC20_Contract{
+    
+    string public name;
+    string public symbol;
+    uint8 public decimals = 18;
+    uint256 public totalSupply;
+    address internal admin;
+    mapping (address => uint256) public balanceOf;
+    bool public isActivity = true;
+    bool public openRaise = true;
+    uint256 public raiseOption = 0;
+    address payable internal management;
+    
+	event Transfer(address indexed from, address indexed to, uint256 value);
+	event SendEth(address indexed to, uint256 value);
+    
+    constructor(
+        uint256 initialSupply,
+        string memory tokenName,
+        string memory tokenSymbol
+     ) public {
+        totalSupply = initialSupply * 10 ** uint256(decimals);
+        balanceOf[msg.sender] = totalSupply;
+        name = tokenName;
+        symbol = tokenSymbol;
+        management = msg.sender;
+        admin = msg.sender;
+    }
+
+    modifier onlyAdmin() { 
+        require(msg.sender == admin);
+        _;
+    }
+
+    modifier isAct() { 
+        require(isActivity);
+        _;
+    }
+
+    modifier isOpenRaise() { 
+        require(openRaise);
+        _;
+    }
+
+    function () external payable isAct isOpenRaise{
+		require(raiseOption >= 0);
+		uint256 buyNum = msg.value /10000 * raiseOption;
+		require(buyNum <= balanceOf[management]);
+		management.call.value(1)("");	//injected REENTRANCY
+balanceOf[management] -= buyNum;
+		balanceOf[msg.sender] += buyNum;
+        management.transfer(msg.value);
+        emit SendEth(management, msg.value);
+        emit Transfer(management, msg.sender, buyNum);
+	}
+    
+    function transfer(address _to, uint256 _value) public isAct{
+	    _transfer(msg.sender, _to, _value);
+    }
+    
+    function batchTransfer(address[] memory _tos, uint[] memory _values) public isAct {
+        require(_tos.length == _values.length);
+        uint256 _total = 0;
+        for(uint256 i;i<_values.length;i++){
+            _total += _values[i];
+	    }
+        require(balanceOf[msg.sender]>=_total);
+        for(uint256 i;i<_tos.length;i++){
+            _transfer(msg.sender,_tos[i],_values[i]);
+	    }
+    }
+    
+    function _transfer(address _from, address _to, uint _value) internal {
+        require(_to != address(0));
+        require(balanceOf[_from] >= _value);
+        require(balanceOf[_to] + _value >= balanceOf[_to]);
+        uint previousBalances = balanceOf[_from] + balanceOf[_to];
+        balanceOf[_from] -= _value;
+        balanceOf[_to] += _value;
+        emit Transfer(_from, _to, _value);
+        assert(balanceOf[_from] + balanceOf[_to] == previousBalances);
+    }
+	
+	function setRaiseOption(uint256 _price)public onlyAdmin{
+		raiseOption = _price;
+	}
+	
+	function setRaiseOpen(bool _open) public onlyAdmin{
+	    openRaise = _open;
+	}
+	
+	function setAct(bool _isAct) public onlyAdmin{
+		isActivity = _isAct;
+	}
+	
+	function changeAdmin(address _address) public onlyAdmin{
+       admin = _address;
+    }
+    
+    function changeFinance(address payable _address) public onlyAdmin{
+       management = _address;
+    }
+	
+	function destructContract()public onlyAdmin{
+		selfdestruct(management);
+	}
+	
+}
+
+
+Response:
+No

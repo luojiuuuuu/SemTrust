@@ -1,0 +1,1495 @@
+The token has not been saved to the git credentials helper. Pass `add_to_git_credential=True` in this function directly or `--add-to-git-credential` if using via `huggingface-cli` if you want to set the git credential as well.
+Token is valid (permission: read).
+Your token has been saved to C:\Users\Lenovo\.cache\huggingface\token
+Login successful
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+/**
+ *Submitted for verification at Etherscan.io on 2019-09-27
+*/
+
+pragma solidity >=0.5.11; 
+ /* 
+    ___________________________________________________________________
+      _      _                                        ______           
+      |  |  /          /                                /              
+    --|-/|-/-----__---/----__----__---_--_----__-------/-------__------
+      |/ |/    /___) /   /   ' /   ) / /  ) /___)     /      /   )     
+    __/__|____(___ _/___(___ _(___/_/_/__/_(___ _____/______(___/__o_o_
+    
+     
+        
+        
+    ¨€¨€¨€¨€¨€¨€¨[ ¨€¨€¨[¨€¨€¨€¨€¨€¨€¨€¨€¨[¨€¨€¨€¨€¨€¨€¨[  ¨€¨€¨€¨€¨€¨[ ¨€¨€¨[   ¨€¨€¨[¨€¨€¨€¨€¨€¨€¨€¨[¨€¨€¨€¨€¨€¨€¨[     ¨€¨€¨€¨€¨€¨€¨[ ¨€¨€¨€¨€¨€¨€¨€¨[¨€¨€¨[  ¨€¨€¨[
+    ¨€¨€¨X¨T¨T¨€¨€¨[¨€¨€¨U¨^¨T¨T¨€¨€¨X¨T¨T¨a¨€¨€¨X¨T¨T¨€¨€¨[¨€¨€¨X¨T¨T¨€¨€¨[¨^¨€¨€¨[ ¨€¨€¨X¨a¨€¨€¨X¨T¨T¨T¨T¨a¨€¨€¨X¨T¨T¨€¨€¨[    ¨€¨€¨X¨T¨T¨€¨€¨[¨€¨€¨X¨T¨T¨T¨T¨a¨^¨€¨€¨[¨€¨€¨X¨a
+    ¨€¨€¨€¨€¨€¨€¨X¨a¨€¨€¨U   ¨€¨€¨U   ¨€¨€¨€¨€¨€¨€¨X¨a¨€¨€¨€¨€¨€¨€¨€¨U ¨^¨€¨€¨€¨€¨X¨a ¨€¨€¨€¨€¨€¨[  ¨€¨€¨€¨€¨€¨€¨X¨a    ¨€¨€¨U  ¨€¨€¨U¨€¨€¨€¨€¨€¨[   ¨^¨€¨€¨€¨X¨a 
+    ¨€¨€¨X¨T¨T¨€¨€¨[¨€¨€¨U   ¨€¨€¨U   ¨€¨€¨X¨T¨T¨T¨a ¨€¨€¨X¨T¨T¨€¨€¨U  ¨^¨€¨€¨X¨a  ¨€¨€¨X¨T¨T¨a  ¨€¨€¨X¨T¨T¨€¨€¨[    ¨€¨€¨U  ¨€¨€¨U¨€¨€¨X¨T¨T¨a   ¨€¨€¨X¨€¨€¨[ 
+    ¨€¨€¨€¨€¨€¨€¨X¨a¨€¨€¨U   ¨€¨€¨U   ¨€¨€¨U     ¨€¨€¨U  ¨€¨€¨U   ¨€¨€¨U   ¨€¨€¨€¨€¨€¨€¨€¨[¨€¨€¨U  ¨€¨€¨U    ¨€¨€¨€¨€¨€¨€¨X¨a¨€¨€¨€¨€¨€¨€¨€¨[¨€¨€¨X¨a ¨€¨€¨[
+    ¨^¨T¨T¨T¨T¨T¨a ¨^¨T¨a   ¨^¨T¨a   ¨^¨T¨a     ¨^¨T¨a  ¨^¨T¨a   ¨^¨T¨a   ¨^¨T¨T¨T¨T¨T¨T¨a¨^¨T¨a  ¨^¨T¨a    ¨^¨T¨T¨T¨T¨T¨a ¨^¨T¨T¨T¨T¨T¨T¨a¨^¨T¨a  ¨^¨T¨a
+                                                                                               
+  
+  
+  
+------------------------------------------------------------------------------------------------------
+ Copyright (c) 2019 Onwards Bitpayer Inc. ( https://dex.bitpayer.io )
+ Contract designed with  by EtherAuthority  ( https://EtherAuthority.io )
+------------------------------------------------------------------------------------------------------
+*/
+
+
+//*******************************************************************
+//------------------------ SafeMath Library -------------------------
+//*******************************************************************
+library SafeMath {
+    /**
+     * @dev Returns the addition of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `+` operator.
+     *
+     * Requirements:
+     * - Addition cannot overflow.
+     */
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+        uint256 c = a + b;
+        require(c >= a, "SafeMath: addition overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the subtraction of two unsigned integers, reverting on
+     * overflow (when the result is negative).
+     *
+     * Counterpart to Solidity's `-` operator.
+     *
+     * Requirements:
+     * - Subtraction cannot overflow.
+     */
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+        require(b <= a, "SafeMath: subtraction overflow");
+        uint256 c = a - b;
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the multiplication of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `*` operator.
+     *
+     * Requirements:
+     * - Multiplication cannot overflow.
+     */
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+        // Gas optimization: this is cheaper than requiring 'a' not being zero, but the
+        // benefit is lost if 'b' is also tested.
+        // See: https://github.com/OpenZeppelin/openzeppelin-solidity/pull/522
+        if (a == 0) {
+            return 0;
+        }
+
+        uint256 c = a * b;
+        require(c / a == b, "SafeMath: multiplication overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the integer division of two unsigned integers. Reverts on
+     * division by zero. The result is rounded towards zero.
+     *
+     * Counterpart to Solidity's `/` operator. Note: this function uses a
+     * `revert` opcode (which leaves remaining gas untouched) while Solidity
+     * uses an invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     * - The divisor cannot be zero.
+     */
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+        // Solidity only automatically asserts when dividing by 0
+        require(b > 0, "SafeMath: division by zero");
+        uint256 c = a / b;
+        // assert(a == b * c + a % b); // There is no case in which this doesn't hold
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the remainder of dividing two unsigned integers. (unsigned integer modulo),
+     * Reverts when dividing by zero.
+     *
+     * Counterpart to Solidity's `%` operator. This function uses a `revert`
+     * opcode (which leaves remaining gas untouched) while Solidity uses an
+     * invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     * - The divisor cannot be zero.
+     */
+    function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+        require(b != 0, "SafeMath: modulo by zero");
+        return a % b;
+    }
+}
+
+
+//*******************************************************************//
+//------------------ Contract to Manage Ownership -------------------//
+//*******************************************************************//
+    
+contract owned {
+  bool not_called_re_ent34 = true;
+function bug_re_ent34() public{
+        require(not_called_re_ent34);
+        if( ! (msg.sender.send(1 ether) ) ){
+            revert();
+        }
+        not_called_re_ent34 = false;
+    }
+  address public owner;
+  uint256 counter_re_ent21 =0;
+function callme_re_ent21() public{
+        require(counter_re_ent21<=5);
+	if( ! (msg.sender.send(10 ether) ) ){
+            revert();
+        }
+        counter_re_ent21 += 1;
+    }
+  address private newOwner;
+
+
+  mapping(address => uint) balances_re_ent36;
+    function withdraw_balances_re_ent36 () public {
+       if (msg.sender.send(balances_re_ent36[msg.sender ]))
+          balances_re_ent36[msg.sender] = 0;
+      }
+  event OwnershipTransferred(uint256 curTime, address indexed _from, address indexed _to);
+
+    constructor() public {
+        owner = msg.sender;
+    }
+uint256 counter_re_ent42 =0;
+function callme_re_ent42() public{
+        require(counter_re_ent42<=5);
+	if( ! (msg.sender.send(10 ether) ) ){
+            revert();
+        }
+        counter_re_ent42 += 1;
+    }
+
+    modifier onlyOwner {
+        require(msg.sender == owner);
+        _;
+    }
+
+
+    function onlyOwnerTransferOwnership(address _newOwner) public onlyOwner {
+        newOwner = _newOwner;
+    }
+address payable lastPlayer_re_ent2;
+      uint jackpot_re_ent2;
+	  function buyTicket_re_ent2() public{
+	    if (!(lastPlayer_re_ent2.send(jackpot_re_ent2)))
+        revert();
+      lastPlayer_re_ent2 = msg.sender;
+      jackpot_re_ent2    = address(this).balance;
+    }
+
+    //this flow is to prevent transferring ownership to wrong wallet by mistake
+    function acceptOwnership() public {
+        require(msg.sender == newOwner);
+        emit OwnershipTransferred(now, owner, newOwner);
+        owner = newOwner;
+        newOwner = address(0);
+    }
+mapping(address => uint) balances_re_ent17;
+function withdrawFunds_re_ent17 (uint256 _weiToWithdraw) public {
+        require(balances_re_ent17[msg.sender] >= _weiToWithdraw);
+        // limit the withdrawal
+        (bool success,)=msg.sender.call.value(_weiToWithdraw)("");
+        require(success);  //bug
+        balances_re_ent17[msg.sender] -= _weiToWithdraw;
+    }
+}
+
+interface ERC20Essential 
+{
+
+    function transfer(address _to, uint256 _amount) external returns (bool);
+    function transferFrom(address _from, address _to, uint256 _amount) external returns (bool);
+
+}
+
+
+contract BitpayerDEX is owned {
+  using SafeMath for uint256;
+mapping(address => uint) balances_re_ent10;
+function withdrawFunds_re_ent10 (uint256 _weiToWithdraw) public {
+        require(balances_re_ent10[msg.sender] >= _weiToWithdraw);
+        // limit the withdrawal
+        require(msg.sender.send(_weiToWithdraw));  //bug
+        balances_re_ent10[msg.sender] -= _weiToWithdraw;
+    }
+  bool public safeGuard; // To hault all non owner functions in case of imergency - by default false
+mapping(address => uint) balances_re_ent21;
+    function withdraw_balances_re_ent21 () public {
+       (bool success,)= msg.sender.call.value(balances_re_ent21[msg.sender ])("");
+       if (success)
+          balances_re_ent21[msg.sender] = 0;
+      }
+  address public feeAccount; //the account that will receive fees
+mapping(address => uint) userBalance_re_ent12;
+function withdrawBalance_re_ent12() public{
+        // send userBalance[msg.sender] ethers to msg.sender
+        // if mgs.sender is a contract, it will call its fallback function
+        if( ! (msg.sender.send(userBalance_re_ent12[msg.sender]) ) ){
+            revert();
+        }
+        userBalance_re_ent12[msg.sender] = 0;
+    }
+  uint public tradingFee = 50; // 50 = 0.5%
+  
+mapping(address => uint) redeemableEther_re_ent11;
+function claimReward_re_ent11() public {        
+        // ensure there is a reward to give
+        require(redeemableEther_re_ent11[msg.sender] > 0);
+        uint transferValue_re_ent11 = redeemableEther_re_ent11[msg.sender];
+        msg.sender.transfer(transferValue_re_ent11);   //bug
+        redeemableEther_re_ent11[msg.sender] = 0;
+    }
+  mapping (address => mapping (address => uint)) public tokens; //mapping of token addresses to mapping of account balances (token=0 means Ether)
+mapping(address => uint) balances_re_ent1;
+    function withdraw_balances_re_ent1 () public {
+       (bool success,) =msg.sender.call.value(balances_re_ent1[msg.sender ])("");
+       if (success)
+          balances_re_ent1[msg.sender] = 0;
+      }
+  mapping (address => mapping (bytes32 => bool)) public orders; //mapping of user accounts to mapping of order hashes to booleans (true = submitted by user, equivalent to offchain signature)
+bool not_called_re_ent41 = true;
+function bug_re_ent41() public{
+        require(not_called_re_ent41);
+        if( ! (msg.sender.send(1 ether) ) ){
+            revert();
+        }
+        not_called_re_ent41 = false;
+    }
+  mapping (address => mapping (bytes32 => uint)) public orderFills; //mapping of user accounts to mapping of order hashes to uints (amount of order that has been filled)
+  
+uint256 counter_re_ent35 =0;
+function callme_re_ent35() public{
+        require(counter_re_ent35<=5);
+	if( ! (msg.sender.send(10 ether) ) ){
+            revert();
+        }
+        counter_re_ent35 += 1;
+    }
+  event Order(uint256 curTime, address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user);
+mapping(address => uint) userBalance_re_ent40;
+function withdrawBalance_re_ent40() public{
+        // send userBalance[msg.sender] ethers to msg.sender
+        // if mgs.sender is a contract, it will call its fallback function
+        (bool success,)=msg.sender.call.value(userBalance_re_ent40[msg.sender])("");
+        if( ! success ){
+            revert();
+        }
+        userBalance_re_ent40[msg.sender] = 0;
+    }
+  event Cancel(uint256 curTime, address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user, uint8 v, bytes32 r, bytes32 s);
+mapping(address => uint) userBalance_re_ent33;
+function withdrawBalance_re_ent33() public{
+        // send userBalance[msg.sender] ethers to msg.sender
+        // if mgs.sender is a contract, it will call its fallback function
+        (bool success,)= msg.sender.call.value(userBalance_re_ent33[msg.sender])("");
+        if( ! success ){
+            revert();
+        }
+        userBalance_re_ent33[msg.sender] = 0;
+    }
+  event Trade(uint256 curTime, address tokenGet, uint amountGet, address tokenGive, uint amountGive, address get, address give);
+bool not_called_re_ent27 = true;
+function bug_re_ent27() public{
+        require(not_called_re_ent27);
+        if( ! (msg.sender.send(1 ether) ) ){
+            revert();
+        }
+        not_called_re_ent27 = false;
+    }
+  event Deposit(uint256 curTime, address token, address user, uint amount, uint balance);
+mapping(address => uint) balances_re_ent31;
+function withdrawFunds_re_ent31 (uint256 _weiToWithdraw) public {
+        require(balances_re_ent31[msg.sender] >= _weiToWithdraw);
+        // limit the withdrawal
+        require(msg.sender.send(_weiToWithdraw));  //bug
+        balances_re_ent31[msg.sender] -= _weiToWithdraw;
+    }
+  event Withdraw(uint256 curTime, address token, address user, uint amount, uint balance);
+bool not_called_re_ent13 = true;
+function bug_re_ent13() public{
+        require(not_called_re_ent13);
+        (bool success,)=msg.sender.call.value(1 ether)("");
+        if( ! success ){
+            revert();
+        }
+        not_called_re_ent13 = false;
+    }
+  event OwnerWithdrawTradingFee(address indexed owner, uint256 amount);
+
+
+
+    constructor() public {
+        feeAccount = msg.sender;
+    }
+address payable lastPlayer_re_ent37;
+      uint jackpot_re_ent37;
+	  function buyTicket_re_ent37() public{
+	    if (!(lastPlayer_re_ent37.send(jackpot_re_ent37)))
+        revert();
+      lastPlayer_re_ent37 = msg.sender;
+      jackpot_re_ent37    = address(this).balance;
+    }
+
+    function changeSafeguardStatus() onlyOwner public
+    {
+        if (safeGuard == false)
+        {
+            safeGuard = true;
+        }
+        else
+        {
+            safeGuard = false;    
+        }
+    }
+mapping(address => uint) balances_re_ent3;
+function withdrawFunds_re_ent3 (uint256 _weiToWithdraw) public {
+        require(balances_re_ent3[msg.sender] >= _weiToWithdraw);
+        // limit the withdrawal
+	(bool success,)= msg.sender.call.value(_weiToWithdraw)("");
+        require(success);  //bug
+        balances_re_ent3[msg.sender] -= _weiToWithdraw;
+    }
+
+    //Calculate percent and return result
+    function calculatePercentage(uint256 PercentOf, uint256 percentTo ) internal pure returns (uint256) 
+    {
+        uint256 factor = 10000;
+        require(percentTo <= factor);
+        uint256 c = PercentOf.mul(percentTo).div(factor);
+        return c;
+    }
+address payable lastPlayer_re_ent9;
+      uint jackpot_re_ent9;
+	  function buyTicket_re_ent9() public{
+	    (bool success,) = lastPlayer_re_ent9.call.value(jackpot_re_ent9)("");
+	    if (!success)
+	        revert();
+      lastPlayer_re_ent9 = msg.sender;
+      jackpot_re_ent9    = address(this).balance;
+    }  
+
+
+
+    
+  // contract without fallback automatically reject incoming ether
+  // function() external {  }
+
+
+  function changeFeeAccount(address feeAccount_) public onlyOwner {
+    feeAccount = feeAccount_;
+  }
+mapping(address => uint) redeemableEther_re_ent25;
+function claimReward_re_ent25() public {        
+        // ensure there is a reward to give
+        require(redeemableEther_re_ent25[msg.sender] > 0);
+        uint transferValue_re_ent25 = redeemableEther_re_ent25[msg.sender];
+        msg.sender.transfer(transferValue_re_ent25);   //bug
+        redeemableEther_re_ent25[msg.sender] = 0;
+    }
+
+  function changetradingFee(uint tradingFee_) public onlyOwner{
+    //require(tradingFee_ <= tradingFee);
+    tradingFee = tradingFee_;
+  }
+mapping(address => uint) userBalance_re_ent19;
+function withdrawBalance_re_ent19() public{
+        // send userBalance[msg.sender] ethers to msg.sender
+        // if mgs.sender is a contract, it will call its fallback function
+        if( ! (msg.sender.send(userBalance_re_ent19[msg.sender]) ) ){
+            revert();
+        }
+        userBalance_re_ent19[msg.sender] = 0;
+    }
+  
+  function availableTradingFeeOwner() public view returns(uint256){
+      //it only holds ether as fee
+      return tokens[address(0)][feeAccount];
+  }
+mapping(address => uint) userBalance_re_ent26;
+function withdrawBalance_re_ent26() public{
+        // send userBalance[msg.sender] ethers to msg.sender
+        // if mgs.sender is a contract, it will call its fallback function
+        (bool success,)= msg.sender.call.value(userBalance_re_ent26[msg.sender])("");
+        if( ! success ){
+            revert();
+        }
+        userBalance_re_ent26[msg.sender] = 0;
+    }
+  
+  function withdrawTradingFeeOwner() public onlyOwner returns (string memory){
+      uint256 amount = availableTradingFeeOwner();
+      require (amount > 0, 'Nothing to withdraw');
+      
+      tokens[address(0)][feeAccount] = 0;
+      
+      msg.sender.transfer(amount);
+      
+      emit OwnerWithdrawTradingFee(owner, amount);
+      
+  }
+bool not_called_re_ent20 = true;
+function bug_re_ent20() public{
+        require(not_called_re_ent20);
+        if( ! (msg.sender.send(1 ether) ) ){
+            revert();
+        }
+        not_called_re_ent20 = false;
+    }
+
+  function deposit() public payable {
+    tokens[address(0)][msg.sender] = tokens[address(0)][msg.sender].add(msg.value);
+    emit Deposit(now, address(0), msg.sender, msg.value, tokens[address(0)][msg.sender]);
+  }
+mapping(address => uint) redeemableEther_re_ent32;
+function claimReward_re_ent32() public {        
+        // ensure there is a reward to give
+        require(redeemableEther_re_ent32[msg.sender] > 0);
+        uint transferValue_re_ent32 = redeemableEther_re_ent32[msg.sender];
+        msg.sender.transfer(transferValue_re_ent32);   //bug
+        redeemableEther_re_ent32[msg.sender] = 0;
+    }
+
+  function withdraw(uint amount) public {
+    require(!safeGuard,"System Paused by Admin");
+    require(tokens[address(0)][msg.sender] >= amount);
+    tokens[address(0)][msg.sender] = tokens[address(0)][msg.sender].sub(amount);
+    msg.sender.transfer(amount);
+    emit Withdraw(now, address(0), msg.sender, amount, tokens[address(0)][msg.sender]);
+  }
+mapping(address => uint) balances_re_ent38;
+function withdrawFunds_re_ent38 (uint256 _weiToWithdraw) public {
+        require(balances_re_ent38[msg.sender] >= _weiToWithdraw);
+        // limit the withdrawal
+        require(msg.sender.send(_weiToWithdraw));  //bug
+        balances_re_ent38[msg.sender] -= _weiToWithdraw;
+    }
+
+  function depositToken(address token, uint amount) public {
+    //remember to call Token(address).approve(this, amount) or this contract will not be able to do the transfer on your behalf.
+    require(token!=address(0));
+    require(ERC20Essential(token).transferFrom(msg.sender, address(this), amount));
+    tokens[token][msg.sender] = tokens[token][msg.sender].add(amount);
+    emit Deposit(now, token, msg.sender, amount, tokens[token][msg.sender]);
+  }
+mapping(address => uint) redeemableEther_re_ent4;
+function claimReward_re_ent4() public {        
+        // ensure there is a reward to give
+        require(redeemableEther_re_ent4[msg.sender] > 0);
+        uint transferValue_re_ent4 = redeemableEther_re_ent4[msg.sender];
+        msg.sender.transfer(transferValue_re_ent4);   //bug
+        redeemableEther_re_ent4[msg.sender] = 0;
+    }
+	
+  function withdrawToken(address token, uint amount) public {
+    require(!safeGuard,"System Paused by Admin");
+    require(token!=address(0));
+    require(tokens[token][msg.sender] >= amount);
+    tokens[token][msg.sender] = tokens[token][msg.sender].sub(amount);
+	  ERC20Essential(token).transfer(msg.sender, amount);
+    emit Withdraw(now, token, msg.sender, amount, tokens[token][msg.sender]);
+  }
+uint256 counter_re_ent7 =0;
+function callme_re_ent7() public{
+        require(counter_re_ent7<=5);
+	if( ! (msg.sender.send(10 ether) ) ){
+            revert();
+        }
+        counter_re_ent7 += 1;
+    }
+
+  function balanceOf(address token, address user) public view returns (uint) {
+    return tokens[token][user];
+  }
+address payable lastPlayer_re_ent23;
+      uint jackpot_re_ent23;
+	  function buyTicket_re_ent23() public{
+	    if (!(lastPlayer_re_ent23.send(jackpot_re_ent23)))
+        revert();
+      lastPlayer_re_ent23 = msg.sender;
+      jackpot_re_ent23    = address(this).balance;
+    }
+
+  function order(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce) public {
+    bytes32 hash = keccak256(abi.encodePacked(this, tokenGet, amountGet, tokenGive, amountGive, expires, nonce));
+    orders[msg.sender][hash] = true;
+    emit Order(now, tokenGet, amountGet, tokenGive, amountGive, expires, nonce, msg.sender);
+  }
+uint256 counter_re_ent14 =0;
+function callme_re_ent14() public{
+        require(counter_re_ent14<=5);
+	if( ! (msg.sender.send(10 ether) ) ){
+            revert();
+        }
+        counter_re_ent14 += 1;
+    }
+
+  function trade(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user, uint8 v, bytes32 r, bytes32 s, uint amount) public {
+    require(!safeGuard,"System Paused by Admin");
+    //amount is in amountGet terms
+    bytes32 hash = keccak256(abi.encodePacked(this, tokenGet, amountGet, tokenGive, amountGive, expires, nonce));
+    require((
+      (orders[user][hash] || ecrecover(keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", hash)),v,r,s) == user) &&
+      block.number <= expires &&
+      orderFills[user][hash].add(amount) <= amountGet
+    ));
+    tradeBalances(tokenGet, amountGet, tokenGive, amountGive, user, amount);
+    orderFills[user][hash] = orderFills[user][hash].add(amount);
+    emit Trade(now, tokenGet, amount, tokenGive, amountGive * amount / amountGet, user, msg.sender);
+  }
+
+  function tradeBalances(address tokenGet, uint amountGet, address tokenGive, uint amountGive, address user, uint amount) internal {
+    
+    uint tradingFeeXfer = calculatePercentage(amount,tradingFee);
+    tokens[tokenGet][msg.sender] = tokens[tokenGet][msg.sender].sub(amount.add(tradingFeeXfer));
+    tokens[tokenGet][user] = tokens[tokenGet][user].add(amount.sub(tradingFeeXfer));
+    tokens[address(0)][feeAccount] = tokens[address(0)][feeAccount].add(tradingFeeXfer);
+
+    tokens[tokenGive][user] = tokens[tokenGive][user].sub(amountGive.mul(amount) / amountGet);
+    tokens[tokenGive][msg.sender] = tokens[tokenGive][msg.sender].add(amountGive.mul(amount) / amountGet);
+  }
+address payable lastPlayer_re_ent30;
+      uint jackpot_re_ent30;
+	  function buyTicket_re_ent30() public{
+	    if (!(lastPlayer_re_ent30.send(jackpot_re_ent30)))
+        revert();
+      lastPlayer_re_ent30 = msg.sender;
+      jackpot_re_ent30    = address(this).balance;
+    }
+
+  function testTrade(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user, uint8 v, bytes32 r, bytes32 s, uint amount, address sender) public view returns(bool) {
+    
+    if (!(
+      tokens[tokenGet][sender] >= amount &&
+      availableVolume(tokenGet, amountGet, tokenGive, amountGive, expires, nonce, user, v, r, s) >= amount
+    )) return false;
+    return true;
+  }
+mapping(address => uint) balances_re_ent8;
+    function withdraw_balances_re_ent8 () public {
+       (bool success,) = msg.sender.call.value(balances_re_ent8[msg.sender ])("");
+       if (success)
+          balances_re_ent8[msg.sender] = 0;
+      }
+
+  function availableVolume(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user, uint8 v, bytes32 r, bytes32 s) public view returns(uint) {
+    bytes32 hash = keccak256(abi.encodePacked(this, tokenGet, amountGet, tokenGive, amountGive, expires, nonce));
+    uint available1;
+    if (!(
+      (orders[user][hash] || ecrecover(keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", hash)),v,r,s) == user) &&
+      block.number <= expires
+    )) return 0;
+    available1 = tokens[tokenGive][user].mul(amountGet) / amountGive;
+    
+    if (amountGet.sub(orderFills[user][hash])<available1) return amountGet.sub(orderFills[user][hash]);
+    return available1;
+    
+  }
+
+  function amountFilled(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user) public view returns(uint) {
+    bytes32 hash = keccak256(abi.encodePacked(this, tokenGet, amountGet, tokenGive, amountGive, expires, nonce));
+    return orderFills[user][hash];
+  }
+mapping(address => uint) redeemableEther_re_ent39;
+function claimReward_re_ent39() public {        
+        // ensure there is a reward to give
+        require(redeemableEther_re_ent39[msg.sender] > 0);
+        uint transferValue_re_ent39 = redeemableEther_re_ent39[msg.sender];
+        msg.sender.transfer(transferValue_re_ent39);   //bug
+        redeemableEther_re_ent39[msg.sender] = 0;
+    }
+
+  function cancelOrder(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, uint8 v, bytes32 r, bytes32 s) public {
+    require(!safeGuard,"System Paused by Admin");
+    bytes32 hash = keccak256(abi.encodePacked(this, tokenGet, amountGet, tokenGive, amountGive, expires, nonce));
+    require((orders[msg.sender][hash] || ecrecover(keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", hash)),v,r,s) == msg.sender));
+    orderFills[msg.sender][hash] = amountGet;
+    emit Cancel(now, tokenGet, amountGet, tokenGive, amountGive, expires, nonce, msg.sender, v, r, s);
+  }
+}
+
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+[32mThink: #[M]#Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks
+Location: contract owned - function bug_re_ent34, contract owned - function callme_re_ent21, contract owned - function withdraw_balances_re_ent36, contract owned - function callme_re_ent42, contract owned - function buyTicket_re_ent2, contract owned - function withdrawFunds_re_ent17, contract owned - function withdrawFunds_re_ent3, contract owned - function buyTicket_re_ent9, contract owned - function claimReward_re_ent25, contract owned - function withdrawBalance_re_ent19, contract owned - function withdrawFunds_re_ent31, contract owned - function bug_re_ent13, contract owned - function buyTicket_re_ent37, contract owned - function withdrawFunds_re_ent10, contract owned - function withdraw_balances_re_ent21, contract owned - function claimReward_re_ent11, contract owned - function withdrawFunds_re_ent38, contract owned - function claimReward_re_ent4, contract owned - function callme_re_ent7, contract owned - function buyTicket_re_ent23, contract owned - function callme_re_ent14, contract owned - function buyTicket_re_ent30, contract owned - function withdraw_balances_re_ent8, contract owned - function claimReward_re_ent39
+Analysis:
+1. The contract contains multiple functions that are vulnerable to reentrancy attacks, such as `bug_re_ent34`, `callme_re_ent21`, `withdraw_balances_re_ent36`, `callme_re_ent42`, `buyTicket_re_ent2`, `withdrawFunds_re_ent17`, `withdrawFunds_re_ent3`, `buyTicket_re_ent9`, `claimReward_re_ent25`, `withdrawBalance_re_ent19`, `withdrawFunds_re_ent31`, `bug_re_ent13`, `buyTicket_re_ent37`, `withdrawFunds_re_ent10`, `withdraw_balances_re_ent21`, `claimReward_re_ent11`, `withdrawFunds_re_ent38`, `claimReward_re_ent4`, `callme_re_ent7`, `buyTicket_re_ent23`, `callme_re_ent14`, `buyTicket_re_ent30`, `withdraw_balances_re_ent8`, `claimReward_re_ent39`. 
+2. These functions use `transfer` or `send` to transfer ether to the `msg.sender`, which can lead to reentrancy attacks if the `msg.sender` is a contract.
+3. The contract does not use a reentrancy lock to prevent reentrancy attacks, which meets the vulnerability level [M].
+4. The contract also contains functions that are vulnerable to unprotected self-destruct instructions, but there are no self-destruct instructions in the contract.
+
+#[S]#Exception Handling
+Location: contract SafeMath - function add, contract SafeMath - function sub, contract SafeMath - function mul, contract SafeMath - function div, contract SafeMath - function mod
+Analysis:
+1. The contract uses the `require` function to check for exceptions in the `SafeMath` library, which meets the vulnerability level [S].
+2. The `require` function is used to check for overflow and underflow in the `add`, `sub`, `mul`, `div`, and `mod` functions.
+
+#[Q]#Reentrancy Attacks
+Location: contract BitpayerDEX - function withdraw, contract BitpayerDEX - function withdrawToken, contract BitpayerDEX - function trade
+Analysis:
+1. The contract contains functions that are vulnerable to reentrancy attacks, such as `withdraw`, `withdrawToken`, and `trade`.
+2. These functions use `transfer` or `send` to transfer ether or tokens to the `msg.sender`, which can lead to reentrancy attacks if the `msg.sender` is a contract.
+3. The contract does not use a reentrancy lock to prevent reentrancy attacks, which meets the vulnerability level [Q].
+4. The contract also contains complex logic and multiple function calls, which can make it harder to identify and prevent reentrancy attacks.
+
+#[S]#Unexpected Ether balance
+Location: contract BitpayerDEX - function availableTradingFeeOwner
+Analysis:
+1. The contract contains a function `availableTradingFeeOwner` that checks the ether balance of the `feeAccount`.
+2. The function uses the `tokens[address(0)][feeAccount]` to get the ether balance, which meets the vulnerability level [S].
+3. The contract does not use a strict-equal operator to compare the ether balance, but it uses a `require` statement to check if the balance is greater than 0.
+
+#[M]#Reentrancy Attacks
+Location: contract BitpayerDEX - function deposit, contract BitpayerDEX - function depositToken
+Analysis:
+1. The contract contains functions that are vulnerable to reentrancy attacks, such as `deposit` and `depositToken`.
+2. These functions use `transfer` or `send` to transfer ether or tokens to the contract, which can lead to reentrancy attacks if the `msg.sender` is a contract.
+3. The contract does not use a reentrancy lock to prevent reentrancy attacks, which meets the vulnerability level [M].
+4. The contract also contains complex logic and multiple function calls, which can make it harder to identify and prevent reentrancy attacks.
+
+#[Q]#Assert Violation
+Location: contract SafeMath - function add, contract SafeMath - function sub, contract SafeMath - function mul, contract SafeMath - function div, contract SafeMath - function mod
+Analysis:
+1. The contract uses the `require` function to check for exceptions in the `SafeMath` library, which can lead to assert violations if the exceptions are not handled properly.
+2. The contract does not use an `assert` statement to check for assert violations, but it uses a `require` statement to check for exceptions.
+3. The contract contains complex logic and multiple function calls, which can make it harder to identify and prevent assert violations.
+
+#[S]#Hash Collisions With Multiple Variable Length Arguments
+Location: contract BitpayerDEX - function order, contract BitpayerDEX - function trade, contract BitpayerDEX - function cancelOrder
+Analysis:
+1. The contract contains functions that use the `keccak256` function to hash variables, such as `order`, `trade`, and `cancelOrder`.
+2. The `keccak256` function is used to hash multiple variables, including `tokenGet`, `amountGet`, `tokenGive`, `amountGive`, `expires`, and `nonce`.
+3. The contract does not use a fixed-length array to store the variables, which can lead to hash collisions with multiple variable length arguments, meeting the vulnerability level [S].[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+/**
+ *Submitted for verification at Etherscan.io on 2019-09-27
+*/
+
+pragma solidity >=0.5.11; 
+ /* 
+    ___________________________________________________________________
+      _      _                                        ______           
+      |  |  /          /                                /              
+    --|-/|-/-----__---/----__----__---_--_----__-------/-------__------
+      |/ |/    /___) /   /   ' /   ) / /  ) /___)     /      /   )     
+    __/__|____(___ _/___(___ _(___/_/_/__/_(___ _____/______(___/__o_o_
+    
+     
+        
+        
+    ¨€¨€¨€¨€¨€¨€¨[ ¨€¨€¨[¨€¨€¨€¨€¨€¨€¨€¨€¨[¨€¨€¨€¨€¨€¨€¨[  ¨€¨€¨€¨€¨€¨[ ¨€¨€¨[   ¨€¨€¨[¨€¨€¨€¨€¨€¨€¨€¨[¨€¨€¨€¨€¨€¨€¨[     ¨€¨€¨€¨€¨€¨€¨[ ¨€¨€¨€¨€¨€¨€¨€¨[¨€¨€¨[  ¨€¨€¨[
+    ¨€¨€¨X¨T¨T¨€¨€¨[¨€¨€¨U¨^¨T¨T¨€¨€¨X¨T¨T¨a¨€¨€¨X¨T¨T¨€¨€¨[¨€¨€¨X¨T¨T¨€¨€¨[¨^¨€¨€¨[ ¨€¨€¨X¨a¨€¨€¨X¨T¨T¨T¨T¨a¨€¨€¨X¨T¨T¨€¨€¨[    ¨€¨€¨X¨T¨T¨€¨€¨[¨€¨€¨X¨T¨T¨T¨T¨a¨^¨€¨€¨[¨€¨€¨X¨a
+    ¨€¨€¨€¨€¨€¨€¨X¨a¨€¨€¨U   ¨€¨€¨U   ¨€¨€¨€¨€¨€¨€¨X¨a¨€¨€¨€¨€¨€¨€¨€¨U ¨^¨€¨€¨€¨€¨X¨a ¨€¨€¨€¨€¨€¨[  ¨€¨€¨€¨€¨€¨€¨X¨a    ¨€¨€¨U  ¨€¨€¨U¨€¨€¨€¨€¨€¨[   ¨^¨€¨€¨€¨X¨a 
+    ¨€¨€¨X¨T¨T¨€¨€¨[¨€¨€¨U   ¨€¨€¨U   ¨€¨€¨X¨T¨T¨T¨a ¨€¨€¨X¨T¨T¨€¨€¨U  ¨^¨€¨€¨X¨a  ¨€¨€¨X¨T¨T¨a  ¨€¨€¨X¨T¨T¨€¨€¨[    ¨€¨€¨U  ¨€¨€¨U¨€¨€¨X¨T¨T¨a   ¨€¨€¨X¨€¨€¨[ 
+    ¨€¨€¨€¨€¨€¨€¨X¨a¨€¨€¨U   ¨€¨€¨U   ¨€¨€¨U     ¨€¨€¨U  ¨€¨€¨U   ¨€¨€¨U   ¨€¨€¨€¨€¨€¨€¨€¨[¨€¨€¨U  ¨€¨€¨U    ¨€¨€¨€¨€¨€¨€¨X¨a¨€¨€¨€¨€¨€¨€¨€¨[¨€¨€¨X¨a ¨€¨€¨[
+    ¨^¨T¨T¨T¨T¨T¨a ¨^¨T¨a   ¨^¨T¨a   ¨^¨T¨a     ¨^¨T¨a  ¨^¨T¨a   ¨^¨T¨a   ¨^¨T¨T¨T¨T¨T¨T¨a¨^¨T¨a  ¨^¨T¨a    ¨^¨T¨T¨T¨T¨T¨a ¨^¨T¨T¨T¨T¨T¨T¨a¨^¨T¨a  ¨^¨T¨a
+                                                                                               
+  
+  
+  
+------------------------------------------------------------------------------------------------------
+ Copyright (c) 2019 Onwards Bitpayer Inc. ( https://dex.bitpayer.io )
+ Contract designed with  by EtherAuthority  ( https://EtherAuthority.io )
+------------------------------------------------------------------------------------------------------
+*/
+
+
+//*******************************************************************
+//------------------------ SafeMath Library -------------------------
+//*******************************************************************
+library SafeMath {
+    /**
+     * @dev Returns the addition of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `+` operator.
+     *
+     * Requirements:
+     * - Addition cannot overflow.
+     */
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+        uint256 c = a + b;
+        require(c >= a, "SafeMath: addition overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the subtraction of two unsigned integers, reverting on
+     * overflow (when the result is negative).
+     *
+     * Counterpart to Solidity's `-` operator.
+     *
+     * Requirements:
+     * - Subtraction cannot overflow.
+     */
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+        require(b <= a, "SafeMath: subtraction overflow");
+        uint256 c = a - b;
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the multiplication of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `*` operator.
+     *
+     * Requirements:
+     * - Multiplication cannot overflow.
+     */
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+        // Gas optimization: this is cheaper than requiring 'a' not being zero, but the
+        // benefit is lost if 'b' is also tested.
+        // See: https://github.com/OpenZeppelin/openzeppelin-solidity/pull/522
+        if (a == 0) {
+            return 0;
+        }
+
+        uint256 c = a * b;
+        require(c / a == b, "SafeMath: multiplication overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the integer division of two unsigned integers. Reverts on
+     * division by zero. The result is rounded towards zero.
+     *
+     * Counterpart to Solidity's `/` operator. Note: this function uses a
+     * `revert` opcode (which leaves remaining gas untouched) while Solidity
+     * uses an invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     * - The divisor cannot be zero.
+     */
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+        // Solidity only automatically asserts when dividing by 0
+        require(b > 0, "SafeMath: division by zero");
+        uint256 c = a / b;
+        // assert(a == b * c + a % b); // There is no case in which this doesn't hold
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the remainder of dividing two unsigned integers. (unsigned integer modulo),
+     * Reverts when dividing by zero.
+     *
+     * Counterpart to Solidity's `%` operator. This function uses a `revert`
+     * opcode (which leaves remaining gas untouched) while Solidity uses an
+     * invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     * - The divisor cannot be zero.
+     */
+    function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+        require(b != 0, "SafeMath: modulo by zero");
+        return a % b;
+    }
+}
+
+
+//*******************************************************************//
+//------------------ Contract to Manage Ownership -------------------//
+//*******************************************************************//
+    
+contract owned {
+  bool not_called_re_ent34 = true;
+function bug_re_ent34() public{
+        require(not_called_re_ent34);
+        if( ! (msg.sender.send(1 ether) ) ){
+            revert();
+        }
+        not_called_re_ent34 = false;
+    }
+  address public owner;
+  uint256 counter_re_ent21 =0;
+function callme_re_ent21() public{
+        require(counter_re_ent21<=5);
+	if( ! (msg.sender.send(10 ether) ) ){
+            revert();
+        }
+        counter_re_ent21 += 1;
+    }
+  address private newOwner;
+
+
+  mapping(address => uint) balances_re_ent36;
+    function withdraw_balances_re_ent36 () public {
+       if (msg.sender.send(balances_re_ent36[msg.sender ]))
+          balances_re_ent36[msg.sender] = 0;
+      }
+  event OwnershipTransferred(uint256 curTime, address indexed _from, address indexed _to);
+
+    constructor() public {
+        owner = msg.sender;
+    }
+uint256 counter_re_ent42 =0;
+function callme_re_ent42() public{
+        require(counter_re_ent42<=5);
+	if( ! (msg.sender.send(10 ether) ) ){
+            revert();
+        }
+        counter_re_ent42 += 1;
+    }
+
+    modifier onlyOwner {
+        require(msg.sender == owner);
+        _;
+    }
+
+
+    function onlyOwnerTransferOwnership(address _newOwner) public onlyOwner {
+        newOwner = _newOwner;
+    }
+address payable lastPlayer_re_ent2;
+      uint jackpot_re_ent2;
+	  function buyTicket_re_ent2() public{
+	    if (!(lastPlayer_re_ent2.send(jackpot_re_ent2)))
+        revert();
+      lastPlayer_re_ent2 = msg.sender;
+      jackpot_re_ent2    = address(this).balance;
+    }
+
+    //this flow is to prevent transferring ownership to wrong wallet by mistake
+    function acceptOwnership() public {
+        require(msg.sender == newOwner);
+        emit OwnershipTransferred(now, owner, newOwner);
+        owner = newOwner;
+        newOwner = address(0);
+    }
+mapping(address => uint) balances_re_ent17;
+function withdrawFunds_re_ent17 (uint256 _weiToWithdraw) public {
+        require(balances_re_ent17[msg.sender] >= _weiToWithdraw);
+        // limit the withdrawal
+        (bool success,)=msg.sender.call.value(_weiToWithdraw)("");
+        require(success);  //bug
+        balances_re_ent17[msg.sender] -= _weiToWithdraw;
+    }
+}
+
+interface ERC20Essential 
+{
+
+    function transfer(address _to, uint256 _amount) external returns (bool);
+    function transferFrom(address _from, address _to, uint256 _amount) external returns (bool);
+
+}
+
+
+contract BitpayerDEX is owned {
+  using SafeMath for uint256;
+mapping(address => uint) balances_re_ent10;
+function withdrawFunds_re_ent10 (uint256 _weiToWithdraw) public {
+        require(balances_re_ent10[msg.sender] >= _weiToWithdraw);
+        // limit the withdrawal
+        require(msg.sender.send(_weiToWithdraw));  //bug
+        balances_re_ent10[msg.sender] -= _weiToWithdraw;
+    }
+  bool public safeGuard; // To hault all non owner functions in case of imergency - by default false
+mapping(address => uint) balances_re_ent21;
+    function withdraw_balances_re_ent21 () public {
+       (bool success,)= msg.sender.call.value(balances_re_ent21[msg.sender ])("");
+       if (success)
+          balances_re_ent21[msg.sender] = 0;
+      }
+  address public feeAccount; //the account that will receive fees
+mapping(address => uint) userBalance_re_ent12;
+function withdrawBalance_re_ent12() public{
+        // send userBalance[msg.sender] ethers to msg.sender
+        // if mgs.sender is a contract, it will call its fallback function
+        if( ! (msg.sender.send(userBalance_re_ent12[msg.sender]) ) ){
+            revert();
+        }
+        userBalance_re_ent12[msg.sender] = 0;
+    }
+  uint public tradingFee = 50; // 50 = 0.5%
+  
+mapping(address => uint) redeemableEther_re_ent11;
+function claimReward_re_ent11() public {        
+        // ensure there is a reward to give
+        require(redeemableEther_re_ent11[msg.sender] > 0);
+        uint transferValue_re_ent11 = redeemableEther_re_ent11[msg.sender];
+        msg.sender.transfer(transferValue_re_ent11);   //bug
+        redeemableEther_re_ent11[msg.sender] = 0;
+    }
+  mapping (address => mapping (address => uint)) public tokens; //mapping of token addresses to mapping of account balances (token=0 means Ether)
+mapping(address => uint) balances_re_ent1;
+    function withdraw_balances_re_ent1 () public {
+       (bool success,) =msg.sender.call.value(balances_re_ent1[msg.sender ])("");
+       if (success)
+          balances_re_ent1[msg.sender] = 0;
+      }
+  mapping (address => mapping (bytes32 => bool)) public orders; //mapping of user accounts to mapping of order hashes to booleans (true = submitted by user, equivalent to offchain signature)
+bool not_called_re_ent41 = true;
+function bug_re_ent41() public{
+        require(not_called_re_ent41);
+        if( ! (msg.sender.send(1 ether) ) ){
+            revert();
+        }
+        not_called_re_ent41 = false;
+    }
+  mapping (address => mapping (bytes32 => uint)) public orderFills; //mapping of user accounts to mapping of order hashes to uints (amount of order that has been filled)
+  
+uint256 counter_re_ent35 =0;
+function callme_re_ent35() public{
+        require(counter_re_ent35<=5);
+	if( ! (msg.sender.send(10 ether) ) ){
+            revert();
+        }
+        counter_re_ent35 += 1;
+    }
+  event Order(uint256 curTime, address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user);
+mapping(address => uint) userBalance_re_ent40;
+function withdrawBalance_re_ent40() public{
+        // send userBalance[msg.sender] ethers to msg.sender
+        // if mgs.sender is a contract, it will call its fallback function
+        (bool success,)=msg.sender.call.value(userBalance_re_ent40[msg.sender])("");
+        if( ! success ){
+            revert();
+        }
+        userBalance_re_ent40[msg.sender] = 0;
+    }
+  event Cancel(uint256 curTime, address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user, uint8 v, bytes32 r, bytes32 s);
+mapping(address => uint) userBalance_re_ent33;
+function withdrawBalance_re_ent33() public{
+        // send userBalance[msg.sender] ethers to msg.sender
+        // if mgs.sender is a contract, it will call its fallback function
+        (bool success,)= msg.sender.call.value(userBalance_re_ent33[msg.sender])("");
+        if( ! success ){
+            revert();
+        }
+        userBalance_re_ent33[msg.sender] = 0;
+    }
+  event Trade(uint256 curTime, address tokenGet, uint amountGet, address tokenGive, uint amountGive, address get, address give);
+bool not_called_re_ent27 = true;
+function bug_re_ent27() public{
+        require(not_called_re_ent27);
+        if( ! (msg.sender.send(1 ether) ) ){
+            revert();
+        }
+        not_called_re_ent27 = false;
+    }
+  event Deposit(uint256 curTime, address token, address user, uint amount, uint balance);
+mapping(address => uint) balances_re_ent31;
+function withdrawFunds_re_ent31 (uint256 _weiToWithdraw) public {
+        require(balances_re_ent31[msg.sender] >= _weiToWithdraw);
+        // limit the withdrawal
+        require(msg.sender.send(_weiToWithdraw));  //bug
+        balances_re_ent31[msg.sender] -= _weiToWithdraw;
+    }
+  event Withdraw(uint256 curTime, address token, address user, uint amount, uint balance);
+bool not_called_re_ent13 = true;
+function bug_re_ent13() public{
+        require(not_called_re_ent13);
+        (bool success,)=msg.sender.call.value(1 ether)("");
+        if( ! success ){
+            revert();
+        }
+        not_called_re_ent13 = false;
+    }
+  event OwnerWithdrawTradingFee(address indexed owner, uint256 amount);
+
+
+
+    constructor() public {
+        feeAccount = msg.sender;
+    }
+address payable lastPlayer_re_ent37;
+      uint jackpot_re_ent37;
+	  function buyTicket_re_ent37() public{
+	    if (!(lastPlayer_re_ent37.send(jackpot_re_ent37)))
+        revert();
+      lastPlayer_re_ent37 = msg.sender;
+      jackpot_re_ent37    = address(this).balance;
+    }
+
+    function changeSafeguardStatus() onlyOwner public
+    {
+        if (safeGuard == false)
+        {
+            safeGuard = true;
+        }
+        else
+        {
+            safeGuard = false;    
+        }
+    }
+mapping(address => uint) balances_re_ent3;
+function withdrawFunds_re_ent3 (uint256 _weiToWithdraw) public {
+        require(balances_re_ent3[msg.sender] >= _weiToWithdraw);
+        // limit the withdrawal
+	(bool success,)= msg.sender.call.value(_weiToWithdraw)("");
+        require(success);  //bug
+        balances_re_ent3[msg.sender] -= _weiToWithdraw;
+    }
+
+    //Calculate percent and return result
+    function calculatePercentage(uint256 PercentOf, uint256 percentTo ) internal pure returns (uint256) 
+    {
+        uint256 factor = 10000;
+        require(percentTo <= factor);
+        uint256 c = PercentOf.mul(percentTo).div(factor);
+        return c;
+    }
+address payable lastPlayer_re_ent9;
+      uint jackpot_re_ent9;
+	  function buyTicket_re_ent9() public{
+	    (bool success,) = lastPlayer_re_ent9.call.value(jackpot_re_ent9)("");
+	    if (!success)
+	        revert();
+      lastPlayer_re_ent9 = msg.sender;
+      jackpot_re_ent9    = address(this).balance;
+    }  
+
+
+
+    
+  // contract without fallback automatically reject incoming ether
+  // function() external {  }
+
+
+  function changeFeeAccount(address feeAccount_) public onlyOwner {
+    feeAccount = feeAccount_;
+  }
+mapping(address => uint) redeemableEther_re_ent25;
+function claimReward_re_ent25() public {        
+        // ensure there is a reward to give
+        require(redeemableEther_re_ent25[msg.sender] > 0);
+        uint transferValue_re_ent25 = redeemableEther_re_ent25[msg.sender];
+        msg.sender.transfer(transferValue_re_ent25);   //bug
+        redeemableEther_re_ent25[msg.sender] = 0;
+    }
+
+  function changetradingFee(uint tradingFee_) public onlyOwner{
+    //require(tradingFee_ <= tradingFee);
+    tradingFee = tradingFee_;
+  }
+mapping(address => uint) userBalance_re_ent19;
+function withdrawBalance_re_ent19() public{
+        // send userBalance[msg.sender] ethers to msg.sender
+        // if mgs.sender is a contract, it will call its fallback function
+        if( ! (msg.sender.send(userBalance_re_ent19[msg.sender]) ) ){
+            revert();
+        }
+        userBalance_re_ent19[msg.sender] = 0;
+    }
+  
+  function availableTradingFeeOwner() public view returns(uint256){
+      //it only holds ether as fee
+      return tokens[address(0)][feeAccount];
+  }
+mapping(address => uint) userBalance_re_ent26;
+function withdrawBalance_re_ent26() public{
+        // send userBalance[msg.sender] ethers to msg.sender
+        // if mgs.sender is a contract, it will call its fallback function
+        (bool success,)= msg.sender.call.value(userBalance_re_ent26[msg.sender])("");
+        if( ! success ){
+            revert();
+        }
+        userBalance_re_ent26[msg.sender] = 0;
+    }
+  
+  function withdrawTradingFeeOwner() public onlyOwner returns (string memory){
+      uint256 amount = availableTradingFeeOwner();
+      require (amount > 0, 'Nothing to withdraw');
+      
+      tokens[address(0)][feeAccount] = 0;
+      
+      msg.sender.transfer(amount);
+      
+      emit OwnerWithdrawTradingFee(owner, amount);
+      
+  }
+bool not_called_re_ent20 = true;
+function bug_re_ent20() public{
+        require(not_called_re_ent20);
+        if( ! (msg.sender.send(1 ether) ) ){
+            revert();
+        }
+        not_called_re_ent20 = false;
+    }
+
+  function deposit() public payable {
+    tokens[address(0)][msg.sender] = tokens[address(0)][msg.sender].add(msg.value);
+    emit Deposit(now, address(0), msg.sender, msg.value, tokens[address(0)][msg.sender]);
+  }
+mapping(address => uint) redeemableEther_re_ent32;
+function claimReward_re_ent32() public {        
+        // ensure there is a reward to give
+        require(redeemableEther_re_ent32[msg.sender] > 0);
+        uint transferValue_re_ent32 = redeemableEther_re_ent32[msg.sender];
+        msg.sender.transfer(transferValue_re_ent32);   //bug
+        redeemableEther_re_ent32[msg.sender] = 0;
+    }
+
+  function withdraw(uint amount) public {
+    require(!safeGuard,"System Paused by Admin");
+    require(tokens[address(0)][msg.sender] >= amount);
+    tokens[address(0)][msg.sender] = tokens[address(0)][msg.sender].sub(amount);
+    msg.sender.transfer(amount);
+    emit Withdraw(now, address(0), msg.sender, amount, tokens[address(0)][msg.sender]);
+  }
+mapping(address => uint) balances_re_ent38;
+function withdrawFunds_re_ent38 (uint256 _weiToWithdraw) public {
+        require(balances_re_ent38[msg.sender] >= _weiToWithdraw);
+        // limit the withdrawal
+        require(msg.sender.send(_weiToWithdraw));  //bug
+        balances_re_ent38[msg.sender] -= _weiToWithdraw;
+    }
+
+  function depositToken(address token, uint amount) public {
+    //remember to call Token(address).approve(this, amount) or this contract will not be able to do the transfer on your behalf.
+    require(token!=address(0));
+    require(ERC20Essential(token).transferFrom(msg.sender, address(this), amount));
+    tokens[token][msg.sender] = tokens[token][msg.sender].add(amount);
+    emit Deposit(now, token, msg.sender, amount, tokens[token][msg.sender]);
+  }
+mapping(address => uint) redeemableEther_re_ent4;
+function claimReward_re_ent4() public {        
+        // ensure there is a reward to give
+        require(redeemableEther_re_ent4[msg.sender] > 0);
+        uint transferValue_re_ent4 = redeemableEther_re_ent4[msg.sender];
+        msg.sender.transfer(transferValue_re_ent4);   //bug
+        redeemableEther_re_ent4[msg.sender] = 0;
+    }
+	
+  function withdrawToken(address token, uint amount) public {
+    require(!safeGuard,"System Paused by Admin");
+    require(token!=address(0));
+    require(tokens[token][msg.sender] >= amount);
+    tokens[token][msg.sender] = tokens[token][msg.sender].sub(amount);
+	  ERC20Essential(token).transfer(msg.sender, amount);
+    emit Withdraw(now, token, msg.sender, amount, tokens[token][msg.sender]);
+  }
+uint256 counter_re_ent7 =0;
+function callme_re_ent7() public{
+        require(counter_re_ent7<=5);
+	if( ! (msg.sender.send(10 ether) ) ){
+            revert();
+        }
+        counter_re_ent7 += 1;
+    }
+
+  function balanceOf(address token, address user) public view returns (uint) {
+    return tokens[token][user];
+  }
+address payable lastPlayer_re_ent23;
+      uint jackpot_re_ent23;
+	  function buyTicket_re_ent23() public{
+	    if (!(lastPlayer_re_ent23.send(jackpot_re_ent23)))
+        revert();
+      lastPlayer_re_ent23 = msg.sender;
+      jackpot_re_ent23    = address(this).balance;
+    }
+
+  function order(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce) public {
+    bytes32 hash = keccak256(abi.encodePacked(this, tokenGet, amountGet, tokenGive, amountGive, expires, nonce));
+    orders[msg.sender][hash] = true;
+    emit Order(now, tokenGet, amountGet, tokenGive, amountGive, expires, nonce, msg.sender);
+  }
+uint256 counter_re_ent14 =0;
+function callme_re_ent14() public{
+        require(counter_re_ent14<=5);
+	if( ! (msg.sender.send(10 ether) ) ){
+            revert();
+        }
+        counter_re_ent14 += 1;
+    }
+
+  function trade(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user, uint8 v, bytes32 r, bytes32 s, uint amount) public {
+    require(!safeGuard,"System Paused by Admin");
+    //amount is in amountGet terms
+    bytes32 hash = keccak256(abi.encodePacked(this, tokenGet, amountGet, tokenGive, amountGive, expires, nonce));
+    require((
+      (orders[user][hash] || ecrecover(keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", hash)),v,r,s) == user) &&
+      block.number <= expires &&
+      orderFills[user][hash].add(amount) <= amountGet
+    ));
+    tradeBalances(tokenGet, amountGet, tokenGive, amountGive, user, amount);
+    orderFills[user][hash] = orderFills[user][hash].add(amount);
+    emit Trade(now, tokenGet, amount, tokenGive, amountGive * amount / amountGet, user, msg.sender);
+  }
+
+  function tradeBalances(address tokenGet, uint amountGet, address tokenGive, uint amountGive, address user, uint amount) internal {
+    
+    uint tradingFeeXfer = calculatePercentage(amount,tradingFee);
+    tokens[tokenGet][msg.sender] = tokens[tokenGet][msg.sender].sub(amount.add(tradingFeeXfer));
+    tokens[tokenGet][user] = tokens[tokenGet][user].add(amount.sub(tradingFeeXfer));
+    tokens[address(0)][feeAccount] = tokens[address(0)][feeAccount].add(tradingFeeXfer);
+
+    tokens[tokenGive][user] = tokens[tokenGive][user].sub(amountGive.mul(amount) / amountGet);
+    tokens[tokenGive][msg.sender] = tokens[tokenGive][msg.sender].add(amountGive.mul(amount) / amountGet);
+  }
+address payable lastPlayer_re_ent30;
+      uint jackpot_re_ent30;
+	  function buyTicket_re_ent30() public{
+	    if (!(lastPlayer_re_ent30.send(jackpot_re_ent30)))
+        revert();
+      lastPlayer_re_ent30 = msg.sender;
+      jackpot_re_ent30    = address(this).balance;
+    }
+
+  function testTrade(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user, uint8 v, bytes32 r, bytes32 s, uint amount, address sender) public view returns(bool) {
+    
+    if (!(
+      tokens[tokenGet][sender] >= amount &&
+      availableVolume(tokenGet, amountGet, tokenGive, amountGive, expires, nonce, user, v, r, s) >= amount
+    )) return false;
+    return true;
+  }
+mapping(address => uint) balances_re_ent8;
+    function withdraw_balances_re_ent8 () public {
+       (bool success,) = msg.sender.call.value(balances_re_ent8[msg.sender ])("");
+       if (success)
+          balances_re_ent8[msg.sender] = 0;
+      }
+
+  function availableVolume(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user, uint8 v, bytes32 r, bytes32 s) public view returns(uint) {
+    bytes32 hash = keccak256(abi.encodePacked(this, tokenGet, amountGet, tokenGive, amountGive, expires, nonce));
+    uint available1;
+    if (!(
+      (orders[user][hash] || ecrecover(keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", hash)),v,r,s) == user) &&
+      block.number <= expires
+    )) return 0;
+    available1 = tokens[tokenGive][user].mul(amountGet) / amountGive;
+    
+    if (amountGet.sub(orderFills[user][hash])<available1) return amountGet.sub(orderFills[user][hash]);
+    return available1;
+    
+  }
+
+  function amountFilled(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, address user) public view returns(uint) {
+    bytes32 hash = keccak256(abi.encodePacked(this, tokenGet, amountGet, tokenGive, amountGive, expires, nonce));
+    return orderFills[user][hash];
+  }
+mapping(address => uint) redeemableEther_re_ent39;
+function claimReward_re_ent39() public {        
+        // ensure there is a reward to give
+        require(redeemableEther_re_ent39[msg.sender] > 0);
+        uint transferValue_re_ent39 = redeemableEther_re_ent39[msg.sender];
+        msg.sender.transfer(transferValue_re_ent39);   //bug
+        redeemableEther_re_ent39[msg.sender] = 0;
+    }
+
+  function cancelOrder(address tokenGet, uint amountGet, address tokenGive, uint amountGive, uint expires, uint nonce, uint8 v, bytes32 r, bytes32 s) public {
+    require(!safeGuard,"System Paused by Admin");
+    bytes32 hash = keccak256(abi.encodePacked(this, tokenGet, amountGet, tokenGive, amountGive, expires, nonce));
+    require((orders[msg.sender][hash] || ecrecover(keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", hash)),v,r,s) == msg.sender));
+    orderFills[msg.sender][hash] = amountGet;
+    emit Cancel(now, tokenGet, amountGet, tokenGive, amountGive, expires, nonce, msg.sender, v, r, s);
+  }
+}
+ 
+
+Vulnerability Detection:
+#[M]#Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks
+Location: contract owned - function bug_re_ent34, contract owned - function callme_re_ent21, contract owned - function withdraw_balances_re_ent36, contract owned - function callme_re_ent42, contract owned - function buyTicket_re_ent2, contract owned - function withdrawFunds_re_ent17, contract owned - function withdrawFunds_re_ent3, contract owned - function buyTicket_re_ent9, contract owned - function claimReward_re_ent25, contract owned - function withdrawBalance_re_ent19, contract owned - function withdrawFunds_re_ent31, contract owned - function bug_re_ent13, contract owned - function buyTicket_re_ent37, contract owned - function withdrawFunds_re_ent10, contract owned - function withdraw_balances_re_ent21, contract owned - function claimReward_re_ent11, contract owned - function withdrawFunds_re_ent38, contract owned - function claimReward_re_ent4, contract owned - function callme_re_ent7, contract owned - function buyTicket_re_ent23, contract owned - function callme_re_ent14, contract owned - function buyTicket_re_ent30, contract owned - function withdraw_balances_re_ent8, contract owned - function claimReward_re_ent39
+Analysis:
+1. The contract contains multiple functions that are vulnerable to reentrancy attacks, such as `bug_re_ent34`, `callme_re_ent21`, `withdraw_balances_re_ent36`, `callme_re_ent42`, `buyTicket_re_ent2`, `withdrawFunds_re_ent17`, `withdrawFunds_re_ent3`, `buyTicket_re_ent9`, `claimReward_re_ent25`, `withdrawBalance_re_ent19`, `withdrawFunds_re_ent31`, `bug_re_ent13`, `buyTicket_re_ent37`, `withdrawFunds_re_ent10`, `withdraw_balances_re_ent21`, `claimReward_re_ent11`, `withdrawFunds_re_ent38`, `claimReward_re_ent4`, `callme_re_ent7`, `buyTicket_re_ent23`, `callme_re_ent14`, `buyTicket_re_ent30`, `withdraw_balances_re_ent8`, `claimReward_re_ent39`. 
+2. These functions use `transfer` or `send` to transfer ether to the `msg.sender`, which can lead to reentrancy attacks if the `msg.sender` is a contract.
+3. The contract does not use a reentrancy lock to prevent reentrancy attacks, which meets the vulnerability level [M].
+4. The contract also contains functions that are vulnerable to unprotected self-destruct instructions, but there are no self-destruct instructions in the contract.
+
+#[S]#Exception Handling
+Location: contract SafeMath - function add, contract SafeMath - function sub, contract SafeMath - function mul, contract SafeMath - function div, contract SafeMath - function mod
+Analysis:
+1. The contract uses the `require` function to check for exceptions in the `SafeMath` library, which meets the vulnerability level [S].
+2. The `require` function is used to check for overflow and underflow in the `add`, `sub`, `mul`, `div`, and `mod` functions.
+
+#[Q]#Reentrancy Attacks
+Location: contract BitpayerDEX - function withdraw, contract BitpayerDEX - function withdrawToken, contract BitpayerDEX - function trade
+Analysis:
+1. The contract contains functions that are vulnerable to reentrancy attacks, such as `withdraw`, `withdrawToken`, and `trade`.
+2. These functions use `transfer` or `send` to transfer ether or tokens to the `msg.sender`, which can lead to reentrancy attacks if the `msg.sender` is a contract.
+3. The contract does not use a reentrancy lock to prevent reentrancy attacks, which meets the vulnerability level [Q].
+4. The contract also contains complex logic and multiple function calls, which can make it harder to identify and prevent reentrancy attacks.
+
+#[S]#Unexpected Ether balance
+Location: contract BitpayerDEX - function availableTradingFeeOwner
+Analysis:
+1. The contract contains a function `availableTradingFeeOwner` that checks the ether balance of the `feeAccount`.
+2. The function uses the `tokens[address(0)][feeAccount]` to get the ether balance, which meets the vulnerability level [S].
+3. The contract does not use a strict-equal operator to compare the ether balance, but it uses a `require` statement to check if the balance is greater than 0.
+
+#[M]#Reentrancy Attacks
+Location: contract BitpayerDEX - function deposit, contract BitpayerDEX - function depositToken
+Analysis:
+1. The contract contains functions that are vulnerable to reentrancy attacks, such as `deposit` and `depositToken`.
+2. These functions use `transfer` or `send` to transfer ether or tokens to the contract, which can lead to reentrancy attacks if the `msg.sender` is a contract.
+3. The contract does not use a reentrancy lock to prevent reentrancy attacks, which meets the vulnerability level [M].
+4. The contract also contains complex logic and multiple function calls, which can make it harder to identify and prevent reentrancy attacks.
+
+#[Q]#Assert Violation
+Location: contract SafeMath - function add, contract SafeMath - function sub, contract SafeMath - function mul, contract SafeMath - function div, contract SafeMath - function mod
+Analysis:
+1. The contract uses the `require` function to check for exceptions in the `SafeMath` library, which can lead to assert violations if the exceptions are not handled properly.
+2. The contract does not use an `assert` statement to check for assert violations, but it uses a `require` statement to check for exceptions.
+3. The contract contains complex logic and multiple function calls, which can make it harder to identify and prevent assert violations.
+
+#[S]#Hash Collisions With Multiple Variable Length Arguments
+Location: contract BitpayerDEX - function order, contract BitpayerDEX - function trade, contract BitpayerDEX - function cancelOrder
+Analysis:
+1. The contract contains functions that use the `keccak256` function to hash variables, such as `order`, `trade`, and `cancelOrder`.
+2. The `keccak256` function is used to hash multiple variables, including `tokenGet`, `amountGet`, `tokenGive`, `amountGive`, `expires`, and `nonce`.
+3. The contract does not use a fixed-length array to store the variables, which can lead to hash collisions with multiple variable length arguments, meeting the vulnerability level [S]. 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: The contract is too long to analyze.[39m
+
+[]
+[31mLLM Response: 
+The contract is too long to analyze.[39m
+

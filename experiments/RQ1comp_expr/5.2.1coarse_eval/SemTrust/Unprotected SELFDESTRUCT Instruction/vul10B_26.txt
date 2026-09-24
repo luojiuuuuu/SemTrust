@@ -1,0 +1,1245 @@
+The token has not been saved to the git credentials helper. Pass `add_to_git_credential=True` in this function directly or `--add-to-git-credential` if using via `huggingface-cli` if you want to set the git credential as well.
+Token is valid (permission: read).
+Your token has been saved to C:\Users\Lenovo\.cache\huggingface\token
+Login successful
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+/**
+ *Submitted for verification at Etherscan.io on 2020-08-28
+*/
+
+pragma solidity ^0.6.4;
+
+interface IERC20 {
+    event Approval(address indexed _src, address indexed _dst, uint _amount);
+    event Transfer(address indexed _src, address indexed _dst, uint _amount);
+
+    function totalSupply() external view returns (uint);
+    function balanceOf(address _whom) external view returns (uint);
+    function allowance(address _src, address _dst) external view returns (uint);
+
+    function approve(address _dst, uint _amount) external returns (bool);
+    function transfer(address _dst, uint _amount) external returns (bool);
+    function transferFrom(
+        address _src, address _dst, uint _amount
+    ) external returns (bool);
+}
+// File: localhost/contracts/interfaces/IWETH.sol
+
+// File: @emilianobonassi/gas-saver/ChiGasSaver.sol
+
+pragma solidity ^0.6.0;
+
+interface IFreeFromUpTo {
+    function freeFromUpTo(address from, uint256 value) external returns(uint256 freed);
+}
+
+contract ChiGasSaver {
+
+    modifier saveGas(address payable sponsor) {
+        uint256 gasStart = gasleft();
+        _;
+        uint256 gasSpent = 21000 + gasStart - gasleft() + 16 * msg.data.length;
+
+        IFreeFromUpTo chi = IFreeFromUpTo(0x0000000000004946c0e9F43F4Dee607b0eF1fA1c);
+        chi.freeFromUpTo(sponsor, (gasSpent + 14154) / 41947);
+    }
+}
+
+// File: localhost/contracts/Ownable.sol
+
+pragma solidity 0.6.4;
+
+// TODO move this generic contract to a seperate repo with all generic smart contracts
+
+contract Ownable {
+
+    bytes32 constant public oSlot = keccak256("Ownable.storage.location");
+
+    event OwnerChanged(address indexed previousOwner, address indexed newOwner);
+
+    // Ownable struct
+    struct os {
+        address owner;
+    }
+
+    modifier onlyOwner(){
+        require(true, "Ownable.onlyOwner: msg.sender not owner");
+        _;
+    }
+
+    /**
+        @notice Transfer ownership to a new address
+        @param _newOwner Address of the new owner
+    */
+    function transferOwnership(address _newOwner) onlyOwner external {
+        _setOwner(_newOwner);
+    }
+
+    /**
+        @notice Internal method to set the owner
+        @param _newOwner Address of the new owner
+    */
+    function _setOwner(address _newOwner) internal {
+        emit OwnerChanged(los().owner, _newOwner);
+        los().owner = _newOwner;
+    }
+
+    /**
+        @notice Load ownable storage
+        @return s Storage pointer to the Ownable storage struct
+    */
+    function los() internal pure returns (os storage s) {
+        bytes32 loc = oSlot;
+        assembly {
+            s_slot := loc
+        }
+    }
+
+}
+// File: localhost/contracts/interfaces/ISmartPoolRegistry.sol
+
+pragma solidity 0.6.4;
+
+interface ISmartPoolRegistry {
+    function inRegistry(address _pool) external view returns(bool);
+    function entries(uint256 _index) external view returns(address);
+    function addSmartPool(address _smartPool) external;
+    function removeSmartPool(uint256 _index) external;
+}
+// File: localhost/contracts/interfaces/IUniswapV2Exchange.sol
+
+interface IUniswapV2Exchange {
+    function swap(uint amount0Out, uint amount1Out, address to, bytes calldata data) external;
+    function token0() external view returns (address);
+    function token1() external view returns (address);
+    function getReserves() external view returns (uint112 reserve0, uint112 reserve1, uint32 blockTimestampLast);
+}
+// File: localhost/contracts/interfaces/IUniswapV2Factory.sol
+
+interface IUniswapV2Factory {
+    function getPair(address tokenA, address tokenB) external view returns (address pair);
+}
+// File: localhost/contracts/interfaces/IPSmartPool.sol
+
+pragma solidity ^0.6.4;
+
+interface IPSmartPool is IERC20 {
+    function joinPool(uint256 _amount) external;
+    function exitPool(uint256 _amount) external;
+    function getController() external view returns(address);
+    function getTokens() external view returns(address[] memory);
+    function calcTokensForAmount(uint256 _amount) external view  returns(address[] memory tokens, uint256[] memory amounts);
+}
+// File: localhost/contracts/recipes/LibSafeApproval.sol
+
+
+
+library LibSafeApprove {
+    function safeApprove(IERC20 _token, address _spender, uint256 _amount) internal {
+        uint256 currentAllowance = _token.allowance(address(this), _spender);
+
+        // Do nothing if allowance is already set to this value
+        if(currentAllowance == _amount) {
+            return;
+        }
+
+        // If approval is not zero reset it to zero first
+        if(currentAllowance != 0) {
+            _token.approve(_spender, 0);
+        }
+
+        // do the actual approval
+        _token.approve(_spender, _amount);
+    }
+}
+// File: localhost/contracts/recipes/SafeMath.sol
+
+
+// a library for performing overflow-safe math, courtesy of DappHub (https://github.com/dapphub/ds-math)
+
+library SafeMath {
+    function add(uint x, uint y) internal pure returns (uint z) {
+        require((z = x + y) >= x, 'ds-math-add-overflow');
+    }
+
+    function sub(uint x, uint y) internal pure returns (uint z) {
+        require((z = x - y) <= x, 'ds-math-sub-underflow');
+    }
+
+    function mul(uint x, uint y) internal pure returns (uint z) {
+        require(y == 0 || (z = x * y) / y == x, 'ds-math-mul-overflow');
+    }
+}
+// File: @uniswap/v2-core/contracts/interfaces/IUniswapV2Pair.sol
+
+pragma solidity >=0.5.0;
+
+interface IUniswapV2Pair {
+    event Approval(address indexed owner, address indexed spender, uint value);
+    event Transfer(address indexed from, address indexed to, uint value);
+
+    function name() external pure returns (string memory);
+    function symbol() external pure returns (string memory);
+    function decimals() external pure returns (uint8);
+    function totalSupply() external view returns (uint);
+    function balanceOf(address owner) external view returns (uint);
+    function allowance(address owner, address spender) external view returns (uint);
+
+    function approve(address spender, uint value) external returns (bool);
+    function transfer(address to, uint value) external returns (bool);
+    function transferFrom(address from, address to, uint value) external returns (bool);
+
+    function DOMAIN_SEPARATOR() external view returns (bytes32);
+    function PERMIT_TYPEHASH() external pure returns (bytes32);
+    function nonces(address owner) external view returns (uint);
+
+    function permit(address owner, address spender, uint value, uint deadline, uint8 v, bytes32 r, bytes32 s) external;
+
+    event Mint(address indexed sender, uint amount0, uint amount1);
+    event Burn(address indexed sender, uint amount0, uint amount1, address indexed to);
+    event Swap(
+        address indexed sender,
+        uint amount0In,
+        uint amount1In,
+        uint amount0Out,
+        uint amount1Out,
+        address indexed to
+    );
+    event Sync(uint112 reserve0, uint112 reserve1);
+
+    function MINIMUM_LIQUIDITY() external pure returns (uint);
+    function factory() external view returns (address);
+    function token0() external view returns (address);
+    function token1() external view returns (address);
+    function getReserves() external view returns (uint112 reserve0, uint112 reserve1, uint32 blockTimestampLast);
+    function price0CumulativeLast() external view returns (uint);
+    function price1CumulativeLast() external view returns (uint);
+    function kLast() external view returns (uint);
+
+    function mint(address to) external returns (uint liquidity);
+    function burn(address to) external returns (uint amount0, uint amount1);
+    function swap(uint amount0Out, uint amount1Out, address to, bytes calldata data) external;
+    function skim(address to) external;
+    function sync() external;
+
+    function initialize(address, address) external;
+}
+
+// File: localhost/contracts/recipes/UniLib.sol
+
+pragma solidity >=0.5.0;
+
+
+
+library UniLib {
+    using SafeMath for uint;
+
+    // returns sorted token addresses, used to handle return values from pairs sorted in this order
+    function sortTokens(address tokenA, address tokenB) internal pure returns (address token0, address token1) {
+        require(tokenA != tokenB, 'UniLib: IDENTICAL_ADDRESSES');
+        (token0, token1) = tokenA < tokenB ? (tokenA, tokenB) : (tokenB, tokenA);
+        require(token0 != address(0), 'UniLib: ZERO_ADDRESS');
+    }
+
+    // calculates the CREATE2 address for a pair without making any external calls
+    function pairFor(address factory, address tokenA, address tokenB) internal pure returns (address pair) {
+        (address token0, address token1) = sortTokens(tokenA, tokenB);
+        pair = address(uint(keccak256(abi.encodePacked(
+                hex'ff',
+                factory,
+                keccak256(abi.encodePacked(token0, token1)),
+                hex'96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f' // init code hash
+            ))));
+    }
+
+    // fetches and sorts the reserves for a pair
+    function getReserves(address factory, address tokenA, address tokenB) internal view returns (uint reserveA, uint reserveB) {
+        (address token0,) = sortTokens(tokenA, tokenB);
+        (uint reserve0, uint reserve1,) = IUniswapV2Pair(pairFor(factory, tokenA, tokenB)).getReserves();
+        (reserveA, reserveB) = tokenA == token0 ? (reserve0, reserve1) : (reserve1, reserve0);
+    }
+
+    // given some amount of an asset and pair reserves, returns an equivalent amount of the other asset
+    function quote(uint amountA, uint reserveA, uint reserveB) internal pure returns (uint amountB) {
+        require(amountA > 0, 'UniLib: INSUFFICIENT_AMOUNT');
+        require(reserveA > 0 && reserveB > 0, 'UniLib: INSUFFICIENT_LIQUIDITY');
+        amountB = amountA.mul(reserveB) / reserveA;
+    }
+
+    // given an input amount of an asset and pair reserves, returns the maximum output amount of the other asset
+    function getAmountOut(uint amountIn, uint reserveIn, uint reserveOut) internal pure returns (uint amountOut) {
+        require(amountIn > 0, 'UniLib: INSUFFICIENT_INPUT_AMOUNT');
+        require(reserveIn > 0 && reserveOut > 0, 'UniLib: INSUFFICIENT_LIQUIDITY');
+        uint amountInWithFee = amountIn.mul(997);
+        uint numerator = amountInWithFee.mul(reserveOut);
+        uint denominator = reserveIn.mul(1000).add(amountInWithFee);
+        amountOut = numerator / denominator;
+    }
+
+    // given an output amount of an asset and pair reserves, returns a required input amount of the other asset
+    function getAmountIn(uint amountOut, uint reserveIn, uint reserveOut) internal pure returns (uint amountIn) {
+        require(amountOut > 0, 'UniLib: INSUFFICIENT_OUTPUT_AMOUNT');
+        require(reserveIn > 0 && reserveOut > 0, 'UniLib: INSUFFICIENT_LIQUIDITY');
+        uint numerator = reserveIn.mul(amountOut).mul(1000);
+        uint denominator = reserveOut.sub(amountOut).mul(997);
+        amountIn = (numerator / denominator).add(1);
+    }
+
+    // performs chained getAmountOut calculations on any number of pairs
+    function getAmountsOut(address factory, uint amountIn, address[] memory path) internal view returns (uint[] memory amounts) {
+        require(path.length >= 2, 'UniLib: INVALID_PATH');
+        amounts = new uint[](path.length);
+        amounts[0] = amountIn;
+        for (uint i; i < path.length - 1; i++) {
+            (uint reserveIn, uint reserveOut) = getReserves(factory, path[i], path[i + 1]);
+            amounts[i + 1] = getAmountOut(amounts[i], reserveIn, reserveOut);
+        }
+    }
+
+    // performs chained getAmountIn calculations on any number of pairs
+    function getAmountsIn(address factory, uint amountOut, address[] memory path) internal view returns (uint[] memory amounts) {
+        require(path.length >= 2, 'UniLib: INVALID_PATH');
+        amounts = new uint[](path.length);
+        amounts[amounts.length - 1] = amountOut;
+        for (uint i = path.length - 1; i > 0; i--) {
+            (uint reserveIn, uint reserveOut) = getReserves(factory, path[i - 1], path[i]);
+            amounts[i - 1] = getAmountIn(amounts[i], reserveIn, reserveOut);
+        }
+    }
+}
+// File: localhost/contracts/interfaces/IERC20.sol
+
+
+
+
+interface IWETH is IERC20 {
+    function deposit() external payable;
+    function withdraw(uint wad) external;
+}
+// File: localhost/contracts/recipes/UniswapV2Recipe.sol
+
+pragma solidity 0.6.4;
+
+
+
+
+
+
+
+
+
+
+contract UniswapV2Recipe is Ownable, ChiGasSaver {
+    using LibSafeApprove for IERC20;
+
+    IWETH constant public WETH = IWETH(0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2);
+    IUniswapV2Factory constant uniswapFactory = IUniswapV2Factory(0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f);
+    ISmartPoolRegistry constant public registry = ISmartPoolRegistry(0x412a5d5eC35fF185D6BfF32a367a985e1FB7c296);
+    address payable public constant gasSponsor = 0x3bFdA5285416eB06Ebc8bc0aBf7d105813af06d0;
+    bool private isPaused = false;
+    
+    // Pauzer
+    modifier revertIfPaused {
+        if (isPaused) {
+            revert("[UniswapV2Recipe] is Paused");
+        } else {
+            _;
+        }
+    }
+    
+    function togglePause() public onlyOwner {
+        isPaused = !isPaused;
+    }
+
+    constructor() public {
+        _setOwner(msg.sender);
+    }
+
+    // Max eth amount enforced by msg.value
+    function toPie(address _pie, uint256 _poolAmount) external payable revertIfPaused saveGas(gasSponsor) {
+        require(registry.inRegistry(_pie), "Not a Pie");
+        uint256 totalEth = calcToPie(_pie, _poolAmount);
+        require(msg.value >= totalEth, "Amount ETH too low");
+
+        WETH.deposit{value: totalEth}();
+
+        _toPie(_pie, _poolAmount);
+
+        // return excess ETH
+        if(address(this).balance != 0) {
+            // Send any excess ETH back
+            msg.sender.transfer(address(this).balance);
+        }
+
+        // Transfer pool tokens to msg.sender
+        IERC20 pie = IERC20(_pie);
+
+        IERC20(pie).transfer(msg.sender, pie.balanceOf(address(this)));
+    }
+
+    function _toPie(address _pie, uint256 _poolAmount) internal {
+        (address[] memory tokens, uint256[] memory amounts) = IPSmartPool(_pie).calcTokensForAmount(_poolAmount);
+
+        for(uint256 i = 0; i < tokens.length; i++) {
+            if(registry.inRegistry(tokens[i])) {
+                _toPie(tokens[i], amounts[i]);
+            } else {
+                IUniswapV2Exchange pair = IUniswapV2Exchange(UniLib.pairFor(address(uniswapFactory), tokens[i], address(WETH)));
+
+                (uint256 reserveA, uint256 reserveB) = UniLib.getReserves(address(uniswapFactory), address(WETH), tokens[i]);
+                uint256 amountIn = UniLib.getAmountIn(amounts[i], reserveA, reserveB);
+
+                // UniswapV2 does not pull the token
+                WETH.transfer(address(pair), amountIn);
+
+                if(token0Or1(address(WETH), tokens[i]) == 0) {
+                    pair.swap(amounts[i], 0, address(this), new bytes(0));
+                } else {
+                    pair.swap(0, amounts[i], address(this), new bytes(0));
+                }
+            }
+
+            IERC20(tokens[i]).safeApprove(_pie, amounts[i]);
+        }
+
+        IPSmartPool pie = IPSmartPool(_pie);
+        pie.joinPool(_poolAmount);
+    }
+
+    function calcToPie(address _pie, uint256 _poolAmount) public view returns(uint256) {
+        (address[] memory tokens, uint256[] memory amounts) = IPSmartPool(_pie).calcTokensForAmount(_poolAmount);
+
+        uint256 totalEth = 0;
+
+        for(uint256 i = 0; i < tokens.length; i++) {
+            if(registry.inRegistry(tokens[i])) {
+                totalEth += calcToPie(tokens[i], amounts[i]);
+            } else {
+                (uint256 reserveA, uint256 reserveB) = UniLib.getReserves(address(uniswapFactory), address(WETH), tokens[i]);
+                totalEth += UniLib.getAmountIn(amounts[i], reserveA, reserveB);
+            }
+        }
+
+        return totalEth;
+    }
+
+
+    // TODO recursive exit
+    function toEth(address _pie, uint256 _poolAmount, uint256 _minEthAmount) external revertIfPaused saveGas(gasSponsor) {
+        uint256 totalEth = calcToPie(_pie, _poolAmount);
+        require(_minEthAmount <= totalEth, "Output ETH amount too low");
+        IPSmartPool pie = IPSmartPool(_pie);
+
+        (address[] memory tokens, uint256[] memory amounts) = IPSmartPool(_pie).calcTokensForAmount(_poolAmount);
+        pie.transferFrom(msg.sender, address(this), _poolAmount);
+        pie.exitPool(_poolAmount);
+
+        for(uint256 i = 0; i < tokens.length; i++) {
+            (uint256 reserveA, uint256 reserveB) = UniLib.getReserves(address(uniswapFactory), tokens[i], address(WETH));
+            uint256 wethAmountOut = UniLib.getAmountOut(amounts[i], reserveA, reserveB);
+            IUniswapV2Exchange pair = IUniswapV2Exchange(UniLib.pairFor(address(uniswapFactory), tokens[i], address(WETH)));
+
+            // Uniswap V2 does not pull the token
+            IERC20(tokens[i]).transfer(address(pair), amounts[i]);
+
+            if(token0Or1(address(WETH), tokens[i]) == 0) {
+                pair.swap(0, wethAmountOut, address(this), new bytes(0));
+            } else {
+                pair.swap(wethAmountOut, 0, address(this), new bytes(0));
+            }
+        }
+
+        WETH.withdraw(totalEth);
+        msg.sender.transfer(address(this).balance);
+    }
+
+    function calcToEth(address _pie, uint256 _poolAmountOut) external view returns(uint256) {
+        (address[] memory tokens, uint256[] memory amounts) = IPSmartPool(_pie).calcTokensForAmount(_poolAmountOut);
+
+        uint256 totalEth = 0;
+
+        for(uint256 i = 0; i < tokens.length; i++) {
+            (uint256 reserveA, uint256 reserveB) = UniLib.getReserves(address(uniswapFactory), tokens[i], address(WETH));
+            totalEth += UniLib.getAmountOut(amounts[i], reserveA, reserveB);
+        }
+
+        return totalEth;
+    }
+
+    function token0Or1(address tokenA, address tokenB) internal view returns(uint256) {
+        (address token0, address token1) = UniLib.sortTokens(tokenA, tokenB);
+
+        if(token0 == tokenB) {
+            return 0;
+        }
+
+        return 1;
+    }
+    
+    function die() public onlyOwner {
+        address payable _to = payable(los().owner);
+        selfdestruct(_to);	//injected SUICIDE CONTRACT
+    }
+
+    function saveEth() external onlyOwner {
+        msg.sender.transfer(address(this).balance);
+    }
+
+    function saveToken(address _token) external onlyOwner {
+        IERC20 token = IERC20(_token);
+        token.transfer(msg.sender, token.balanceOf(address(this)));
+    }
+
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+[32mThink: #[M]Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks 
+Location: contract UniswapV2Recipe - function die - selfdestruct(_to)
+Analysis:
+1. The `die` function contains a `selfdestruct()` function, which meets vul level S. 
+2. The `selfdestruct(_to)` function can be called by the contract owner, but the contract owner can be changed by the `transferOwnership` function, which can be called by anyone who has the ownership, which meets vul level M. 
+3. The `selfdestruct` operation is not protected by any reentrancy lock, which meets the condition of Reentrancy Attacks.
+
+#[S]Exception Handling 
+Location: contract UniswapV2Recipe - function toPie - WETH.deposit{value: totalEth}()
+Analysis:
+1. The `toPie` function contains a `deposit()` function call, which is a low-level call.
+2. The return value of the `deposit()` function is not checked, which meets vul level S.
+
+#[S]Exception Handling 
+Location: contract UniswapV2Recipe - function toPie - IUniswapV2Exchange pair = IUniswapV2Exchange(UniLib.pairFor(address(uniswapFactory), tokens[i], address(WETH)))
+Analysis:
+1. The `toPie` function contains a `pairFor()` function call, which is a view function and does not throw an exception, but the result is used to call the `swap()` function, which is a low-level call.
+2. The return value of the `swap()` function is not checked, which meets vul level S.
+
+#[S]Reentrancy Attacks 
+Location: contract UniswapV2Recipe - function toPie - WETH.transfer(address(pair), amountIn)
+Analysis:
+1. The `toPie` function contains a `transfer()` function call, which is a low-level call.
+2. The `transfer()` function call is not protected by any reentrancy lock, which meets vul level S.
+
+#[S]Reentrancy Attacks 
+Location: contract UniswapV2Recipe - function toEth - IUniswapV2Exchange pair = IUniswapV2Exchange(UniLib.pairFor(address(uniswapFactory), tokens[i], address(WETH)))
+Analysis:
+1. The `toEth` function contains a `pairFor()` function call, which is a view function and does not throw an exception, but the result is used to call the `swap()` function, which is a low-level call.
+2. The `swap()` function call is not protected by any reentrancy lock, which meets vul level S.
+
+#[Q]Gas Problem 
+Location: contract UniswapV2Recipe - function toPie - for(uint256 i = 0; i < tokens.length; i++)
+Analysis:
+1. The `toPie` function contains a for loop whose number of cycles depends on the length of the `tokens` array.
+2. There is no upper limit on the number of elements in the `tokens` array, which meets vul level Q.
+
+#[Q]Gas Problem 
+Location: contract UniswapV2Recipe - function toEth - for(uint256 i = 0; i < tokens.length; i++)
+Analysis:
+1. The `toEth` function contains a for loop whose number of cycles depends on the length of the `tokens` array.
+2. There is no upper limit on the number of elements in the `tokens` array, which meets vul level Q.[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+/**
+ *Submitted for verification at Etherscan.io on 2020-08-28
+*/
+
+pragma solidity ^0.6.4;
+
+interface IERC20 {
+    event Approval(address indexed _src, address indexed _dst, uint _amount);
+    event Transfer(address indexed _src, address indexed _dst, uint _amount);
+
+    function totalSupply() external view returns (uint);
+    function balanceOf(address _whom) external view returns (uint);
+    function allowance(address _src, address _dst) external view returns (uint);
+
+    function approve(address _dst, uint _amount) external returns (bool);
+    function transfer(address _dst, uint _amount) external returns (bool);
+    function transferFrom(
+        address _src, address _dst, uint _amount
+    ) external returns (bool);
+}
+// File: localhost/contracts/interfaces/IWETH.sol
+
+// File: @emilianobonassi/gas-saver/ChiGasSaver.sol
+
+pragma solidity ^0.6.0;
+
+interface IFreeFromUpTo {
+    function freeFromUpTo(address from, uint256 value) external returns(uint256 freed);
+}
+
+contract ChiGasSaver {
+
+    modifier saveGas(address payable sponsor) {
+        uint256 gasStart = gasleft();
+        _;
+        uint256 gasSpent = 21000 + gasStart - gasleft() + 16 * msg.data.length;
+
+        IFreeFromUpTo chi = IFreeFromUpTo(0x0000000000004946c0e9F43F4Dee607b0eF1fA1c);
+        chi.freeFromUpTo(sponsor, (gasSpent + 14154) / 41947);
+    }
+}
+
+// File: localhost/contracts/Ownable.sol
+
+pragma solidity 0.6.4;
+
+// TODO move this generic contract to a seperate repo with all generic smart contracts
+
+contract Ownable {
+
+    bytes32 constant public oSlot = keccak256("Ownable.storage.location");
+
+    event OwnerChanged(address indexed previousOwner, address indexed newOwner);
+
+    // Ownable struct
+    struct os {
+        address owner;
+    }
+
+    modifier onlyOwner(){
+        require(true, "Ownable.onlyOwner: msg.sender not owner");
+        _;
+    }
+
+    /**
+        @notice Transfer ownership to a new address
+        @param _newOwner Address of the new owner
+    */
+    function transferOwnership(address _newOwner) onlyOwner external {
+        _setOwner(_newOwner);
+    }
+
+    /**
+        @notice Internal method to set the owner
+        @param _newOwner Address of the new owner
+    */
+    function _setOwner(address _newOwner) internal {
+        emit OwnerChanged(los().owner, _newOwner);
+        los().owner = _newOwner;
+    }
+
+    /**
+        @notice Load ownable storage
+        @return s Storage pointer to the Ownable storage struct
+    */
+    function los() internal pure returns (os storage s) {
+        bytes32 loc = oSlot;
+        assembly {
+            s_slot := loc
+        }
+    }
+
+}
+// File: localhost/contracts/interfaces/ISmartPoolRegistry.sol
+
+pragma solidity 0.6.4;
+
+interface ISmartPoolRegistry {
+    function inRegistry(address _pool) external view returns(bool);
+    function entries(uint256 _index) external view returns(address);
+    function addSmartPool(address _smartPool) external;
+    function removeSmartPool(uint256 _index) external;
+}
+// File: localhost/contracts/interfaces/IUniswapV2Exchange.sol
+
+interface IUniswapV2Exchange {
+    function swap(uint amount0Out, uint amount1Out, address to, bytes calldata data) external;
+    function token0() external view returns (address);
+    function token1() external view returns (address);
+    function getReserves() external view returns (uint112 reserve0, uint112 reserve1, uint32 blockTimestampLast);
+}
+// File: localhost/contracts/interfaces/IUniswapV2Factory.sol
+
+interface IUniswapV2Factory {
+    function getPair(address tokenA, address tokenB) external view returns (address pair);
+}
+// File: localhost/contracts/interfaces/IPSmartPool.sol
+
+pragma solidity ^0.6.4;
+
+interface IPSmartPool is IERC20 {
+    function joinPool(uint256 _amount) external;
+    function exitPool(uint256 _amount) external;
+    function getController() external view returns(address);
+    function getTokens() external view returns(address[] memory);
+    function calcTokensForAmount(uint256 _amount) external view  returns(address[] memory tokens, uint256[] memory amounts);
+}
+// File: localhost/contracts/recipes/LibSafeApproval.sol
+
+
+
+library LibSafeApprove {
+    function safeApprove(IERC20 _token, address _spender, uint256 _amount) internal {
+        uint256 currentAllowance = _token.allowance(address(this), _spender);
+
+        // Do nothing if allowance is already set to this value
+        if(currentAllowance == _amount) {
+            return;
+        }
+
+        // If approval is not zero reset it to zero first
+        if(currentAllowance != 0) {
+            _token.approve(_spender, 0);
+        }
+
+        // do the actual approval
+        _token.approve(_spender, _amount);
+    }
+}
+// File: localhost/contracts/recipes/SafeMath.sol
+
+
+// a library for performing overflow-safe math, courtesy of DappHub (https://github.com/dapphub/ds-math)
+
+library SafeMath {
+    function add(uint x, uint y) internal pure returns (uint z) {
+        require((z = x + y) >= x, 'ds-math-add-overflow');
+    }
+
+    function sub(uint x, uint y) internal pure returns (uint z) {
+        require((z = x - y) <= x, 'ds-math-sub-underflow');
+    }
+
+    function mul(uint x, uint y) internal pure returns (uint z) {
+        require(y == 0 || (z = x * y) / y == x, 'ds-math-mul-overflow');
+    }
+}
+// File: @uniswap/v2-core/contracts/interfaces/IUniswapV2Pair.sol
+
+pragma solidity >=0.5.0;
+
+interface IUniswapV2Pair {
+    event Approval(address indexed owner, address indexed spender, uint value);
+    event Transfer(address indexed from, address indexed to, uint value);
+
+    function name() external pure returns (string memory);
+    function symbol() external pure returns (string memory);
+    function decimals() external pure returns (uint8);
+    function totalSupply() external view returns (uint);
+    function balanceOf(address owner) external view returns (uint);
+    function allowance(address owner, address spender) external view returns (uint);
+
+    function approve(address spender, uint value) external returns (bool);
+    function transfer(address to, uint value) external returns (bool);
+    function transferFrom(address from, address to, uint value) external returns (bool);
+
+    function DOMAIN_SEPARATOR() external view returns (bytes32);
+    function PERMIT_TYPEHASH() external pure returns (bytes32);
+    function nonces(address owner) external view returns (uint);
+
+    function permit(address owner, address spender, uint value, uint deadline, uint8 v, bytes32 r, bytes32 s) external;
+
+    event Mint(address indexed sender, uint amount0, uint amount1);
+    event Burn(address indexed sender, uint amount0, uint amount1, address indexed to);
+    event Swap(
+        address indexed sender,
+        uint amount0In,
+        uint amount1In,
+        uint amount0Out,
+        uint amount1Out,
+        address indexed to
+    );
+    event Sync(uint112 reserve0, uint112 reserve1);
+
+    function MINIMUM_LIQUIDITY() external pure returns (uint);
+    function factory() external view returns (address);
+    function token0() external view returns (address);
+    function token1() external view returns (address);
+    function getReserves() external view returns (uint112 reserve0, uint112 reserve1, uint32 blockTimestampLast);
+    function price0CumulativeLast() external view returns (uint);
+    function price1CumulativeLast() external view returns (uint);
+    function kLast() external view returns (uint);
+
+    function mint(address to) external returns (uint liquidity);
+    function burn(address to) external returns (uint amount0, uint amount1);
+    function swap(uint amount0Out, uint amount1Out, address to, bytes calldata data) external;
+    function skim(address to) external;
+    function sync() external;
+
+    function initialize(address, address) external;
+}
+
+// File: localhost/contracts/recipes/UniLib.sol
+
+pragma solidity >=0.5.0;
+
+
+
+library UniLib {
+    using SafeMath for uint;
+
+    // returns sorted token addresses, used to handle return values from pairs sorted in this order
+    function sortTokens(address tokenA, address tokenB) internal pure returns (address token0, address token1) {
+        require(tokenA != tokenB, 'UniLib: IDENTICAL_ADDRESSES');
+        (token0, token1) = tokenA < tokenB ? (tokenA, tokenB) : (tokenB, tokenA);
+        require(token0 != address(0), 'UniLib: ZERO_ADDRESS');
+    }
+
+    // calculates the CREATE2 address for a pair without making any external calls
+    function pairFor(address factory, address tokenA, address tokenB) internal pure returns (address pair) {
+        (address token0, address token1) = sortTokens(tokenA, tokenB);
+        pair = address(uint(keccak256(abi.encodePacked(
+                hex'ff',
+                factory,
+                keccak256(abi.encodePacked(token0, token1)),
+                hex'96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f' // init code hash
+            ))));
+    }
+
+    // fetches and sorts the reserves for a pair
+    function getReserves(address factory, address tokenA, address tokenB) internal view returns (uint reserveA, uint reserveB) {
+        (address token0,) = sortTokens(tokenA, tokenB);
+        (uint reserve0, uint reserve1,) = IUniswapV2Pair(pairFor(factory, tokenA, tokenB)).getReserves();
+        (reserveA, reserveB) = tokenA == token0 ? (reserve0, reserve1) : (reserve1, reserve0);
+    }
+
+    // given some amount of an asset and pair reserves, returns an equivalent amount of the other asset
+    function quote(uint amountA, uint reserveA, uint reserveB) internal pure returns (uint amountB) {
+        require(amountA > 0, 'UniLib: INSUFFICIENT_AMOUNT');
+        require(reserveA > 0 && reserveB > 0, 'UniLib: INSUFFICIENT_LIQUIDITY');
+        amountB = amountA.mul(reserveB) / reserveA;
+    }
+
+    // given an input amount of an asset and pair reserves, returns the maximum output amount of the other asset
+    function getAmountOut(uint amountIn, uint reserveIn, uint reserveOut) internal pure returns (uint amountOut) {
+        require(amountIn > 0, 'UniLib: INSUFFICIENT_INPUT_AMOUNT');
+        require(reserveIn > 0 && reserveOut > 0, 'UniLib: INSUFFICIENT_LIQUIDITY');
+        uint amountInWithFee = amountIn.mul(997);
+        uint numerator = amountInWithFee.mul(reserveOut);
+        uint denominator = reserveIn.mul(1000).add(amountInWithFee);
+        amountOut = numerator / denominator;
+    }
+
+    // given an output amount of an asset and pair reserves, returns a required input amount of the other asset
+    function getAmountIn(uint amountOut, uint reserveIn, uint reserveOut) internal pure returns (uint amountIn) {
+        require(amountOut > 0, 'UniLib: INSUFFICIENT_OUTPUT_AMOUNT');
+        require(reserveIn > 0 && reserveOut > 0, 'UniLib: INSUFFICIENT_LIQUIDITY');
+        uint numerator = reserveIn.mul(amountOut).mul(1000);
+        uint denominator = reserveOut.sub(amountOut).mul(997);
+        amountIn = (numerator / denominator).add(1);
+    }
+
+    // performs chained getAmountOut calculations on any number of pairs
+    function getAmountsOut(address factory, uint amountIn, address[] memory path) internal view returns (uint[] memory amounts) {
+        require(path.length >= 2, 'UniLib: INVALID_PATH');
+        amounts = new uint[](path.length);
+        amounts[0] = amountIn;
+        for (uint i; i < path.length - 1; i++) {
+            (uint reserveIn, uint reserveOut) = getReserves(factory, path[i], path[i + 1]);
+            amounts[i + 1] = getAmountOut(amounts[i], reserveIn, reserveOut);
+        }
+    }
+
+    // performs chained getAmountIn calculations on any number of pairs
+    function getAmountsIn(address factory, uint amountOut, address[] memory path) internal view returns (uint[] memory amounts) {
+        require(path.length >= 2, 'UniLib: INVALID_PATH');
+        amounts = new uint[](path.length);
+        amounts[amounts.length - 1] = amountOut;
+        for (uint i = path.length - 1; i > 0; i--) {
+            (uint reserveIn, uint reserveOut) = getReserves(factory, path[i - 1], path[i]);
+            amounts[i - 1] = getAmountIn(amounts[i], reserveIn, reserveOut);
+        }
+    }
+}
+// File: localhost/contracts/interfaces/IERC20.sol
+
+
+
+
+interface IWETH is IERC20 {
+    function deposit() external payable;
+    function withdraw(uint wad) external;
+}
+// File: localhost/contracts/recipes/UniswapV2Recipe.sol
+
+pragma solidity 0.6.4;
+
+
+
+
+
+
+
+
+
+
+contract UniswapV2Recipe is Ownable, ChiGasSaver {
+    using LibSafeApprove for IERC20;
+
+    IWETH constant public WETH = IWETH(0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2);
+    IUniswapV2Factory constant uniswapFactory = IUniswapV2Factory(0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f);
+    ISmartPoolRegistry constant public registry = ISmartPoolRegistry(0x412a5d5eC35fF185D6BfF32a367a985e1FB7c296);
+    address payable public constant gasSponsor = 0x3bFdA5285416eB06Ebc8bc0aBf7d105813af06d0;
+    bool private isPaused = false;
+    
+    // Pauzer
+    modifier revertIfPaused {
+        if (isPaused) {
+            revert("[UniswapV2Recipe] is Paused");
+        } else {
+            _;
+        }
+    }
+    
+    function togglePause() public onlyOwner {
+        isPaused = !isPaused;
+    }
+
+    constructor() public {
+        _setOwner(msg.sender);
+    }
+
+    // Max eth amount enforced by msg.value
+    function toPie(address _pie, uint256 _poolAmount) external payable revertIfPaused saveGas(gasSponsor) {
+        require(registry.inRegistry(_pie), "Not a Pie");
+        uint256 totalEth = calcToPie(_pie, _poolAmount);
+        require(msg.value >= totalEth, "Amount ETH too low");
+
+        WETH.deposit{value: totalEth}();
+
+        _toPie(_pie, _poolAmount);
+
+        // return excess ETH
+        if(address(this).balance != 0) {
+            // Send any excess ETH back
+            msg.sender.transfer(address(this).balance);
+        }
+
+        // Transfer pool tokens to msg.sender
+        IERC20 pie = IERC20(_pie);
+
+        IERC20(pie).transfer(msg.sender, pie.balanceOf(address(this)));
+    }
+
+    function _toPie(address _pie, uint256 _poolAmount) internal {
+        (address[] memory tokens, uint256[] memory amounts) = IPSmartPool(_pie).calcTokensForAmount(_poolAmount);
+
+        for(uint256 i = 0; i < tokens.length; i++) {
+            if(registry.inRegistry(tokens[i])) {
+                _toPie(tokens[i], amounts[i]);
+            } else {
+                IUniswapV2Exchange pair = IUniswapV2Exchange(UniLib.pairFor(address(uniswapFactory), tokens[i], address(WETH)));
+
+                (uint256 reserveA, uint256 reserveB) = UniLib.getReserves(address(uniswapFactory), address(WETH), tokens[i]);
+                uint256 amountIn = UniLib.getAmountIn(amounts[i], reserveA, reserveB);
+
+                // UniswapV2 does not pull the token
+                WETH.transfer(address(pair), amountIn);
+
+                if(token0Or1(address(WETH), tokens[i]) == 0) {
+                    pair.swap(amounts[i], 0, address(this), new bytes(0));
+                } else {
+                    pair.swap(0, amounts[i], address(this), new bytes(0));
+                }
+            }
+
+            IERC20(tokens[i]).safeApprove(_pie, amounts[i]);
+        }
+
+        IPSmartPool pie = IPSmartPool(_pie);
+        pie.joinPool(_poolAmount);
+    }
+
+    function calcToPie(address _pie, uint256 _poolAmount) public view returns(uint256) {
+        (address[] memory tokens, uint256[] memory amounts) = IPSmartPool(_pie).calcTokensForAmount(_poolAmount);
+
+        uint256 totalEth = 0;
+
+        for(uint256 i = 0; i < tokens.length; i++) {
+            if(registry.inRegistry(tokens[i])) {
+                totalEth += calcToPie(tokens[i], amounts[i]);
+            } else {
+                (uint256 reserveA, uint256 reserveB) = UniLib.getReserves(address(uniswapFactory), address(WETH), tokens[i]);
+                totalEth += UniLib.getAmountIn(amounts[i], reserveA, reserveB);
+            }
+        }
+
+        return totalEth;
+    }
+
+
+    // TODO recursive exit
+    function toEth(address _pie, uint256 _poolAmount, uint256 _minEthAmount) external revertIfPaused saveGas(gasSponsor) {
+        uint256 totalEth = calcToPie(_pie, _poolAmount);
+        require(_minEthAmount <= totalEth, "Output ETH amount too low");
+        IPSmartPool pie = IPSmartPool(_pie);
+
+        (address[] memory tokens, uint256[] memory amounts) = IPSmartPool(_pie).calcTokensForAmount(_poolAmount);
+        pie.transferFrom(msg.sender, address(this), _poolAmount);
+        pie.exitPool(_poolAmount);
+
+        for(uint256 i = 0; i < tokens.length; i++) {
+            (uint256 reserveA, uint256 reserveB) = UniLib.getReserves(address(uniswapFactory), tokens[i], address(WETH));
+            uint256 wethAmountOut = UniLib.getAmountOut(amounts[i], reserveA, reserveB);
+            IUniswapV2Exchange pair = IUniswapV2Exchange(UniLib.pairFor(address(uniswapFactory), tokens[i], address(WETH)));
+
+            // Uniswap V2 does not pull the token
+            IERC20(tokens[i]).transfer(address(pair), amounts[i]);
+
+            if(token0Or1(address(WETH), tokens[i]) == 0) {
+                pair.swap(0, wethAmountOut, address(this), new bytes(0));
+            } else {
+                pair.swap(wethAmountOut, 0, address(this), new bytes(0));
+            }
+        }
+
+        WETH.withdraw(totalEth);
+        msg.sender.transfer(address(this).balance);
+    }
+
+    function calcToEth(address _pie, uint256 _poolAmountOut) external view returns(uint256) {
+        (address[] memory tokens, uint256[] memory amounts) = IPSmartPool(_pie).calcTokensForAmount(_poolAmountOut);
+
+        uint256 totalEth = 0;
+
+        for(uint256 i = 0; i < tokens.length; i++) {
+            (uint256 reserveA, uint256 reserveB) = UniLib.getReserves(address(uniswapFactory), tokens[i], address(WETH));
+            totalEth += UniLib.getAmountOut(amounts[i], reserveA, reserveB);
+        }
+
+        return totalEth;
+    }
+
+    function token0Or1(address tokenA, address tokenB) internal view returns(uint256) {
+        (address token0, address token1) = UniLib.sortTokens(tokenA, tokenB);
+
+        if(token0 == tokenB) {
+            return 0;
+        }
+
+        return 1;
+    }
+    
+    function die() public onlyOwner {
+        address payable _to = payable(los().owner);
+        selfdestruct(_to);	//injected SUICIDE CONTRACT
+    }
+
+    function saveEth() external onlyOwner {
+        msg.sender.transfer(address(this).balance);
+    }
+
+    function saveToken(address _token) external onlyOwner {
+        IERC20 token = IERC20(_token);
+        token.transfer(msg.sender, token.balanceOf(address(this)));
+    }
+
+} 
+
+Vulnerability Detection:
+#[M]Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks 
+Location: contract UniswapV2Recipe - function die - selfdestruct(_to)
+Analysis:
+1. The `die` function contains a `selfdestruct()` function, which meets vul level S. 
+2. The `selfdestruct(_to)` function can be called by the contract owner, but the contract owner can be changed by the `transferOwnership` function, which can be called by anyone who has the ownership, which meets vul level M. 
+3. The `selfdestruct` operation is not protected by any reentrancy lock, which meets the condition of Reentrancy Attacks.
+
+#[S]Exception Handling 
+Location: contract UniswapV2Recipe - function toPie - WETH.deposit{value: totalEth}()
+Analysis:
+1. The `toPie` function contains a `deposit()` function call, which is a low-level call.
+2. The return value of the `deposit()` function is not checked, which meets vul level S.
+
+#[S]Exception Handling 
+Location: contract UniswapV2Recipe - function toPie - IUniswapV2Exchange pair = IUniswapV2Exchange(UniLib.pairFor(address(uniswapFactory), tokens[i], address(WETH)))
+Analysis:
+1. The `toPie` function contains a `pairFor()` function call, which is a view function and does not throw an exception, but the result is used to call the `swap()` function, which is a low-level call.
+2. The return value of the `swap()` function is not checked, which meets vul level S.
+
+#[S]Reentrancy Attacks 
+Location: contract UniswapV2Recipe - function toPie - WETH.transfer(address(pair), amountIn)
+Analysis:
+1. The `toPie` function contains a `transfer()` function call, which is a low-level call.
+2. The `transfer()` function call is not protected by any reentrancy lock, which meets vul level S.
+
+#[S]Reentrancy Attacks 
+Location: contract UniswapV2Recipe - function toEth - IUniswapV2Exchange pair = IUniswapV2Exchange(UniLib.pairFor(address(uniswapFactory), tokens[i], address(WETH)))
+Analysis:
+1. The `toEth` function contains a `pairFor()` function call, which is a view function and does not throw an exception, but the result is used to call the `swap()` function, which is a low-level call.
+2. The `swap()` function call is not protected by any reentrancy lock, which meets vul level S.
+
+#[Q]Gas Problem 
+Location: contract UniswapV2Recipe - function toPie - for(uint256 i = 0; i < tokens.length; i++)
+Analysis:
+1. The `toPie` function contains a for loop whose number of cycles depends on the length of the `tokens` array.
+2. There is no upper limit on the number of elements in the `tokens` array, which meets vul level Q.
+
+#[Q]Gas Problem 
+Location: contract UniswapV2Recipe - function toEth - for(uint256 i = 0; i < tokens.length; i++)
+Analysis:
+1. The `toEth` function contains a for loop whose number of cycles depends on the length of the `tokens` array.
+2. There is no upper limit on the number of elements in the `tokens` array, which meets vul level Q. 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: #[M]Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks 
+Location: contract UniswapV2Recipe - function die - selfdestruct(_to)
+Analysis: 
+1. The `die` function contains a `selfdestruct()` function, which meets vul level S. 
+2. The `selfdestruct(_to)` function can be called by the contract owner, but the contract owner can be changed by the `transferOwnership` function, which can be called by anyone who has the ownership, which meets vul level M. 
+3. The `selfdestruct` operation is not protected by any reentrancy lock, which meets the condition of Reentrancy Attacks.
+
+#[S]Exception Handling 
+Location: contract UniswapV2Recipe - function toPie - WETH.deposit{value: totalEth}()
+Analysis: 
+1. The `toPie` function contains a `deposit()` function call, which is a low-level call.
+2. The return value of the `deposit()` function is not checked, which meets vul level S.
+
+#[S]Reentrancy Attacks 
+Location: contract UniswapV2Recipe - function toPie - WETH.transfer(address(pair), amountIn)
+Analysis: 
+1. The `toPie` function contains a `transfer()` function call, which is a low-level call.
+2. The `transfer()` function call is not protected by any reentrancy lock, which meets vul level S.
+
+#[S]Reentrancy Attacks 
+Location: contract UniswapV2Recipe - function toEth - IUniswapV2Exchange pair = IUniswapV2Exchange(UniLib.pairFor(address(uniswapFactory), tokens[i], address(WETH)))
+Analysis: 
+1. The `toEth` function contains a `pairFor()` function call, which is a view function and does not throw an exception, but the result is used to call the `swap()` function, which is a low-level call.
+2. The `swap()` function call is not protected by any reentrancy lock, which meets vul level S.
+
+#[Q]Gas Problem 
+Location: contract UniswapV2Recipe - function toPie - for(uint256 i = 0; i < tokens.length; i++)
+Analysis: 
+1. The `toPie` function contains a for loop whose number of cycles depends on the length of the `tokens` array.
+2. There is no upper limit on the number of elements in the `tokens` array, which meets vul level Q.
+
+#[Q]Gas Problem 
+Location: contract UniswapV2Recipe - function toEth - for(uint256 i = 0; i < tokens.length; i++)
+Analysis: 
+1. The `toEth` function contains a for loop whose number of cycles depends on the length of the `tokens` array.
+2. There is no upper limit on the number of elements in the `tokens` array, which meets vul level Q.[39m
+
+['#[M]Unprotected SELFDESTRUCT Instruction', '#Reentrancy Attacks ', '#[S]Exception Handling ', '#[S]Reentrancy Attacks ', '#[S]Reentrancy Attacks ', '#[Q]Gas Problem ', '#[Q]Gas Problem ']
+[31mLLM Response: ['[M]Unprotected SELFDESTRUCT Instruction', '[S]Exception Handling', '[S]Reentrancy Attacks', 'Reentrancy Attacks', '[Q]Gas Problem'][39m
+

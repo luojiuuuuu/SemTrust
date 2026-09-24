@@ -1,0 +1,43 @@
+examples:
+  example1:
+    input: |
+      pragma solidity 0.6.2;
+
+      contract SuicideEasily{
+          address public owner;
+    
+          constructor() public payable{
+              owner = msg.sender;
+              require(msg.value > 0);
+          }
+    
+          modifier OnlyOwner{
+              require(msg.sender == owner);
+              _;
+          }
+    
+          function withdraw() external OnlyOwner{
+              if(address(this).balance == 5 ether){
+                msg.sender.transfer(address(this).balance);
+              }
+          }
+    
+          function suicideSelf(address payable _Beneficiary) external{
+              selfdestruct(_Beneficiary);
+          }
+      }
+    output: |
+      #[M]Unprotected SELFDESTRUCT Instruction
+      Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+      Analysis:
+      1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+      2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+      
+      #[M]Unexpected Ether balance
+      Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+      Analysis:
+      1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+      2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+      3. The transfer() function exists after this equation, which meets vul level M. 
+      
+

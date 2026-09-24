@@ -1,0 +1,40 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Uninitialized State Variable**:  The contract `ContructorCreateModifiable` creates an instance of contract `B` with `x` equal to 10. However, the state variable `x_` in contract `B` is not initialized in the constructor. This can lead to unexpected behavior and potential vulnerabilities.
+2. **Lack of Access Control**:  The `set_x` function in contract `B` is publicly accessible, allowing any user to modify the state variable `x_`. This can lead to unauthorized changes to the contract's state.
+3. **Reentrancy**:  The `set_x` function in contract `B` modifies the state variable `x_`, which can lead to reentrancy attacks. An attacker can repeatedly call `set_x` to modify the state variable and execute arbitrary code.
+4. **Use of `assert`**:  The `check` function in contract `ContructorCreateModifiable` uses the `assert` statement to check if `b.foo()` returns 10. However, `assert` is not suitable for checking invariants or conditions that can change over time. It is better to use `require` for such checks.
+5. **Unnecessary Gas Consumption**:  The `check` function in contract `ContructorCreateModifiable` calls `b.foo()` which consumes unnecessary gas. This can lead to increased transaction costs and decreased performance.
+
+To mitigate these vulnerabilities, it is recommended to:
+* Initialize state variables in the constructor
+* Restrict access to state-changing functions using access control mechanisms (e.g., only allow the contract owner to modify the state)
+* Avoid reentrancy by using the Checks-Effects-Interactions pattern
+* Use `require` instead of `assert` for checking invariants and conditions
+* Minimize gas consumption by avoiding unnecessary function calls.  Note: The `assert` statement is used for debugging purposes only and should be removed in production code. 
+```solidity
+pragma solidity ^0.4.22;
+
+contract ContructorCreateModifiable{
+    B b;
+
+    constructor() public {
+        b = new B(10);
+    }
+
+    function check() public {
+        require(b.foo() == 10);
+    }
+}
+
+contract B{
+    uint public x;
+
+    constructor(uint x) public {
+        x = x;
+    }
+
+    function foo() public returns(uint) {
+        return x;
+    }
+
+    function set_x(uint

@@ -1,0 +1,11 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Reentrancy**:  The `claimTokens` function in `TokenReceivable` contract is vulnerable to reentrancy attacks. It calls `token.transfer` before updating the `logTokenTransfer` event, which could allow an attacker to re-enter the contract and drain the tokens.
+2. **Gas Limit**: The `claimTokens` function in `TokenReceivable` contract does not check the gas limit before calling `token.transfer`. This could lead to a gas limit exceeded error, causing the contract to revert.
+3. **Timestamp Manipulation**: The `shortenDeadline` function in `FunFairSale` contract allows the owner to shorten the deadline once the soft cap is hit. This could be exploited by an attacker to manipulate the deadline and drain the contract.
+4. **Gas Price Manipulation**: The contract checks if the gas price is above a certain threshold to discourage gas price manipulation. However, this check is not enforced in the fallback function, which could allow an attacker to manipulate the gas price.
+5. **Timestamp Manipulation**: The `setStartTime` and `setDeadline` functions in `FunFairSale` contract do not check if the new start time or deadline is in the future. This could be exploited by an attacker to set an invalid start time or deadline.
+6. **Reentrancy**: The `withdraw` function in `FunFairSale` contract is vulnerable to reentrancy attacks. It calls `owner.call.value(this.balance)()` before updating the contract's state, which could allow an attacker to re-enter the contract and drain the funds.
+7. **Unchecked Return Values**: The `claimTokens` function in `TokenReceivable` contract does not check the return value of `token.transfer`. This could lead to unexpected behavior if the transfer fails.
+8. **Unchecked Return Values**: The `withdraw` function in `FunFairSale` contract does not check the return value of `owner.call.value(this.balance)()`. This could lead to unexpected behavior if the call fails. 
+9. **Use of `throw`**: The contract uses `throw` to revert the transaction. This is not recommended as it consumes all remaining gas and does not provide any information about the error. Instead, use `revert` or `require` with a meaningful error message.
+10. **Lack of Access Control**: The `setCap` function in `FunFairSale` contract does not check if the caller is the

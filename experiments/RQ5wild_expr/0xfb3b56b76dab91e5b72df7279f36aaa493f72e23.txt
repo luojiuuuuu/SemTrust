@@ -1,0 +1,5472 @@
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+//                                                    */**********,**,,,,,,,,,,,,,/,.
+
+//                                             ./********************,,,,,,,,,,,,,,,,,,,,,#.
+
+//                                         ***********************,////,,*,,,,,,,,,,,,,,,,,,,,,/
+
+//                                    (***************..                           .(,,,,,,,,,,,,,,*
+
+//                                 (************,                                         /,,,,,,,,,,,,
+
+//                              /***********                                                  .,,,,,,,,,,,,
+
+//                            ******#                         *%%#######%                            %*,,,,,/
+
+//                                      #**,,,,,,,,,,,,,,,,,,,,,********/   *******************/,(
+
+//                           *.*,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,**,*****/   *******************************(*
+
+//                   ,/.,,,,,,,,,,,,,,,,,,,,,,,,,,,,*/.,*/(      /******/      .(/*,//*****************************/.
+
+//                #.....,,,,,,,,,,,,,,,#                         /,*****/                         ,(*******************/
+
+//                 ......,,,,#            //,*,***************,  /***************************/*#             (********/#
+
+//                 ,.....,*     ,*,,,,,,,,,,,,,***************,  /,*************************************/,/    .******/
+
+//                  ,...,,,/  ...,,,,,,,,,,,,,,********/(,,*/(,            ((/**,(//***********************(   *******#
+
+//                  *...,,.,    ,,,,,,,,*(                                                      %//********   (******(
+
+//               /   ...,,,,,   *,,,,,,,             .,,,,,,,,,,,,,,,,,**************             .*******   (*******   *.
+
+//              /*/   ,.,,,,,,   (,,,,,,*    ,,,**  ,,,,,,,,,,,,,,,,,,****************/  ,,**,   (*******   .*******   (..
+
+//              ///*   *,,,,,,,   /,,,,,,,    .  */,,,,,,                        ******##,  *   ,*******,  /*******    ....
+
+//             (/*/*/   ,,,,,,,,   ,,,,,,,,     ...,,,,,,   /,**.         /,**/   *******//    .*******.  .********  *.....
+
+//             //****/   ,,,,,,,,   .,,,,,,,    ...,,,,,,  ,,,***(      *,,,***(  *******//   (*******   .*******.   .......
+
+//             //****/                          ...,,,,,,  ,,,***        .,,***   *******//             ,*******,   /......(
+
+//             //****/     #//////////////////* /..,,,,,*                        .*******/  (((((((((((/********    #....../
+
+//             //****/      (....,.,,,,,,,,,,,,,   /,,,,,,,*...................(*******    *******************      /......(
+
+//             //*****.      /.,.,,,,,,,,,,,,,,,,*   ,,,,,,,,,,,,,,,,,,***************   *******************/       .,......
+
+//             #//****%        ..,,,,,,   /,,,,,,,*     ,*,,,,,,,,,,,,***********(.     ********                    ,......
+
+//              //*****         ,,.,,,,,,   ,,,,,,,,.   ,(.,,,,*           ****,.#    /*******/   ,,,,,,,,         #,.....*
+
+//              ,/*****(         ..,,,,,,*   *,,,,,,,*    *,,,,,,        .******    .********    ********          ,,.....
+
+//               /******(          ,,,,,,,,    ,,,,,,,,.    ,,,,,,/     ******.    ********.   (*******#          ,......*
+
+//                *******           .,,,,,,,*   (,,,,,,,,    .,,,,,,/ ******/    ,********    ********           ,,,,.../
+
+//                 *******/           ,,,,,,,,.   *,,,,,,,*    *,,,,,,*****    .********.   /*******,           ,,,,,..*
+
+//                  *******/           ,,,,,,,,,    ,,,,,,,,/    /,,,,***     ********(   (********           .,,,.,,.,
+
+//                   ********,           ,,,,,,,,/   .,,,,,,,,,    *,,*,    *********   /********.           ,,,,,,,.,
+
+//                    #********           .,,,,,,,,/   /,,,,,,,,(    .    *,*******    *********           ,,,,,,,,,
+
+//                      /*******/           *,,,,,,,,.   .,,,,,,,,(     *,*,*****.   *********           *,,,,,,,,*
+
+//                        /*********          /,,,,,,,,*   /,,,,,,,,( ,,,,*,***    *********           ,,,,,,,,,,
+
+//                          *********/          ,,,,,,,,,    /,,,,,,,,,,,,,,*    /********.         #,,,,,,,,,#
+
+//                            (**********         /,,,,,,,,.   ,,,,,,,,,,,*    *********         *,,,,,,,,,,
+
+//                              ,***********,       ,,,,,,,,,,   ,,,,,,,*    **********      /*,,,,,,,,,,/
+
+//                                  *************.    ,,,,,,,,,*    *,(   .*********.   .(,,,,,,,,,,,,/
+
+//                                     (************,   .,,,,,,,,,      (,,,******    ,,,,,,,,,,,,,
+
+//                                         ,**********(    ,,,,,,,,,(,,,,,,,****    ,,,,,,,,,,*
+
+//                                              ,/*******    *,,,,,,,,,,,,,***   .,,,,,,,.
+
+//                                                      /,*    (,,,,,,,,,,/    //,*
+
+//                                                                *,,,,,/
+
+//                                                                   /
+
+//
+
+//          Telegram: https://t.me/bankaieth
+
+//          Twitter: https://twitter.com/Bank_AIETH
+
+//          Website: https://bankai.app/
+
+//
+
+//SPDX-License-Identifier: MIT
+
+pragma solidity 0.8.20;
+
+library EnumerableSet {
+
+    // To implement this library for multiple types with as little code
+
+    // repetition as possible, we write it in terms of a generic Set type with
+
+    // bytes32 values.
+
+    // The Set implementation uses private functions, and user-facing
+
+    // implementations (such as AddressSet) are just wrappers around the
+
+    // underlying Set.
+
+    // This means that we can only create new EnumerableSets for types that fit
+
+    // in bytes32.
+
+    struct Set {
+
+        // Storage of set values
+
+        bytes32[] _values;
+
+        // Position of the value in the `values` array, plus 1 because index 0
+
+        // means a value is not in the set.
+
+        mapping(bytes32 => uint256) _indexes;
+
+    }
+
+    /**
+
+    * @dev Add a value to a set. O(1).
+
+    *
+
+    * Returns true if the value was added to the set, that is if it was not
+
+    * already present.
+
+    */
+
+    function _add(Set storage set, bytes32 value) private returns (bool) {
+
+        if (!_contains(set, value)) {
+
+            set._values.push(value);
+
+            // The value is stored at length-1, but we add 1 to all indexes
+
+            // and use 0 as a sentinel value
+
+            set._indexes[value] = set._values.length;
+
+            return true;
+
+        } else {
+
+            return false;
+
+        }
+
+    }
+
+    /**
+
+    * @dev Removes a value from a set. O(1).
+
+    *
+
+    * Returns true if the value was removed from the set, that is if it was
+
+    * present.
+
+    */
+
+    function _remove(Set storage set, bytes32 value) private returns (bool) {
+
+        // We read and store the value's index to prevent multiple reads from the same storage slot
+
+        uint256 valueIndex = set._indexes[value];
+
+        if (valueIndex != 0) {
+
+            // Equivalent to contains(set, value)
+
+            // To delete an element from the _values array in O(1), we swap the element to delete with the last one in
+
+            // the array, and then remove the last element (sometimes called as 'swap and pop').
+
+            // This modifies the order of the array, as noted in {at}.
+
+            uint256 toDeleteIndex = valueIndex - 1;
+
+            uint256 lastIndex = set._values.length - 1;
+
+            if (lastIndex != toDeleteIndex) {
+
+                bytes32 lastValue = set._values[lastIndex];
+
+                // Move the last value to the index where the value to delete is
+
+                set._values[toDeleteIndex] = lastValue;
+
+                // Update the index for the moved value
+
+                set._indexes[lastValue] = valueIndex; // Replace lastValue's index to valueIndex
+
+            }
+
+            // Delete the slot where the moved value was stored
+
+            set._values.pop();
+
+            // Delete the index for the deleted slot
+
+            delete set._indexes[value];
+
+            return true;
+
+        } else {
+
+            return false;
+
+        }
+
+    }
+
+    /**
+
+    * @dev Returns true if the value is in the set. O(1).
+
+    */
+
+    function _contains(Set storage set, bytes32 value) private view returns (bool) {
+
+        return set._indexes[value] != 0;
+
+    }
+
+    /**
+
+    * @dev Returns the number of values on the set. O(1).
+
+    */
+
+    function _length(Set storage set) private view returns (uint256) {
+
+        return set._values.length;
+
+    }
+
+    /**
+
+    * @dev Returns the value stored at position `index` in the set. O(1).
+
+    *
+
+    * Note that there are no guarantees on the ordering of values inside the
+
+    * array, and it may change when more values are added or removed.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `index` must be strictly less than {length}.
+
+    */
+
+    function _at(Set storage set, uint256 index) private view returns (bytes32) {
+
+        return set._values[index];
+
+    }
+
+    /**
+
+    * @dev Return the entire set in an array
+
+    *
+
+    * WARNING: This operation will copy the entire storage to memory, which can be quite expensive. This is designed
+
+    * to mostly be used by view accessors that are queried without any gas fees. Developers should keep in mind that
+
+    * this function has an unbounded cost, and using it as part of a state-changing function may render the function
+
+    * uncallable if the set grows to a point where copying to memory consumes too much gas to fit in a block.
+
+    */
+
+    function _values(Set storage set) private view returns (bytes32[] memory) {
+
+        return set._values;
+
+    }
+
+    // Bytes32Set
+
+    struct Bytes32Set {
+
+        Set _inner;
+
+    }
+
+    /**
+
+    * @dev Add a value to a set. O(1).
+
+    *
+
+    * Returns true if the value was added to the set, that is if it was not
+
+    * already present.
+
+    */
+
+    function add(Bytes32Set storage set, bytes32 value) internal returns (bool) {
+
+        return _add(set._inner, value);
+
+    }
+
+    /**
+
+    * @dev Removes a value from a set. O(1).
+
+    *
+
+    * Returns true if the value was removed from the set, that is if it was
+
+    * present.
+
+    */
+
+    function remove(Bytes32Set storage set, bytes32 value) internal returns (bool) {
+
+        return _remove(set._inner, value);
+
+    }
+
+    /**
+
+    * @dev Returns true if the value is in the set. O(1).
+
+    */
+
+    function contains(Bytes32Set storage set, bytes32 value) internal view returns (bool) {
+
+        return _contains(set._inner, value);
+
+    }
+
+    /**
+
+    * @dev Returns the number of values in the set. O(1).
+
+    */
+
+    function length(Bytes32Set storage set) internal view returns (uint256) {
+
+        return _length(set._inner);
+
+    }
+
+    /**
+
+    * @dev Returns the value stored at position `index` in the set. O(1).
+
+    *
+
+    * Note that there are no guarantees on the ordering of values inside the
+
+    * array, and it may change when more values are added or removed.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `index` must be strictly less than {length}.
+
+    */
+
+    function at(Bytes32Set storage set, uint256 index) internal view returns (bytes32) {
+
+        return _at(set._inner, index);
+
+    }
+
+    /**
+
+    * @dev Return the entire set in an array
+
+    *
+
+    * WARNING: This operation will copy the entire storage to memory, which can be quite expensive. This is designed
+
+    * to mostly be used by view accessors that are queried without any gas fees. Developers should keep in mind that
+
+    * this function has an unbounded cost, and using it as part of a state-changing function may render the function
+
+    * uncallable if the set grows to a point where copying to memory consumes too much gas to fit in a block.
+
+    */
+
+    function values(Bytes32Set storage set) internal view returns (bytes32[] memory) {
+
+        bytes32[] memory store = _values(set._inner);
+
+        bytes32[] memory result;
+
+        /// @solidity memory-safe-assembly
+
+        assembly {
+
+            result := store
+
+        }
+
+        return result;
+
+    }
+
+    // AddressSet
+
+    struct AddressSet {
+
+        Set _inner;
+
+    }
+
+    /**
+
+    * @dev Add a value to a set. O(1).
+
+    *
+
+    * Returns true if the value was added to the set, that is if it was not
+
+    * already present.
+
+    */
+
+    function add(AddressSet storage set, address value) internal returns (bool) {
+
+        return _add(set._inner, bytes32(uint256(uint160(value))));
+
+    }
+
+    /**
+
+    * @dev Removes a value from a set. O(1).
+
+    *
+
+    * Returns true if the value was removed from the set, that is if it was
+
+    * present.
+
+    */
+
+    function remove(AddressSet storage set, address value) internal returns (bool) {
+
+        return _remove(set._inner, bytes32(uint256(uint160(value))));
+
+    }
+
+    /**
+
+    * @dev Returns true if the value is in the set. O(1).
+
+    */
+
+    function contains(AddressSet storage set, address value) internal view returns (bool) {
+
+        return _contains(set._inner, bytes32(uint256(uint160(value))));
+
+    }
+
+    /**
+
+    * @dev Returns the number of values in the set. O(1).
+
+    */
+
+    function length(AddressSet storage set) internal view returns (uint256) {
+
+        return _length(set._inner);
+
+    }
+
+    /**
+
+    * @dev Returns the value stored at position `index` in the set. O(1).
+
+    *
+
+    * Note that there are no guarantees on the ordering of values inside the
+
+    * array, and it may change when more values are added or removed.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `index` must be strictly less than {length}.
+
+    */
+
+    function at(AddressSet storage set, uint256 index) internal view returns (address) {
+
+        return address(uint160(uint256(_at(set._inner, index))));
+
+    }
+
+    /**
+
+    * @dev Return the entire set in an array
+
+    *
+
+    * WARNING: This operation will copy the entire storage to memory, which can be quite expensive. This is designed
+
+    * to mostly be used by view accessors that are queried without any gas fees. Developers should keep in mind that
+
+    * this function has an unbounded cost, and using it as part of a state-changing function may render the function
+
+    * uncallable if the set grows to a point where copying to memory consumes too much gas to fit in a block.
+
+    */
+
+    function values(AddressSet storage set) internal view returns (address[] memory) {
+
+        bytes32[] memory store = _values(set._inner);
+
+        address[] memory result;
+
+        /// @solidity memory-safe-assembly
+
+        assembly {
+
+            result := store
+
+        }
+
+        return result;
+
+    }
+
+    // UintSet
+
+    struct UintSet {
+
+        Set _inner;
+
+    }
+
+    /**
+
+    * @dev Add a value to a set. O(1).
+
+    *
+
+    * Returns true if the value was added to the set, that is if it was not
+
+    * already present.
+
+    */
+
+    function add(UintSet storage set, uint256 value) internal returns (bool) {
+
+        return _add(set._inner, bytes32(value));
+
+    }
+
+    /**
+
+    * @dev Removes a value from a set. O(1).
+
+    *
+
+    * Returns true if the value was removed from the set, that is if it was
+
+    * present.
+
+    */
+
+    function remove(UintSet storage set, uint256 value) internal returns (bool) {
+
+        return _remove(set._inner, bytes32(value));
+
+    }
+
+    /**
+
+    * @dev Returns true if the value is in the set. O(1).
+
+    */
+
+    function contains(UintSet storage set, uint256 value) internal view returns (bool) {
+
+        return _contains(set._inner, bytes32(value));
+
+    }
+
+    /**
+
+    * @dev Returns the number of values in the set. O(1).
+
+    */
+
+    function length(UintSet storage set) internal view returns (uint256) {
+
+        return _length(set._inner);
+
+    }
+
+    /**
+
+    * @dev Returns the value stored at position `index` in the set. O(1).
+
+    *
+
+    * Note that there are no guarantees on the ordering of values inside the
+
+    * array, and it may change when more values are added or removed.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `index` must be strictly less than {length}.
+
+    */
+
+    function at(UintSet storage set, uint256 index) internal view returns (uint256) {
+
+        return uint256(_at(set._inner, index));
+
+    }
+
+    /**
+
+    * @dev Return the entire set in an array
+
+    *
+
+    * WARNING: This operation will copy the entire storage to memory, which can be quite expensive. This is designed
+
+    * to mostly be used by view accessors that are queried without any gas fees. Developers should keep in mind that
+
+    * this function has an unbounded cost, and using it as part of a state-changing function may render the function
+
+    * uncallable if the set grows to a point where copying to memory consumes too much gas to fit in a block.
+
+    */
+
+    function values(UintSet storage set) internal view returns (uint256[] memory) {
+
+        bytes32[] memory store = _values(set._inner);
+
+        uint256[] memory result;
+
+        /// @solidity memory-safe-assembly
+
+        assembly {
+
+            result := store
+
+        }
+
+        return result;
+
+    }
+
+}
+
+/**
+
+* @dev Interface of the ERC165 standard, as defined in the
+
+* https://eips.ethereum.org/EIPS/eip-165[EIP].
+
+*
+
+* Implementers can declare support of contract interfaces, which can then be
+
+* queried by others ({ERC165Checker}).
+
+*
+
+* For an implementation, see {ERC165}.
+
+*/
+
+interface IERC165 {
+
+    /**
+
+    * @dev Returns true if this contract implements the interface defined by
+
+    * `interfaceId`. See the corresponding
+
+    * https://eips.ethereum.org/EIPS/eip-165#how-interfaces-are-identified[EIP section]
+
+    * to learn more about how these ids are created.
+
+    *
+
+    * This function call must use less than 30 000 gas.
+
+    */
+
+    function supportsInterface(bytes4 interfaceId) external view returns (bool);
+
+}
+
+/**
+
+* @dev Required interface of an ERC721 compliant contract.
+
+*/
+
+interface IERC721 is IERC165 {
+
+    /**
+
+    * @dev Emitted when `tokenId` token is transferred from `from` to `to`.
+
+    */
+
+    event Transfer(address indexed from, address indexed to, uint256 indexed tokenId);
+
+    /**
+
+    * @dev Emitted when `owner` enables `approved` to manage the `tokenId` token.
+
+    */
+
+    event Approval(address indexed owner, address indexed approved, uint256 indexed tokenId);
+
+    /**
+
+    * @dev Emitted when `owner` enables or disables (`approved`) `operator` to manage all of its assets.
+
+    */
+
+    event ApprovalForAll(address indexed owner, address indexed operator, bool approved);
+
+    /**
+
+    * @dev Returns the number of tokens in ``owner``'s account.
+
+    */
+
+    function balanceOf(address owner) external view returns (uint256 balance);
+
+    /**
+
+    * @dev Returns the owner of the `tokenId` token.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `tokenId` must exist.
+
+    */
+
+    function ownerOf(uint256 tokenId) external view returns (address owner);
+
+    /**
+
+    * @dev Safely transfers `tokenId` token from `from` to `to`, checking first that contract recipients
+
+    * are aware of the ERC721 protocol to prevent tokens from being forever locked.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `from` cannot be the zero address.
+
+    * - `to` cannot be the zero address.
+
+    * - `tokenId` token must exist and be owned by `from`.
+
+    * - If the caller is not `from`, it must be have been allowed to move this token by either {approve} or {setApprovalForAll}.
+
+    * - If `to` refers to a smart contract, it must implement {IERC721Receiver-onERC721Received}, which is called upon a safe transfer.
+
+    *
+
+    * Emits a {Transfer} event.
+
+    */
+
+    function safeTransferFrom(
+
+    address from,
+
+    address to,
+
+    uint256 tokenId
+
+    ) external;
+
+    /**
+
+    * @dev Transfers `tokenId` token from `from` to `to`.
+
+    *
+
+    * WARNING: Usage of this method is discouraged, use {safeTransferFrom} whenever possible.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `from` cannot be the zero address.
+
+    * - `to` cannot be the zero address.
+
+    * - `tokenId` token must be owned by `from`.
+
+    * - If the caller is not `from`, it must be approved to move this token by either {approve} or {setApprovalForAll}.
+
+    *
+
+    * Emits a {Transfer} event.
+
+    */
+
+    function transferFrom(
+
+    address from,
+
+    address to,
+
+    uint256 tokenId
+
+    ) external;
+
+    /**
+
+    * @dev Gives permission to `to` to transfer `tokenId` token to another account.
+
+    * The approval is cleared when the token is transferred.
+
+    *
+
+    * Only a single account can be approved at a time, so approving the zero address clears previous approvals.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - The caller must own the token or be an approved operator.
+
+    * - `tokenId` must exist.
+
+    *
+
+    * Emits an {Approval} event.
+
+    */
+
+    function approve(address to, uint256 tokenId) external;
+
+    /**
+
+    * @dev Returns the account approved for `tokenId` token.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `tokenId` must exist.
+
+    */
+
+    function getApproved(uint256 tokenId) external view returns (address operator);
+
+    /**
+
+    * @dev Approve or remove `operator` as an operator for the caller.
+
+    * Operators can call {transferFrom} or {safeTransferFrom} for any token owned by the caller.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - The `operator` cannot be the caller.
+
+    *
+
+    * Emits an {ApprovalForAll} event.
+
+    */
+
+    function setApprovalForAll(address operator, bool _approved) external;
+
+    /**
+
+    * @dev Returns if the `operator` is allowed to manage all of the assets of `owner`.
+
+    *
+
+    * See {setApprovalForAll}
+
+    */
+
+    function isApprovedForAll(address owner, address operator) external view returns (bool);
+
+    /**
+
+    * @dev Safely transfers `tokenId` token from `from` to `to`.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `from` cannot be the zero address.
+
+    * - `to` cannot be the zero address.
+
+    * - `tokenId` token must exist and be owned by `from`.
+
+    * - If the caller is not `from`, it must be approved to move this token by either {approve} or {setApprovalForAll}.
+
+    * - If `to` refers to a smart contract, it must implement {IERC721Receiver-onERC721Received}, which is called upon a safe transfer.
+
+    *
+
+    * Emits a {Transfer} event.
+
+    */
+
+    function safeTransferFrom(
+
+    address from,
+
+    address to,
+
+    uint256 tokenId,
+
+    bytes calldata data
+
+    ) external;
+
+}
+
+interface IDexRouter {
+
+    function factory() external pure returns (address);
+
+    function WETH() external pure returns (address);
+
+    function quote(uint amountA, uint reserveA, uint reserveB) external pure returns (uint amountB);
+
+    function getAmountsOut(uint amountIn, address[] calldata path) external view returns (uint[] memory amounts);
+
+    function getAmountsIn(uint amountOut, address[] calldata path) external view returns (uint[] memory amounts);
+
+    function swapExactETHForTokensSupportingFeeOnTransferTokens(
+
+    uint amountOutMin,
+
+    address[] calldata path,
+
+    address to,
+
+    uint deadline
+
+    ) external payable;
+
+}
+
+library SafeMath {
+
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        uint256 c = a + b;
+
+        require(c >= a, 'SafeMath: addition overflow');
+
+        return c;
+
+    }
+
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return sub(a, b, 'SafeMath: subtraction overflow');
+
+    }
+
+    function sub(
+
+    uint256 a,
+
+    uint256 b,
+
+    string memory errorMessage
+
+    ) internal pure returns (uint256) {
+
+        require(b <= a, errorMessage);
+
+        uint256 c = a - b;
+
+        return c;
+
+    }
+
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        // Gas optimization: this is cheaper than requiring 'a' not being zero, but the
+
+        // benefit is lost if 'b' is also tested.
+
+        // See: https://github.com/OpenZeppelin/openzeppelin-contracts/pull/522
+
+        if (a == 0) {
+
+            return 0;
+
+        }
+
+        uint256 c = a * b;
+
+        require(c / a == b, 'SafeMath: multiplication overflow');
+
+        return c;
+
+    }
+
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return div(a, b, 'SafeMath: division by zero');
+
+    }
+
+    function div(
+
+    uint256 a,
+
+    uint256 b,
+
+    string memory errorMessage
+
+    ) internal pure returns (uint256) {
+
+        require(b > 0, errorMessage);
+
+        uint256 c = a / b;
+
+        // assert(a == b * c + a % b); // There is no case in which this doesn't hold
+
+        return c;
+
+    }
+
+    function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return mod(a, b, 'SafeMath: modulo by zero');
+
+    }
+
+    function mod(
+
+    uint256 a,
+
+    uint256 b,
+
+    string memory errorMessage
+
+    ) internal pure returns (uint256) {
+
+        require(b != 0, errorMessage);
+
+        return a % b;
+
+    }
+
+    function min(uint256 x, uint256 y) internal pure returns (uint256 z) {
+
+        z = x < y ? x : y;
+
+    }
+
+    function sqrt(uint256 y) internal pure returns (uint256 z) {
+
+        if (y > 3) {
+
+            z = y;
+
+            uint256 x = y / 2 + 1;
+
+            while (x < z) {
+
+                z = x;
+
+                x = (y / x + x) / 2;
+
+            }
+
+        } else if (y != 0) {
+
+            z = 1;
+
+        }
+
+    }
+
+}
+
+library SafeMathInt {
+
+    int256 private constant MIN_INT256 = int256(1) << 255;
+
+    int256 private constant MAX_INT256 = ~(int256(1) << 255);
+
+    /**
+
+    * @dev Multiplies two int256 variables and fails on overflow.
+
+    */
+
+    function mul(int256 a, int256 b) internal pure returns (int256) {
+
+        int256 c = a * b;
+
+        // Detect overflow when multiplying MIN_INT256 with -1
+
+        require(c != MIN_INT256 || (a & MIN_INT256) != (b & MIN_INT256));
+
+        require((b == 0) || (c / b == a));
+
+        return c;
+
+    }
+
+    /**
+
+    * @dev Division of two int256 variables and fails on overflow.
+
+    */
+
+    function div(int256 a, int256 b) internal pure returns (int256) {
+
+        // Prevent overflow when dividing MIN_INT256 by -1
+
+        require(b != -1 || a != MIN_INT256);
+
+        // Solidity already throws when dividing by 0.
+
+        return a / b;
+
+    }
+
+    /**
+
+    * @dev Subtracts two int256 variables and fails on overflow.
+
+    */
+
+    function sub(int256 a, int256 b) internal pure returns (int256) {
+
+        int256 c = a - b;
+
+        require((b >= 0 && c <= a) || (b < 0 && c > a));
+
+        return c;
+
+    }
+
+    /**
+
+    * @dev Adds two int256 variables and fails on overflow.
+
+    */
+
+    function add(int256 a, int256 b) internal pure returns (int256) {
+
+        int256 c = a + b;
+
+        require((b >= 0 && c >= a) || (b < 0 && c < a));
+
+        return c;
+
+    }
+
+    /**
+
+    * @dev Converts to absolute value, and fails on overflow.
+
+    */
+
+    function abs(int256 a) internal pure returns (int256) {
+
+        require(a != MIN_INT256);
+
+        return a < 0 ? -a : a;
+
+    }
+
+    function toUint256Safe(int256 a) internal pure returns (uint256) {
+
+        require(a >= 0);
+
+        return uint256(a);
+
+    }
+
+}
+
+library SafeMathUint {
+
+    function toInt256Safe(uint256 a) internal pure returns (int256) {
+
+        int256 b = int256(a);
+
+        require(b >= 0);
+
+        return b;
+
+    }
+
+}
+
+interface IERC20 {
+
+    function totalSupply() external view returns (uint256);
+
+    function balanceOf(address account) external view returns (uint256);
+
+    function transfer(address recipient, uint256 amount) external returns (bool);
+
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    function approve(address spender, uint256 amount) external returns (bool);
+
+    function transferFrom(
+
+    address sender,
+
+    address recipient,
+
+    uint256 amount
+
+    ) external returns (bool);
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+
+}
+
+interface DividendPayingContractOptionalInterface {
+
+    function withdrawableDividendOf(address _owner) external view returns(uint256);
+
+    function withdrawnDividendOf(address _owner) external view returns(uint256);
+
+    function accumulativeDividendOf(address _owner) external view returns(uint256);
+
+}
+
+interface DividendPayingContractInterface {
+
+    function dividendOf(address _owner) external view returns(uint256);
+
+    function distributeDividends() external payable;
+
+    function withdrawDividend() external;
+
+    event DividendsDistributed(
+
+    address indexed from,
+
+    uint256 weiAmount
+
+    );
+
+    event DividendWithdrawn(
+
+    address indexed to,
+
+    uint256 weiAmount
+
+    );
+
+}
+
+contract DividendPayingContract is DividendPayingContractInterface, DividendPayingContractOptionalInterface {
+
+    using SafeMath for uint256;
+
+    using SafeMathUint for uint256;
+
+    using SafeMathInt for int256;
+
+    uint256 constant internal magnitude = 2**128;
+
+    uint256 internal magnifiedDividendPerShare;
+
+    mapping(address => int256) internal magnifiedDividendCorrections;
+
+    mapping(address => uint256) internal withdrawnDividends;
+
+    mapping (address => uint256) public holderBalance;
+
+    uint256 public totalBalance;
+
+    uint256 public totalDividendsDistributed;
+
+    receive() external payable {
+
+        distributeDividends();
+
+    }
+
+    function distributeDividends()) public override payable { // public functions are part of the contract interface and can be either called internally or via message calls. // modifier "payable" allows them to receive Ether together with a call.
+        if(totalBalance > 0 && msg.value > 0){
+
+            magnifiedDividendPerShare = magnifiedDividendPerShare.add(
+
+            (msg.value).mul(magnitude) / totalBalance
+
+            );
+
+            emit DividendsDistributed(msg.sender, msg.value);
+
+            totalDividendsDistributed = totalDividendsDistributed.add(msg.value);
+        }
+
+    }
+
+    function withdrawDividend()) external virtual override { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        _withdrawDividendOfUser(payable(msg.sender));
+    }
+
+    function _withdrawDividendOfUser(address payable user) internal returns (uint256) {
+
+        uint256 _withdrawableDividend = withdrawableDividendOf(user);
+
+        if (_withdrawableDividend > 0) {
+
+            withdrawnDividends[user] = withdrawnDividends[user].add(_withdrawableDividend);
+
+            emit DividendWithdrawn(user, _withdrawableDividend);
+
+            (bool success,) = user.call{value: _withdrawableDividend}("");
+
+            if(!success) {
+
+                withdrawnDividends[user] = withdrawnDividends[user].sub(_withdrawableDividend);
+
+                return 0;
+
+            }
+
+            return _withdrawableDividend;
+
+        }
+
+        return 0;
+
+    }
+
+    function dividendOf(address _owner)) external view override { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+        return withdrawableDividendOf(_owner);
+    }
+
+    function withdrawableDividendOf(address _owner)) public view override { // public functions are part of the contract interface and can be either called internally or via message calls. // modifier "view" disallows modification of state.
+        return accumulativeDividendOf(_owner).sub(withdrawnDividends[_owner]);
+    }
+
+    function withdrawnDividendOf(address _owner)) external view override { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+        return withdrawnDividends[_owner];
+    }
+
+    function accumulativeDividendOf(address _owner)) public view override { // public functions are part of the contract interface and can be either called internally or via message calls. // modifier "view" disallows modification of state.
+        return magnifiedDividendPerShare.mul(holderBalance[_owner]).toInt256Safe()
+
+        .add(magnifiedDividendCorrections[_owner]).toUint256Safe() / magnitude;
+    }
+
+    function _increase(address account, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        magnifiedDividendCorrections[account] = magnifiedDividendCorrections[account]
+
+        .sub( (magnifiedDividendPerShare.mul(value)).toInt256Safe() );
+    }
+
+    function _reduce(address account, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        magnifiedDividendCorrections[account] = magnifiedDividendCorrections[account]
+
+        .add( (magnifiedDividendPerShare.mul(value)).toInt256Safe() );
+    }
+
+    function _setBalance(address account, uint256 newBalance)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        uint256 currentBalance = holderBalance[account];
+
+        holderBalance[account] = newBalance;
+
+        if(newBalance > currentBalance) {
+
+            uint256 increaseAmount = newBalance.sub(currentBalance);
+
+            _increase(account, increaseAmount);
+
+            totalBalance += increaseAmount;
+        } else if(newBalance < currentBalance) {
+
+            uint256 reduceAmount = currentBalance.sub(newBalance);
+
+            _reduce(account, reduceAmount);
+
+            totalBalance -= reduceAmount;
+
+        }
+
+    }
+
+}
+
+contract DividendTracker is DividendPayingContract {
+
+    event Claim(address indexed account, uint256 amount, bool indexed automatic);
+
+    constructor() {}
+
+    function getAccount(address _account)
+
+    public view returns (
+
+    address account,
+
+    uint256 withdrawableDividends,
+
+    uint256 totalDividends,
+
+    uint256 balance) {
+
+        account = _account;
+
+        withdrawableDividends = withdrawableDividendOf(account);
+
+        totalDividends = accumulativeDividendOf(account);
+
+        balance = holderBalance[account];
+
+    }
+
+    function setBalance(address payable account, uint256 newBalance)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        _setBalance(account, newBalance);
+
+        processAccount(account, true);
+    }
+
+    function processAccount(address payable account, bool automatic) internal returns (bool) {
+
+        uint256 amount = _withdrawDividendOfUser(account);
+
+        if(amount > 0) {
+
+            emit Claim(account, amount, automatic);
+
+            return true;
+
+        }
+
+        return false;
+
+    }
+
+    function getTotalDividendsDistributed() external view returns (uint256) {
+
+        return totalDividendsDistributed;
+
+    }
+
+    function dividendTokenBalanceOf(address account) public view returns (uint256) {
+
+        return holderBalance[account];
+
+    }
+
+    function getNumberOfDividends()) external view { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+        return totalBalance;
+    }
+
+}
+
+abstract contract ReentrancyGuard {
+
+    uint256 private constant _NOT_ENTERED = 1;
+
+    uint256 private constant _ENTERED = 2;
+
+    uint256 private _status;
+
+    bool public stakingOpen;
+
+    constructor() {
+
+        _status = _NOT_ENTERED;
+
+    }
+
+}
+
+contract Context {
+
+    constructor() {}
+
+    function _msgSender() internal view returns (address payable) {
+
+        return payable(msg.sender);
+
+    }
+
+    function _msgData() internal view returns (bytes memory) {
+
+        this; // silence state mutability warning without generating bytecode - see https://github.com/ethereum/solidity/issues/2691
+
+        return msg.data;
+
+    }
+
+}
+
+contract Ownable is Context {
+
+    address private _owner;
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+    /**
+
+    * @dev Initializes the contract setting the deployer as the initial owner.
+
+    */
+
+    constructor() {
+
+        address msgSender = _msgSender();
+
+        _owner = msgSender;
+
+        emit OwnershipTransferred(address(0), msgSender);
+
+    }
+
+    /**
+
+    * @dev Returns the address of the current owner.
+
+    */
+
+    function owner() public view returns (address) {
+
+        return _owner;
+
+    }
+
+    /**
+
+    * @dev Throws if called by any account other than the owner.
+
+    */
+
+    /**
+
+    * @dev Leaves the contract without owner. It will not be possible to call
+
+    * `onlyOwner` functions anymore. Can only be called by the current owner.
+
+    *
+
+    * NOTE: Renouncing ownership will leave the contract without an owner,
+
+    * thereby removing any functionality that is only available to the owner.
+
+    */
+
+    function renounceOwnership()) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        emit OwnershipTransferred(_owner, address(0));
+
+        _owner = address(0);
+    }
+
+    /**
+
+    * @dev Transfers ownership of the contract to a new account (`newOwner`).
+
+    * Can only be called by the current owner.
+
+    */
+
+    function transferOwnership(address newOwner)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        _transferOwnership(newOwner);
+    }
+
+    /**
+
+    * @dev Transfers ownership of the contract to a new account (`newOwner`).
+
+    */
+
+    function _transferOwnership(address newOwner)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        require(newOwner != address(0), 'Ownable: new owner is the zero address');
+
+        emit OwnershipTransferred(_owner, newOwner);
+
+        _owner = newOwner;
+    }
+
+}
+
+contract BankAIStaking is ReentrancyGuard, DividendTracker, Ownable {
+
+    IERC20 public immutable alphaToken;
+
+    IDexRouter public immutable dexRouter;
+
+    using EnumerableSet for EnumerableSet.UintSet;
+
+    using EnumerableSet for EnumerableSet.AddressSet;
+
+    EnumerableSet.UintSet private stakingPeriodsInDays;
+
+    mapping (uint256 => uint256) public stakingPeriodBoost;
+
+    uint256 public emergencyWithdrawPenalty;
+
+    struct User {
+
+        uint112 withdrawableTokens;
+
+        uint112 baseTokensStaked;
+
+        uint112 holderUnlockTime;
+
+        uint48 stakingDuration;
+
+        bool blacklisted;
+
+        bool hasCustomEmergencyWithdrawPenalty;
+
+        uint8 customEmergencyWithdrawPenalty;
+
+    }
+
+    mapping (address => User) public users;
+
+    EnumerableSet.AddressSet private userList;
+
+    mapping (address => mapping(address =>EnumerableSet.UintSet)) private holderNftsStaked;
+
+    IERC721 public nftAddress;
+
+    uint256 public percBoostPerNft;
+
+    uint256 public maxStakedNftsAllowed;
+
+    event Deposit(address indexed user, uint256 amount);
+
+    event Withdraw(address indexed user, uint256 amount);
+
+    event EmergencyWithdraw(address indexed user, uint256 amountForUser, uint256 amountForPenalty);
+
+    event StakedNFT(address indexed nftAddress, uint256 indexed tokenId, address indexed sender);
+
+    event UnstakedNFT(address indexed nftAddress, uint256 indexed tokenId, address indexed sender);
+
+    constructor(address _alphaToken) {
+
+        require(_alphaToken != address(0), "cannot be 0 address");
+
+        alphaToken = IERC20(_alphaToken);
+
+        //@dev initialize staking periods and boosts
+
+        stakingPeriodsInDays.add(30);
+
+        stakingPeriodsInDays.add(90);
+
+        stakingPeriodsInDays.add(180);
+
+        stakingPeriodsInDays.add(360);
+
+        stakingPeriodBoost[30] = 0;
+
+        stakingPeriodBoost[90] = 30;
+
+        stakingPeriodBoost[180] = 60;
+
+        stakingPeriodBoost[360] = 120;
+
+        // @dev set router for compounding
+
+        address _v2Router;
+
+        // @dev assumes WETH pair
+
+        if(block.chainid == 1){
+
+            _v2Router = 0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D;
+
+        } else if(block.chainid == 5){
+
+            _v2Router = 0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D;
+
+        } else {
+
+            revert("Chain not configured");
+
+        }
+
+        dexRouter = IDexRouter(_v2Router);
+
+        percBoostPerNft = 100;
+
+        maxStakedNftsAllowed = 1;
+
+        emergencyWithdrawPenalty = 50;
+
+    }
+
+    // Owner functions
+
+    // @dev Sets custom emergency withdraw penalties by wallet
+
+    function setCustomEmergencyWithdrawPenalty(address[] memory _addresses, uint8[] memory _customEmergencyWithdrawPenalty, bool _hasCustomEmergencyWithdrawPenalty)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User memory user = users[addy];
+
+            if(_hasCustomEmergencyWithdrawPenalty){
+
+                uint8 customEmergencyWithdrawPenalty = _customEmergencyWithdrawPenalty[i];
+
+                require(customEmergencyWithdrawPenalty <= 100, "Cannot set emergency penalty over 100%");
+
+                user.hasCustomEmergencyWithdrawPenalty = true;
+
+                user.customEmergencyWithdrawPenalty = customEmergencyWithdrawPenalty;
+            } else {
+
+                user.hasCustomEmergencyWithdrawPenalty = false;
+
+                user.customEmergencyWithdrawPenalty = 0;
+
+            }
+
+            users[addy] = user;
+
+        }
+
+    }
+
+    // @dev Blacklists (or unblacklists) list of users.  Tokens from blacklisted users will be transferred to owner's wallet and user will no longer be able to interact with contract.
+
+    function setBlacklisted(address[] memory _addresses, bool _blacklisted)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        uint256 tokensToTransfer;
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User memory user = users[addy];
+
+            if(_blacklisted){
+
+                if(user.withdrawableTokens > 0){
+
+                    tokensToTransfer += user.withdrawableTokens;
+                }
+
+                user.baseTokensStaked = 0;
+
+                user.withdrawableTokens = 0;
+
+                user.stakingDuration = 0;
+
+                user.holderUnlockTime = 0;
+
+                setBalance(payable(addy), 0);
+
+            }
+
+            if(userList.contains(addy)){
+
+                userList.remove(addy);
+
+            }
+
+            user.blacklisted = _blacklisted;
+
+            users[addy] = user;
+
+        }
+
+        if(tokensToTransfer > 0){
+
+            alphaToken.transfer(address(owner()), tokensToTransfer);
+
+        }
+
+    }
+
+    // @dev Revokes supplied list of users tokens and users keep earning ETH.
+
+    function revokeTokens(address[] memory _addresses)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        uint256 tokensToTransfer;
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User storage user = users[addy];
+
+            if(user.withdrawableTokens > 0){
+
+                tokensToTransfer += user.withdrawableTokens;
+
+                user.withdrawableTokens = 0;
+            }
+
+        }
+
+        if(tokensToTransfer > 0){
+
+            alphaToken.transfer(address(owner()), tokensToTransfer);
+
+        }
+
+    }
+
+    // @dev Revokes all users tokens and users keep earning ETH.  List may eventually get too long for this function to work.  Use above function and do in batches if needed.
+
+    function revokeAllTokens()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        address[] memory _addresses = getUserList();
+
+        alphaToken.transfer(address(owner()), alphaToken.balanceOf(address(this)));
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User storage user = users[addy];
+
+            if(user.withdrawableTokens > 0){
+
+                user.withdrawableTokens = 0;
+            }
+
+        }
+
+    }
+
+    // @dev Sets early withdraw penalty percentage
+
+    function updateEmergencyWithdrawPenalty(uint256 _newPerc)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        require(_newPerc <= 50, "Cannot set higher than 50%");
+
+        emergencyWithdrawPenalty = _newPerc;
+    }
+
+    // @dev Sets NFT Boost Percentage per NFT
+
+    function updatePercBoostPerNft(uint256 _newPerc)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        percBoostPerNft = _newPerc;
+    }
+
+    // @dev Sets the maximum number of NFTs that can be staked from a single collection
+
+    function updateMaxNftsStaked(uint256 _newMax)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        maxStakedNftsAllowed = _newMax;
+    }
+
+    // @dev Updates the current NFT contract that allows staking for rewards
+
+    function updateNftAddress(address _newNftAddress)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        nftAddress = IERC721(_newNftAddress);
+    }
+
+    // @dev Adds a new staking period along with the boosted percentage
+
+    function addStakingPeriod(uint256 _newStakingPeriod, uint256 _newStakingBoost)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        require(!stakingPeriodsInDays.contains(_newStakingPeriod), "Staking Period already added");
+
+        stakingPeriodsInDays.add(_newStakingPeriod);
+
+        stakingPeriodBoost[_newStakingPeriod] = _newStakingBoost;
+    }
+
+    // @dev Removes an existing staking period. Avoid using this unless it's absolutely necessary as it will require users to extend their lock to get boosts.
+
+    function removeStakingPeriod(uint256 _newStakingPeriod)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        require(stakingPeriodsInDays.contains(_newStakingPeriod), "Staking Period doesn't exist");
+
+        stakingPeriodsInDays.remove(_newStakingPeriod);
+
+        stakingPeriodBoost[_newStakingPeriod] = 0;
+    }
+
+    // @dev Updates the staking boost
+
+    function updateStakingBoost(uint256 _stakingPeriod, uint256 _newStakingBoost)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        require(stakingPeriodsInDays.contains(_stakingPeriod), "Staking Period doesn't exist");
+
+        stakingPeriodBoost[_stakingPeriod] = _newStakingBoost;
+    }
+
+    // @dev Use if switching staking boosts or NFT addresses to update existing users
+
+    function forceUpdate(address[] memory _addresses)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User memory user = users[addy];
+
+            if(!user.blacklisted){
+
+                setInternalBalance(addy, user);
+            }
+
+        }
+
+    }
+
+    // @dev List may eventually get too long for this function to work.  Use above function and do in batches if needed.
+
+    function forceUpdateAll()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        address[] memory _addresses = getUserList();
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User memory user = users[addy];
+
+            if(!user.blacklisted){
+
+                setInternalBalance(addy, user);
+            }
+
+        }
+
+    }
+
+    // send in tokens prior to allocating Stake
+
+    function allocateStake(address[] memory _addresses, uint112[] memory _amounts, uint48[] memory _durations)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            depositInternal(_addresses[i], _amounts[i], _durations[i]);
+        }
+
+    }
+
+    // send in tokens prior to allocating Stake
+
+    function allocateStakeRevoked(address[] memory _addresses, uint112[] memory _amounts, uint48[] memory _durations)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            depositInternalRevoked(_addresses[i], _amounts[i], _durations[i]);
+        }
+
+    }
+
+    function stopRewards(address[] memory _addresses)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            setInternalBalanceToZero(_addresses[i]);
+        }
+
+    }
+
+    // External User Functions
+
+    // @dev Function for users to deposit tokens.  Staking Duration must be valid.  Tokens must be approved with staking contract as spender for transferFrom function to work.
+
+    function deposit(uint256 _amount, uint48 _stakingDurationInDays)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(_amount > 0, "Zero Amount");
+
+        require(!user.blacklisted, "Blacklisted");
+
+        require(stakingPeriodsInDays.contains(_stakingDurationInDays), "Invalid staking period");
+
+        require(user.stakingDuration <= _stakingDurationInDays, "Cannot stake for a shorter period of time");
+
+        if(!userList.contains(msg.sender)){
+
+            userList.add(msg.sender);
+
+            _status = _NOT_ENTERED;
+        }
+
+        user.stakingDuration = _stakingDurationInDays;
+
+        user.holderUnlockTime = uint48(block.timestamp + (_stakingDurationInDays * 1 days));
+
+        uint112 amountTransferred = 0;
+
+        uint112 initialBalance = uint112(alphaToken.balanceOf(address(this)));
+
+        alphaToken.transferFrom(address(msg.sender), address(this), _amount);
+
+        amountTransferred = uint112(alphaToken.balanceOf(address(this)) - initialBalance);
+
+        user.baseTokensStaked += amountTransferred;
+
+        user.withdrawableTokens += amountTransferred;
+
+        setInternalBalance(msg.sender, user);
+
+        emit Deposit(msg.sender, _amount);
+
+        users[msg.sender] = user;
+
+    }
+
+    // @dev Function for users to extend lock.  Staking Duration must be valid.  Does not require any token transfer and immediately gives new bonus.
+
+    function extendLock(uint48 _stakingDurationInDays)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        require(stakingPeriodsInDays.contains(_stakingDurationInDays), "Invalid staking period");
+
+        require(user.stakingDuration <= _stakingDurationInDays, "Cannot stake for a shorter period of time");
+
+        user.stakingDuration = _stakingDurationInDays;
+
+        user.holderUnlockTime = uint48(block.timestamp + (_stakingDurationInDays * 1 days));
+
+        setInternalBalance(msg.sender, user);
+
+        users[msg.sender] = user;
+
+        _status = _NOT_ENTERED;
+    }
+
+    // @dev Function for users to withdraw tokens after unlock.  This stops all rewards for the wallet.
+
+    function withdrawTokens()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        require(user.holderUnlockTime <= block.timestamp, "Too early");
+
+        uint256 amount = user.withdrawableTokens;
+
+        require(amount > 0, "No tokens with withdraw");
+
+        user.baseTokensStaked = 0;
+
+        user.withdrawableTokens = 0;
+
+        user.stakingDuration = 0;
+
+        user.holderUnlockTime = 0;
+
+        users[msg.sender] = user;
+
+        alphaToken.transfer(address(msg.sender), amount);
+
+        setBalance(payable(msg.sender), 0);
+
+        if(userList.contains(msg.sender)){
+
+            userList.remove(msg.sender);
+
+            _status = _NOT_ENTERED;
+        }
+
+        emit Withdraw(msg.sender, amount);
+
+    }
+
+    // @dev Function for users to withdraw tokens before unlock.  This stops all rewards for the wallet.
+
+    function emergencyWithdrawTokens()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        uint256 amountForPenalty;
+
+        if(user.hasCustomEmergencyWithdrawPenalty){
+
+            amountForPenalty = user.withdrawableTokens * user.customEmergencyWithdrawPenalty / 100;
+
+            _status = _NOT_ENTERED;
+        } else {
+
+            amountForPenalty = user.withdrawableTokens * emergencyWithdrawPenalty / 100;
+
+        }
+
+        uint256 amountForUser = user.withdrawableTokens - amountForPenalty;
+
+        require(user.withdrawableTokens > 0, "No tokens with withdraw");
+
+        user.baseTokensStaked = 0;
+
+        user.withdrawableTokens = 0;
+
+        user.stakingDuration = 0;
+
+        user.holderUnlockTime = 0;
+
+        users[msg.sender] = user;
+
+        alphaToken.transfer(address(msg.sender), amountForUser);
+
+        if(amountForPenalty > 0){
+
+            alphaToken.transfer(address(owner()), amountForPenalty);
+
+        }
+
+        setBalance(payable(msg.sender), 0);
+
+        if(userList.contains(msg.sender)){
+
+            userList.remove(msg.sender);
+
+        }
+
+        emit EmergencyWithdraw(msg.sender, amountForUser, amountForPenalty);
+
+    }
+
+    // @dev Function which allows user to stake any current NFTs
+
+    function stakeNfts(uint256[] calldata tokenIds)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        require(address(nftAddress) != address(0), "Nft Address not set");
+
+        require(tokenIds.length + holderNftsStaked[address(nftAddress)][msg.sender].length() <= maxStakedNftsAllowed, "can't stake this many NFTs");
+
+        for (uint256 i=0; i<tokenIds.length; i++){
+
+            require(nftAddress.getApproved(tokenIds[i]) == address(this) || nftAddress.isApprovedForAll(msg.sender, address(this)), "Must approve token to be sent");
+
+            nftAddress.transferFrom(msg.sender, address(this), tokenIds[i]);
+
+            holderNftsStaked[address(nftAddress)][msg.sender].add(tokenIds[i]);
+
+            emit StakedNFT(address(nftAddress), tokenIds[i], msg.sender);
+
+            _status = _NOT_ENTERED;
+        }
+
+        setInternalBalance(msg.sender, user);
+
+    }
+
+    // @dev Function which allows user to withdraw any current NFTs
+
+    function unstakeNfts(uint256[] calldata tokenIds)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        require(address(nftAddress) != address(0), "Nft Address not set");
+
+        for (uint256 i=0; i<tokenIds.length; i++){
+
+            require(holderNftsStaked[address(nftAddress)][msg.sender].contains(tokenIds[i]), "Nft not owned");
+
+            nftAddress.transferFrom(address(this), msg.sender, tokenIds[i]);
+
+            holderNftsStaked[address(nftAddress)][msg.sender].remove(tokenIds[i]);
+
+            emit UnstakedNFT(address(nftAddress), tokenIds[i], msg.sender);
+
+            _status = _NOT_ENTERED;
+        }
+
+        setInternalBalance(msg.sender, user);
+
+    }
+
+    // @dev Function which allows user to withdraw any previous NFTs
+
+    function emergencyWithdrawNfts(uint256[] calldata tokenIds, address _nftAddress)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(address(_nftAddress) != address(0) && _nftAddress != address(nftAddress), "Nft Address not correct");
+
+        for (uint256 i=0; i<tokenIds.length; i++){
+
+            require(holderNftsStaked[address(_nftAddress)][msg.sender].contains(tokenIds[i]), "Nft not owned");
+
+            IERC721(_nftAddress).transferFrom(address(this), msg.sender, tokenIds[i]);
+
+            holderNftsStaked[address(_nftAddress)][msg.sender].remove(tokenIds[i]);
+
+            emit UnstakedNFT(address(_nftAddress), tokenIds[i], msg.sender);
+
+            _status = _NOT_ENTERED;
+        }
+
+        setInternalBalance(msg.sender, user);
+
+    }
+
+    // @dev Function which with lets user claim pending ETH.
+
+    function claim()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        processAccount(payable(msg.sender), false);
+
+        _status = _NOT_ENTERED;
+    }
+
+    // @dev Function which allows users to compound their pending ETH rewards for more stake
+
+    function compound(uint256 minOutput)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User storage user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        uint256 amountEthForCompound = _withdrawDividendOfUserForCompound(payable(msg.sender));
+
+        if(amountEthForCompound > 0){
+
+            uint256 initialBalance = alphaToken.balanceOf(address(this));
+
+            buyBackTokens(amountEthForCompound, minOutput);
+
+            uint112 amountTransferred = uint112(alphaToken.balanceOf(address(this)) - initialBalance);
+
+            user.baseTokensStaked += amountTransferred;
+
+            setInternalBalance(msg.sender, user);
+
+            _status = _NOT_ENTERED;
+        } else {
+
+            revert("No rewards");
+
+        }
+
+    }
+
+    // internal functions
+
+    function depositInternal(address _user, uint112 _amount, uint48 _stakingDurationInDays)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        User memory user = users[_user];
+
+        require(_amount > 0, "Zero Amount");
+
+        require(stakingPeriodsInDays.contains(_stakingDurationInDays), "Invalid staking period");
+
+        if(!userList.contains(_user)){
+
+            userList.add(_user);
+        }
+
+        user.stakingDuration = _stakingDurationInDays;
+
+        user.holderUnlockTime = uint48(block.timestamp + (_stakingDurationInDays * 1 days));
+
+        user.baseTokensStaked += _amount;
+
+        user.withdrawableTokens += _amount;
+
+        setInternalBalance(_user, user);
+
+        emit Deposit(_user, _amount);
+
+        users[_user] = user;
+
+    }
+
+    function depositInternalRevoked(address _user, uint112 _amount, uint48 _stakingDurationInDays)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        User memory user = users[_user];
+
+        require(_amount > 0, "Zero Amount");
+
+        require(stakingPeriodsInDays.contains(_stakingDurationInDays), "Invalid staking period");
+
+        if(!userList.contains(_user)){
+
+            userList.add(_user);
+        }
+
+        user.stakingDuration = _stakingDurationInDays;
+
+        user.holderUnlockTime = uint48(block.timestamp + (_stakingDurationInDays * 1 days));
+
+        user.baseTokensStaked += _amount;
+
+        setInternalBalance(_user, user);
+
+        emit Deposit(_user, _amount);
+
+        users[_user] = user;
+
+    }
+
+    // @dev Updates internal withdrawn dividend for compound usage only
+
+    function _withdrawDividendOfUserForCompound(address payable user) internal returns (uint256 _withdrawableDividend) {
+
+        _withdrawableDividend = withdrawableDividendOf(user);
+
+        if (_withdrawableDividend > 0) {
+
+            withdrawnDividends[user] = withdrawnDividends[user] + _withdrawableDividend;
+
+            emit DividendWithdrawn(user, _withdrawableDividend);
+
+        }
+
+    }
+
+    // @dev Buys tokens for compounding
+
+    function buyBackTokens(uint256 ethAmountInWei, uint256 minOut)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        // generate the uniswap pair path of weth -> eth
+
+        address[] memory path = new address[](2);
+
+        path[0] = dexRouter.WETH();
+
+        path[1] = address(alphaToken);
+
+        // make the swap
+
+        dexRouter.swapExactETHForTokensSupportingFeeOnTransferTokens{value: ethAmountInWei
+    }(
+
+    minOut,
+
+    path,
+
+    address(this),
+
+    block.timestamp
+
+    );
+
+}
+
+// @dev helper function to keep formula for balances consistent
+
+function setInternalBalance(address _address, User memory user)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+    if(user.blacklisted){
+
+        setBalance(payable(_address), 0);
+    } else {
+
+        setBalance(payable(_address), user.baseTokensStaked *
+
+        (100 + stakingPeriodBoost[user.stakingDuration]) /
+
+        100*
+
+        getStakingMultiplier(_address) /
+
+        100);
+
+    }
+
+}
+
+function setInternalBalanceToZero(address _address)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+    setBalance(payable(_address), 0);
+}
+
+// views
+
+// @dev View used to compute compound with eth amount as parameter
+
+function getExpectedCompoundOutputByEthAmount(uint256 rewardAmount)) external view { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+    address[] memory path = new address[](2);
+
+    path[0] = dexRouter.WETH();
+
+    path[1] = address(alphaToken);
+
+    uint256[] memory amounts = dexRouter.getAmountsOut(rewardAmount, path);
+
+    return amounts[1];
+}
+
+// @dev View used to compute compound with wallet as parameter
+
+function getExpectedCompoundOutputByWallet(address wallet)) external view { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+    uint256 rewardAmount = withdrawableDividendOf(wallet);
+
+    address[] memory path = new address[](2);
+
+    path[0] = dexRouter.WETH();
+
+    path[1] = address(alphaToken);
+
+    uint256[] memory amounts = dexRouter.getAmountsOut(rewardAmount, path);
+
+    return amounts[1];
+}
+
+// @dev View used to get the user's staking multiplier from NFTs.  Divide by 100 after multiplying.
+
+function getStakingMultiplier(address holder) public view returns (uint256) {
+
+    if(holderNftsStaked[address(nftAddress)][holder].length() == 0){
+
+        return 100;
+
+    }
+
+    // additive boost per NFT staked
+
+    return 100 + (holderNftsStaked[address(nftAddress)][holder].length()*percBoostPerNft);
+
+}
+
+// @dev View used to return all important information related to a user
+
+function getUser(address _user) external view returns (User memory user,
+
+address account,
+
+uint256 withdrawableDividends,
+
+uint256 totalDividends,
+
+uint256 balance) {
+
+    (account, withdrawableDividends, totalDividends, balance) = getAccount(_user);
+
+    user = users[_user];
+
+}
+
+// @dev View returns list (in days) of all valid staking periods
+
+function getValidStakingDurations() external view returns (uint256[] memory){
+
+    return stakingPeriodsInDays.values();
+
+}
+
+// @dev View returns list of all current stakers
+
+function getUserList() public view returns (address[] memory){
+
+    return userList.values();
+
+}
+
+// @dev View fetches all NFTs staked with current set nft contract by user
+
+function getUserStakedNfts(address _user) external view returns (uint256[] memory){
+
+    return holderNftsStaked[address(nftAddress)][_user].values();
+
+}
+
+// @dev View for use if the NFT address changes, people can still look up their old NFTs and withdraw them
+
+function getUserStakedNftsByNftAddress(address _nftAddress, address _user) external view returns (uint256[] memory){
+
+    return holderNftsStaked[_nftAddress][_user].values();
+
+}
+
+function balanceOf(address _address) external view returns (uint256){
+
+    return users[_address].baseTokensStaked;
+
+}
+
+function getLockPeriodEnd(address _address) external view returns (uint256){
+
+    return users[_address].holderUnlockTime;
+
+}
+
+function recoverEth(uint256 amount)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+    require(amount <= address(this).balance, "Not enough ETH to send");
+
+    bool success;
+
+    (success, ) = msg.sender.call{value: amount
+}("");
+
+require(success, "withdraw unsuccessful");
+
+}
+
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+content='' additional_kwargs={'tool_calls': [{'id': 'call_G8vPn7ED0pIjTus5hTtyhGvm', 'function': {'arguments': '{"vul": "[S]Exception Handling", "vul_location": "contract DividendPayingContract - function _withdrawDividendOfUser - user.call{value: _withdrawableDividend}(\\"\\")", "vul_analysis": "1. The function _withdrawDividendOfUser uses a low-level call to transfer Ether, which is not in a require() or assert() function or a conditional statement, meeting the criteria for [S]Exception Handling."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_fe938YCSacxB10aigOb6Ppfp', 'function': {'arguments': '{"vul": "[M]Reentrancy Attacks", "vul_location": "contract BankAIStaking - function withdrawTokens - alphaToken.transfer(address(msg.sender), amount)", "vul_analysis": "1. The function withdrawTokens contains an external call to alphaToken.transfer after modifying the user\'s state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_xlkFqVX5D7DcWYn3tjT58ICP', 'function': {'arguments': '{"vul": "[M]Reentrancy Attacks", "vul_location": "contract BankAIStaking - function emergencyWithdrawTokens - alphaToken.transfer(address(msg.sender), amountForUser)", "vul_analysis": "1. The function emergencyWithdrawTokens contains an external call to alphaToken.transfer after modifying the user\'s state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_ky2jEXeh7Zgg0wEkj9FFPG7P', 'function': {'arguments': '{"vul": "[M]Reentrancy Attacks", "vul_location": "contract BankAIStaking - function claim - processAccount(payable(msg.sender), false)", "vul_analysis": "1. The function claim contains an external call to processAccount after modifying the user\'s state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_KFuLg1Fdli6hXY1HkUQHDDsg', 'function': {'arguments': '{"vul": "[M]Reentrancy Attacks", "vul_location": "contract BankAIStaking - function compound - buyBackTokens(amountEthForCompound, minOutput)", "vul_analysis": "1. The function compound contains an external call to buyBackTokens after modifying the user\'s state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_ZB2vuC0PquW2L4628Xh8FmJt', 'function': {'arguments': '{"vul": "[M]Reentrancy Attacks", "vul_location": "contract BankAIStaking - function recoverEth - msg.sender.call{value: amount}(\\"\\")", "vul_analysis": "1. The function recoverEth contains an external call to msg.sender.call after modifying the user\'s state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 842, 'prompt_tokens': 17504, 'total_tokens': 18346, 'prompt_tokens_details': {'cached_tokens': 1792, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_cbf1785567', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-07c62f5b-b29b-4484-8b64-528801679efd-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '[S]Exception Handling', 'vul_location': 'contract DividendPayingContract - function _withdrawDividendOfUser - user.call{value: _withdrawableDividend}("")', 'vul_analysis': '1. The function _withdrawDividendOfUser uses a low-level call to transfer Ether, which is not in a require() or assert() function or a conditional statement, meeting the criteria for [S]Exception Handling.'}, 'id': 'call_G8vPn7ED0pIjTus5hTtyhGvm'}, {'name': 'normalized_output', 'args': {'vul': '[M]Reentrancy Attacks', 'vul_location': 'contract BankAIStaking - function withdrawTokens - alphaToken.transfer(address(msg.sender), amount)', 'vul_analysis': "1. The function withdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}, 'id': 'call_fe938YCSacxB10aigOb6Ppfp'}, {'name': 'normalized_output', 'args': {'vul': '[M]Reentrancy Attacks', 'vul_location': 'contract BankAIStaking - function emergencyWithdrawTokens - alphaToken.transfer(address(msg.sender), amountForUser)', 'vul_analysis': "1. The function emergencyWithdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}, 'id': 'call_xlkFqVX5D7DcWYn3tjT58ICP'}, {'name': 'normalized_output', 'args': {'vul': '[M]Reentrancy Attacks', 'vul_location': 'contract BankAIStaking - function claim - processAccount(payable(msg.sender), false)', 'vul_analysis': "1. The function claim contains an external call to processAccount after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}, 'id': 'call_ky2jEXeh7Zgg0wEkj9FFPG7P'}, {'name': 'normalized_output', 'args': {'vul': '[M]Reentrancy Attacks', 'vul_location': 'contract BankAIStaking - function compound - buyBackTokens(amountEthForCompound, minOutput)', 'vul_analysis': "1. The function compound contains an external call to buyBackTokens after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}, 'id': 'call_KFuLg1Fdli6hXY1HkUQHDDsg'}, {'name': 'normalized_output', 'args': {'vul': '[M]Reentrancy Attacks', 'vul_location': 'contract BankAIStaking - function recoverEth - msg.sender.call{value: amount}("")', 'vul_analysis': "1. The function recoverEth contains an external call to msg.sender.call after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}, 'id': 'call_ZB2vuC0PquW2L4628Xh8FmJt'}] usage_metadata={'input_tokens': 17504, 'output_tokens': 842, 'total_tokens': 18346}
+[32mThink: [S]Exception Handling
+Location: contract DividendPayingContract - function _withdrawDividendOfUser - user.call{value: _withdrawableDividend}("")
+Analysis: 1. The function _withdrawDividendOfUser uses a low-level call to transfer Ether, which is not in a require() or assert() function or a conditional statement, meeting the criteria for [S]Exception Handling.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function withdrawTokens - alphaToken.transfer(address(msg.sender), amount)
+Analysis: 1. The function withdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function emergencyWithdrawTokens - alphaToken.transfer(address(msg.sender), amountForUser)
+Analysis: 1. The function emergencyWithdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function claim - processAccount(payable(msg.sender), false)
+Analysis: 1. The function claim contains an external call to processAccount after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function compound - buyBackTokens(amountEthForCompound, minOutput)
+Analysis: 1. The function compound contains an external call to buyBackTokens after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function recoverEth - msg.sender.call{value: amount}("")
+Analysis: 1. The function recoverEth contains an external call to msg.sender.call after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+//                                                    */**********,**,,,,,,,,,,,,,/,.
+
+//                                             ./********************,,,,,,,,,,,,,,,,,,,,,#.
+
+//                                         ***********************,////,,*,,,,,,,,,,,,,,,,,,,,,/
+
+//                                    (***************..                           .(,,,,,,,,,,,,,,*
+
+//                                 (************,                                         /,,,,,,,,,,,,
+
+//                              /***********                                                  .,,,,,,,,,,,,
+
+//                            ******#                         *%%#######%                            %*,,,,,/
+
+//                                      #**,,,,,,,,,,,,,,,,,,,,,********/   *******************/,(
+
+//                           *.*,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,**,*****/   *******************************(*
+
+//                   ,/.,,,,,,,,,,,,,,,,,,,,,,,,,,,,*/.,*/(      /******/      .(/*,//*****************************/.
+
+//                #.....,,,,,,,,,,,,,,,#                         /,*****/                         ,(*******************/
+
+//                 ......,,,,#            //,*,***************,  /***************************/*#             (********/#
+
+//                 ,.....,*     ,*,,,,,,,,,,,,,***************,  /,*************************************/,/    .******/
+
+//                  ,...,,,/  ...,,,,,,,,,,,,,,********/(,,*/(,            ((/**,(//***********************(   *******#
+
+//                  *...,,.,    ,,,,,,,,*(                                                      %//********   (******(
+
+//               /   ...,,,,,   *,,,,,,,             .,,,,,,,,,,,,,,,,,**************             .*******   (*******   *.
+
+//              /*/   ,.,,,,,,   (,,,,,,*    ,,,**  ,,,,,,,,,,,,,,,,,,****************/  ,,**,   (*******   .*******   (..
+
+//              ///*   *,,,,,,,   /,,,,,,,    .  */,,,,,,                        ******##,  *   ,*******,  /*******    ....
+
+//             (/*/*/   ,,,,,,,,   ,,,,,,,,     ...,,,,,,   /,**.         /,**/   *******//    .*******.  .********  *.....
+
+//             //****/   ,,,,,,,,   .,,,,,,,    ...,,,,,,  ,,,***(      *,,,***(  *******//   (*******   .*******.   .......
+
+//             //****/                          ...,,,,,,  ,,,***        .,,***   *******//             ,*******,   /......(
+
+//             //****/     #//////////////////* /..,,,,,*                        .*******/  (((((((((((/********    #....../
+
+//             //****/      (....,.,,,,,,,,,,,,,   /,,,,,,,*...................(*******    *******************      /......(
+
+//             //*****.      /.,.,,,,,,,,,,,,,,,,*   ,,,,,,,,,,,,,,,,,,***************   *******************/       .,......
+
+//             #//****%        ..,,,,,,   /,,,,,,,*     ,*,,,,,,,,,,,,***********(.     ********                    ,......
+
+//              //*****         ,,.,,,,,,   ,,,,,,,,.   ,(.,,,,*           ****,.#    /*******/   ,,,,,,,,         #,.....*
+
+//              ,/*****(         ..,,,,,,*   *,,,,,,,*    *,,,,,,        .******    .********    ********          ,,.....
+
+//               /******(          ,,,,,,,,    ,,,,,,,,.    ,,,,,,/     ******.    ********.   (*******#          ,......*
+
+//                *******           .,,,,,,,*   (,,,,,,,,    .,,,,,,/ ******/    ,********    ********           ,,,,.../
+
+//                 *******/           ,,,,,,,,.   *,,,,,,,*    *,,,,,,*****    .********.   /*******,           ,,,,,..*
+
+//                  *******/           ,,,,,,,,,    ,,,,,,,,/    /,,,,***     ********(   (********           .,,,.,,.,
+
+//                   ********,           ,,,,,,,,/   .,,,,,,,,,    *,,*,    *********   /********.           ,,,,,,,.,
+
+//                    #********           .,,,,,,,,/   /,,,,,,,,(    .    *,*******    *********           ,,,,,,,,,
+
+//                      /*******/           *,,,,,,,,.   .,,,,,,,,(     *,*,*****.   *********           *,,,,,,,,*
+
+//                        /*********          /,,,,,,,,*   /,,,,,,,,( ,,,,*,***    *********           ,,,,,,,,,,
+
+//                          *********/          ,,,,,,,,,    /,,,,,,,,,,,,,,*    /********.         #,,,,,,,,,#
+
+//                            (**********         /,,,,,,,,.   ,,,,,,,,,,,*    *********         *,,,,,,,,,,
+
+//                              ,***********,       ,,,,,,,,,,   ,,,,,,,*    **********      /*,,,,,,,,,,/
+
+//                                  *************.    ,,,,,,,,,*    *,(   .*********.   .(,,,,,,,,,,,,/
+
+//                                     (************,   .,,,,,,,,,      (,,,******    ,,,,,,,,,,,,,
+
+//                                         ,**********(    ,,,,,,,,,(,,,,,,,****    ,,,,,,,,,,*
+
+//                                              ,/*******    *,,,,,,,,,,,,,***   .,,,,,,,.
+
+//                                                      /,*    (,,,,,,,,,,/    //,*
+
+//                                                                *,,,,,/
+
+//                                                                   /
+
+//
+
+//          Telegram: https://t.me/bankaieth
+
+//          Twitter: https://twitter.com/Bank_AIETH
+
+//          Website: https://bankai.app/
+
+//
+
+//SPDX-License-Identifier: MIT
+
+pragma solidity 0.8.20;
+
+library EnumerableSet {
+
+    // To implement this library for multiple types with as little code
+
+    // repetition as possible, we write it in terms of a generic Set type with
+
+    // bytes32 values.
+
+    // The Set implementation uses private functions, and user-facing
+
+    // implementations (such as AddressSet) are just wrappers around the
+
+    // underlying Set.
+
+    // This means that we can only create new EnumerableSets for types that fit
+
+    // in bytes32.
+
+    struct Set {
+
+        // Storage of set values
+
+        bytes32[] _values;
+
+        // Position of the value in the `values` array, plus 1 because index 0
+
+        // means a value is not in the set.
+
+        mapping(bytes32 => uint256) _indexes;
+
+    }
+
+    /**
+
+    * @dev Add a value to a set. O(1).
+
+    *
+
+    * Returns true if the value was added to the set, that is if it was not
+
+    * already present.
+
+    */
+
+    function _add(Set storage set, bytes32 value) private returns (bool) {
+
+        if (!_contains(set, value)) {
+
+            set._values.push(value);
+
+            // The value is stored at length-1, but we add 1 to all indexes
+
+            // and use 0 as a sentinel value
+
+            set._indexes[value] = set._values.length;
+
+            return true;
+
+        } else {
+
+            return false;
+
+        }
+
+    }
+
+    /**
+
+    * @dev Removes a value from a set. O(1).
+
+    *
+
+    * Returns true if the value was removed from the set, that is if it was
+
+    * present.
+
+    */
+
+    function _remove(Set storage set, bytes32 value) private returns (bool) {
+
+        // We read and store the value's index to prevent multiple reads from the same storage slot
+
+        uint256 valueIndex = set._indexes[value];
+
+        if (valueIndex != 0) {
+
+            // Equivalent to contains(set, value)
+
+            // To delete an element from the _values array in O(1), we swap the element to delete with the last one in
+
+            // the array, and then remove the last element (sometimes called as 'swap and pop').
+
+            // This modifies the order of the array, as noted in {at}.
+
+            uint256 toDeleteIndex = valueIndex - 1;
+
+            uint256 lastIndex = set._values.length - 1;
+
+            if (lastIndex != toDeleteIndex) {
+
+                bytes32 lastValue = set._values[lastIndex];
+
+                // Move the last value to the index where the value to delete is
+
+                set._values[toDeleteIndex] = lastValue;
+
+                // Update the index for the moved value
+
+                set._indexes[lastValue] = valueIndex; // Replace lastValue's index to valueIndex
+
+            }
+
+            // Delete the slot where the moved value was stored
+
+            set._values.pop();
+
+            // Delete the index for the deleted slot
+
+            delete set._indexes[value];
+
+            return true;
+
+        } else {
+
+            return false;
+
+        }
+
+    }
+
+    /**
+
+    * @dev Returns true if the value is in the set. O(1).
+
+    */
+
+    function _contains(Set storage set, bytes32 value) private view returns (bool) {
+
+        return set._indexes[value] != 0;
+
+    }
+
+    /**
+
+    * @dev Returns the number of values on the set. O(1).
+
+    */
+
+    function _length(Set storage set) private view returns (uint256) {
+
+        return set._values.length;
+
+    }
+
+    /**
+
+    * @dev Returns the value stored at position `index` in the set. O(1).
+
+    *
+
+    * Note that there are no guarantees on the ordering of values inside the
+
+    * array, and it may change when more values are added or removed.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `index` must be strictly less than {length}.
+
+    */
+
+    function _at(Set storage set, uint256 index) private view returns (bytes32) {
+
+        return set._values[index];
+
+    }
+
+    /**
+
+    * @dev Return the entire set in an array
+
+    *
+
+    * WARNING: This operation will copy the entire storage to memory, which can be quite expensive. This is designed
+
+    * to mostly be used by view accessors that are queried without any gas fees. Developers should keep in mind that
+
+    * this function has an unbounded cost, and using it as part of a state-changing function may render the function
+
+    * uncallable if the set grows to a point where copying to memory consumes too much gas to fit in a block.
+
+    */
+
+    function _values(Set storage set) private view returns (bytes32[] memory) {
+
+        return set._values;
+
+    }
+
+    // Bytes32Set
+
+    struct Bytes32Set {
+
+        Set _inner;
+
+    }
+
+    /**
+
+    * @dev Add a value to a set. O(1).
+
+    *
+
+    * Returns true if the value was added to the set, that is if it was not
+
+    * already present.
+
+    */
+
+    function add(Bytes32Set storage set, bytes32 value) internal returns (bool) {
+
+        return _add(set._inner, value);
+
+    }
+
+    /**
+
+    * @dev Removes a value from a set. O(1).
+
+    *
+
+    * Returns true if the value was removed from the set, that is if it was
+
+    * present.
+
+    */
+
+    function remove(Bytes32Set storage set, bytes32 value) internal returns (bool) {
+
+        return _remove(set._inner, value);
+
+    }
+
+    /**
+
+    * @dev Returns true if the value is in the set. O(1).
+
+    */
+
+    function contains(Bytes32Set storage set, bytes32 value) internal view returns (bool) {
+
+        return _contains(set._inner, value);
+
+    }
+
+    /**
+
+    * @dev Returns the number of values in the set. O(1).
+
+    */
+
+    function length(Bytes32Set storage set) internal view returns (uint256) {
+
+        return _length(set._inner);
+
+    }
+
+    /**
+
+    * @dev Returns the value stored at position `index` in the set. O(1).
+
+    *
+
+    * Note that there are no guarantees on the ordering of values inside the
+
+    * array, and it may change when more values are added or removed.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `index` must be strictly less than {length}.
+
+    */
+
+    function at(Bytes32Set storage set, uint256 index) internal view returns (bytes32) {
+
+        return _at(set._inner, index);
+
+    }
+
+    /**
+
+    * @dev Return the entire set in an array
+
+    *
+
+    * WARNING: This operation will copy the entire storage to memory, which can be quite expensive. This is designed
+
+    * to mostly be used by view accessors that are queried without any gas fees. Developers should keep in mind that
+
+    * this function has an unbounded cost, and using it as part of a state-changing function may render the function
+
+    * uncallable if the set grows to a point where copying to memory consumes too much gas to fit in a block.
+
+    */
+
+    function values(Bytes32Set storage set) internal view returns (bytes32[] memory) {
+
+        bytes32[] memory store = _values(set._inner);
+
+        bytes32[] memory result;
+
+        /// @solidity memory-safe-assembly
+
+        assembly {
+
+            result := store
+
+        }
+
+        return result;
+
+    }
+
+    // AddressSet
+
+    struct AddressSet {
+
+        Set _inner;
+
+    }
+
+    /**
+
+    * @dev Add a value to a set. O(1).
+
+    *
+
+    * Returns true if the value was added to the set, that is if it was not
+
+    * already present.
+
+    */
+
+    function add(AddressSet storage set, address value) internal returns (bool) {
+
+        return _add(set._inner, bytes32(uint256(uint160(value))));
+
+    }
+
+    /**
+
+    * @dev Removes a value from a set. O(1).
+
+    *
+
+    * Returns true if the value was removed from the set, that is if it was
+
+    * present.
+
+    */
+
+    function remove(AddressSet storage set, address value) internal returns (bool) {
+
+        return _remove(set._inner, bytes32(uint256(uint160(value))));
+
+    }
+
+    /**
+
+    * @dev Returns true if the value is in the set. O(1).
+
+    */
+
+    function contains(AddressSet storage set, address value) internal view returns (bool) {
+
+        return _contains(set._inner, bytes32(uint256(uint160(value))));
+
+    }
+
+    /**
+
+    * @dev Returns the number of values in the set. O(1).
+
+    */
+
+    function length(AddressSet storage set) internal view returns (uint256) {
+
+        return _length(set._inner);
+
+    }
+
+    /**
+
+    * @dev Returns the value stored at position `index` in the set. O(1).
+
+    *
+
+    * Note that there are no guarantees on the ordering of values inside the
+
+    * array, and it may change when more values are added or removed.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `index` must be strictly less than {length}.
+
+    */
+
+    function at(AddressSet storage set, uint256 index) internal view returns (address) {
+
+        return address(uint160(uint256(_at(set._inner, index))));
+
+    }
+
+    /**
+
+    * @dev Return the entire set in an array
+
+    *
+
+    * WARNING: This operation will copy the entire storage to memory, which can be quite expensive. This is designed
+
+    * to mostly be used by view accessors that are queried without any gas fees. Developers should keep in mind that
+
+    * this function has an unbounded cost, and using it as part of a state-changing function may render the function
+
+    * uncallable if the set grows to a point where copying to memory consumes too much gas to fit in a block.
+
+    */
+
+    function values(AddressSet storage set) internal view returns (address[] memory) {
+
+        bytes32[] memory store = _values(set._inner);
+
+        address[] memory result;
+
+        /// @solidity memory-safe-assembly
+
+        assembly {
+
+            result := store
+
+        }
+
+        return result;
+
+    }
+
+    // UintSet
+
+    struct UintSet {
+
+        Set _inner;
+
+    }
+
+    /**
+
+    * @dev Add a value to a set. O(1).
+
+    *
+
+    * Returns true if the value was added to the set, that is if it was not
+
+    * already present.
+
+    */
+
+    function add(UintSet storage set, uint256 value) internal returns (bool) {
+
+        return _add(set._inner, bytes32(value));
+
+    }
+
+    /**
+
+    * @dev Removes a value from a set. O(1).
+
+    *
+
+    * Returns true if the value was removed from the set, that is if it was
+
+    * present.
+
+    */
+
+    function remove(UintSet storage set, uint256 value) internal returns (bool) {
+
+        return _remove(set._inner, bytes32(value));
+
+    }
+
+    /**
+
+    * @dev Returns true if the value is in the set. O(1).
+
+    */
+
+    function contains(UintSet storage set, uint256 value) internal view returns (bool) {
+
+        return _contains(set._inner, bytes32(value));
+
+    }
+
+    /**
+
+    * @dev Returns the number of values in the set. O(1).
+
+    */
+
+    function length(UintSet storage set) internal view returns (uint256) {
+
+        return _length(set._inner);
+
+    }
+
+    /**
+
+    * @dev Returns the value stored at position `index` in the set. O(1).
+
+    *
+
+    * Note that there are no guarantees on the ordering of values inside the
+
+    * array, and it may change when more values are added or removed.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `index` must be strictly less than {length}.
+
+    */
+
+    function at(UintSet storage set, uint256 index) internal view returns (uint256) {
+
+        return uint256(_at(set._inner, index));
+
+    }
+
+    /**
+
+    * @dev Return the entire set in an array
+
+    *
+
+    * WARNING: This operation will copy the entire storage to memory, which can be quite expensive. This is designed
+
+    * to mostly be used by view accessors that are queried without any gas fees. Developers should keep in mind that
+
+    * this function has an unbounded cost, and using it as part of a state-changing function may render the function
+
+    * uncallable if the set grows to a point where copying to memory consumes too much gas to fit in a block.
+
+    */
+
+    function values(UintSet storage set) internal view returns (uint256[] memory) {
+
+        bytes32[] memory store = _values(set._inner);
+
+        uint256[] memory result;
+
+        /// @solidity memory-safe-assembly
+
+        assembly {
+
+            result := store
+
+        }
+
+        return result;
+
+    }
+
+}
+
+/**
+
+* @dev Interface of the ERC165 standard, as defined in the
+
+* https://eips.ethereum.org/EIPS/eip-165[EIP].
+
+*
+
+* Implementers can declare support of contract interfaces, which can then be
+
+* queried by others ({ERC165Checker}).
+
+*
+
+* For an implementation, see {ERC165}.
+
+*/
+
+interface IERC165 {
+
+    /**
+
+    * @dev Returns true if this contract implements the interface defined by
+
+    * `interfaceId`. See the corresponding
+
+    * https://eips.ethereum.org/EIPS/eip-165#how-interfaces-are-identified[EIP section]
+
+    * to learn more about how these ids are created.
+
+    *
+
+    * This function call must use less than 30 000 gas.
+
+    */
+
+    function supportsInterface(bytes4 interfaceId) external view returns (bool);
+
+}
+
+/**
+
+* @dev Required interface of an ERC721 compliant contract.
+
+*/
+
+interface IERC721 is IERC165 {
+
+    /**
+
+    * @dev Emitted when `tokenId` token is transferred from `from` to `to`.
+
+    */
+
+    event Transfer(address indexed from, address indexed to, uint256 indexed tokenId);
+
+    /**
+
+    * @dev Emitted when `owner` enables `approved` to manage the `tokenId` token.
+
+    */
+
+    event Approval(address indexed owner, address indexed approved, uint256 indexed tokenId);
+
+    /**
+
+    * @dev Emitted when `owner` enables or disables (`approved`) `operator` to manage all of its assets.
+
+    */
+
+    event ApprovalForAll(address indexed owner, address indexed operator, bool approved);
+
+    /**
+
+    * @dev Returns the number of tokens in ``owner``'s account.
+
+    */
+
+    function balanceOf(address owner) external view returns (uint256 balance);
+
+    /**
+
+    * @dev Returns the owner of the `tokenId` token.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `tokenId` must exist.
+
+    */
+
+    function ownerOf(uint256 tokenId) external view returns (address owner);
+
+    /**
+
+    * @dev Safely transfers `tokenId` token from `from` to `to`, checking first that contract recipients
+
+    * are aware of the ERC721 protocol to prevent tokens from being forever locked.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `from` cannot be the zero address.
+
+    * - `to` cannot be the zero address.
+
+    * - `tokenId` token must exist and be owned by `from`.
+
+    * - If the caller is not `from`, it must be have been allowed to move this token by either {approve} or {setApprovalForAll}.
+
+    * - If `to` refers to a smart contract, it must implement {IERC721Receiver-onERC721Received}, which is called upon a safe transfer.
+
+    *
+
+    * Emits a {Transfer} event.
+
+    */
+
+    function safeTransferFrom(
+
+    address from,
+
+    address to,
+
+    uint256 tokenId
+
+    ) external;
+
+    /**
+
+    * @dev Transfers `tokenId` token from `from` to `to`.
+
+    *
+
+    * WARNING: Usage of this method is discouraged, use {safeTransferFrom} whenever possible.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `from` cannot be the zero address.
+
+    * - `to` cannot be the zero address.
+
+    * - `tokenId` token must be owned by `from`.
+
+    * - If the caller is not `from`, it must be approved to move this token by either {approve} or {setApprovalForAll}.
+
+    *
+
+    * Emits a {Transfer} event.
+
+    */
+
+    function transferFrom(
+
+    address from,
+
+    address to,
+
+    uint256 tokenId
+
+    ) external;
+
+    /**
+
+    * @dev Gives permission to `to` to transfer `tokenId` token to another account.
+
+    * The approval is cleared when the token is transferred.
+
+    *
+
+    * Only a single account can be approved at a time, so approving the zero address clears previous approvals.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - The caller must own the token or be an approved operator.
+
+    * - `tokenId` must exist.
+
+    *
+
+    * Emits an {Approval} event.
+
+    */
+
+    function approve(address to, uint256 tokenId) external;
+
+    /**
+
+    * @dev Returns the account approved for `tokenId` token.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `tokenId` must exist.
+
+    */
+
+    function getApproved(uint256 tokenId) external view returns (address operator);
+
+    /**
+
+    * @dev Approve or remove `operator` as an operator for the caller.
+
+    * Operators can call {transferFrom} or {safeTransferFrom} for any token owned by the caller.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - The `operator` cannot be the caller.
+
+    *
+
+    * Emits an {ApprovalForAll} event.
+
+    */
+
+    function setApprovalForAll(address operator, bool _approved) external;
+
+    /**
+
+    * @dev Returns if the `operator` is allowed to manage all of the assets of `owner`.
+
+    *
+
+    * See {setApprovalForAll}
+
+    */
+
+    function isApprovedForAll(address owner, address operator) external view returns (bool);
+
+    /**
+
+    * @dev Safely transfers `tokenId` token from `from` to `to`.
+
+    *
+
+    * Requirements:
+
+    *
+
+    * - `from` cannot be the zero address.
+
+    * - `to` cannot be the zero address.
+
+    * - `tokenId` token must exist and be owned by `from`.
+
+    * - If the caller is not `from`, it must be approved to move this token by either {approve} or {setApprovalForAll}.
+
+    * - If `to` refers to a smart contract, it must implement {IERC721Receiver-onERC721Received}, which is called upon a safe transfer.
+
+    *
+
+    * Emits a {Transfer} event.
+
+    */
+
+    function safeTransferFrom(
+
+    address from,
+
+    address to,
+
+    uint256 tokenId,
+
+    bytes calldata data
+
+    ) external;
+
+}
+
+interface IDexRouter {
+
+    function factory() external pure returns (address);
+
+    function WETH() external pure returns (address);
+
+    function quote(uint amountA, uint reserveA, uint reserveB) external pure returns (uint amountB);
+
+    function getAmountsOut(uint amountIn, address[] calldata path) external view returns (uint[] memory amounts);
+
+    function getAmountsIn(uint amountOut, address[] calldata path) external view returns (uint[] memory amounts);
+
+    function swapExactETHForTokensSupportingFeeOnTransferTokens(
+
+    uint amountOutMin,
+
+    address[] calldata path,
+
+    address to,
+
+    uint deadline
+
+    ) external payable;
+
+}
+
+library SafeMath {
+
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        uint256 c = a + b;
+
+        require(c >= a, 'SafeMath: addition overflow');
+
+        return c;
+
+    }
+
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return sub(a, b, 'SafeMath: subtraction overflow');
+
+    }
+
+    function sub(
+
+    uint256 a,
+
+    uint256 b,
+
+    string memory errorMessage
+
+    ) internal pure returns (uint256) {
+
+        require(b <= a, errorMessage);
+
+        uint256 c = a - b;
+
+        return c;
+
+    }
+
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        // Gas optimization: this is cheaper than requiring 'a' not being zero, but the
+
+        // benefit is lost if 'b' is also tested.
+
+        // See: https://github.com/OpenZeppelin/openzeppelin-contracts/pull/522
+
+        if (a == 0) {
+
+            return 0;
+
+        }
+
+        uint256 c = a * b;
+
+        require(c / a == b, 'SafeMath: multiplication overflow');
+
+        return c;
+
+    }
+
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return div(a, b, 'SafeMath: division by zero');
+
+    }
+
+    function div(
+
+    uint256 a,
+
+    uint256 b,
+
+    string memory errorMessage
+
+    ) internal pure returns (uint256) {
+
+        require(b > 0, errorMessage);
+
+        uint256 c = a / b;
+
+        // assert(a == b * c + a % b); // There is no case in which this doesn't hold
+
+        return c;
+
+    }
+
+    function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return mod(a, b, 'SafeMath: modulo by zero');
+
+    }
+
+    function mod(
+
+    uint256 a,
+
+    uint256 b,
+
+    string memory errorMessage
+
+    ) internal pure returns (uint256) {
+
+        require(b != 0, errorMessage);
+
+        return a % b;
+
+    }
+
+    function min(uint256 x, uint256 y) internal pure returns (uint256 z) {
+
+        z = x < y ? x : y;
+
+    }
+
+    function sqrt(uint256 y) internal pure returns (uint256 z) {
+
+        if (y > 3) {
+
+            z = y;
+
+            uint256 x = y / 2 + 1;
+
+            while (x < z) {
+
+                z = x;
+
+                x = (y / x + x) / 2;
+
+            }
+
+        } else if (y != 0) {
+
+            z = 1;
+
+        }
+
+    }
+
+}
+
+library SafeMathInt {
+
+    int256 private constant MIN_INT256 = int256(1) << 255;
+
+    int256 private constant MAX_INT256 = ~(int256(1) << 255);
+
+    /**
+
+    * @dev Multiplies two int256 variables and fails on overflow.
+
+    */
+
+    function mul(int256 a, int256 b) internal pure returns (int256) {
+
+        int256 c = a * b;
+
+        // Detect overflow when multiplying MIN_INT256 with -1
+
+        require(c != MIN_INT256 || (a & MIN_INT256) != (b & MIN_INT256));
+
+        require((b == 0) || (c / b == a));
+
+        return c;
+
+    }
+
+    /**
+
+    * @dev Division of two int256 variables and fails on overflow.
+
+    */
+
+    function div(int256 a, int256 b) internal pure returns (int256) {
+
+        // Prevent overflow when dividing MIN_INT256 by -1
+
+        require(b != -1 || a != MIN_INT256);
+
+        // Solidity already throws when dividing by 0.
+
+        return a / b;
+
+    }
+
+    /**
+
+    * @dev Subtracts two int256 variables and fails on overflow.
+
+    */
+
+    function sub(int256 a, int256 b) internal pure returns (int256) {
+
+        int256 c = a - b;
+
+        require((b >= 0 && c <= a) || (b < 0 && c > a));
+
+        return c;
+
+    }
+
+    /**
+
+    * @dev Adds two int256 variables and fails on overflow.
+
+    */
+
+    function add(int256 a, int256 b) internal pure returns (int256) {
+
+        int256 c = a + b;
+
+        require((b >= 0 && c >= a) || (b < 0 && c < a));
+
+        return c;
+
+    }
+
+    /**
+
+    * @dev Converts to absolute value, and fails on overflow.
+
+    */
+
+    function abs(int256 a) internal pure returns (int256) {
+
+        require(a != MIN_INT256);
+
+        return a < 0 ? -a : a;
+
+    }
+
+    function toUint256Safe(int256 a) internal pure returns (uint256) {
+
+        require(a >= 0);
+
+        return uint256(a);
+
+    }
+
+}
+
+library SafeMathUint {
+
+    function toInt256Safe(uint256 a) internal pure returns (int256) {
+
+        int256 b = int256(a);
+
+        require(b >= 0);
+
+        return b;
+
+    }
+
+}
+
+interface IERC20 {
+
+    function totalSupply() external view returns (uint256);
+
+    function balanceOf(address account) external view returns (uint256);
+
+    function transfer(address recipient, uint256 amount) external returns (bool);
+
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    function approve(address spender, uint256 amount) external returns (bool);
+
+    function transferFrom(
+
+    address sender,
+
+    address recipient,
+
+    uint256 amount
+
+    ) external returns (bool);
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+
+}
+
+interface DividendPayingContractOptionalInterface {
+
+    function withdrawableDividendOf(address _owner) external view returns(uint256);
+
+    function withdrawnDividendOf(address _owner) external view returns(uint256);
+
+    function accumulativeDividendOf(address _owner) external view returns(uint256);
+
+}
+
+interface DividendPayingContractInterface {
+
+    function dividendOf(address _owner) external view returns(uint256);
+
+    function distributeDividends() external payable;
+
+    function withdrawDividend() external;
+
+    event DividendsDistributed(
+
+    address indexed from,
+
+    uint256 weiAmount
+
+    );
+
+    event DividendWithdrawn(
+
+    address indexed to,
+
+    uint256 weiAmount
+
+    );
+
+}
+
+contract DividendPayingContract is DividendPayingContractInterface, DividendPayingContractOptionalInterface {
+
+    using SafeMath for uint256;
+
+    using SafeMathUint for uint256;
+
+    using SafeMathInt for int256;
+
+    uint256 constant internal magnitude = 2**128;
+
+    uint256 internal magnifiedDividendPerShare;
+
+    mapping(address => int256) internal magnifiedDividendCorrections;
+
+    mapping(address => uint256) internal withdrawnDividends;
+
+    mapping (address => uint256) public holderBalance;
+
+    uint256 public totalBalance;
+
+    uint256 public totalDividendsDistributed;
+
+    receive() external payable {
+
+        distributeDividends();
+
+    }
+
+    function distributeDividends()) public override payable { // public functions are part of the contract interface and can be either called internally or via message calls. // modifier "payable" allows them to receive Ether together with a call.
+        if(totalBalance > 0 && msg.value > 0){
+
+            magnifiedDividendPerShare = magnifiedDividendPerShare.add(
+
+            (msg.value).mul(magnitude) / totalBalance
+
+            );
+
+            emit DividendsDistributed(msg.sender, msg.value);
+
+            totalDividendsDistributed = totalDividendsDistributed.add(msg.value);
+        }
+
+    }
+
+    function withdrawDividend()) external virtual override { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        _withdrawDividendOfUser(payable(msg.sender));
+    }
+
+    function _withdrawDividendOfUser(address payable user) internal returns (uint256) {
+
+        uint256 _withdrawableDividend = withdrawableDividendOf(user);
+
+        if (_withdrawableDividend > 0) {
+
+            withdrawnDividends[user] = withdrawnDividends[user].add(_withdrawableDividend);
+
+            emit DividendWithdrawn(user, _withdrawableDividend);
+
+            (bool success,) = user.call{value: _withdrawableDividend}("");
+
+            if(!success) {
+
+                withdrawnDividends[user] = withdrawnDividends[user].sub(_withdrawableDividend);
+
+                return 0;
+
+            }
+
+            return _withdrawableDividend;
+
+        }
+
+        return 0;
+
+    }
+
+    function dividendOf(address _owner)) external view override { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+        return withdrawableDividendOf(_owner);
+    }
+
+    function withdrawableDividendOf(address _owner)) public view override { // public functions are part of the contract interface and can be either called internally or via message calls. // modifier "view" disallows modification of state.
+        return accumulativeDividendOf(_owner).sub(withdrawnDividends[_owner]);
+    }
+
+    function withdrawnDividendOf(address _owner)) external view override { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+        return withdrawnDividends[_owner];
+    }
+
+    function accumulativeDividendOf(address _owner)) public view override { // public functions are part of the contract interface and can be either called internally or via message calls. // modifier "view" disallows modification of state.
+        return magnifiedDividendPerShare.mul(holderBalance[_owner]).toInt256Safe()
+
+        .add(magnifiedDividendCorrections[_owner]).toUint256Safe() / magnitude;
+    }
+
+    function _increase(address account, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        magnifiedDividendCorrections[account] = magnifiedDividendCorrections[account]
+
+        .sub( (magnifiedDividendPerShare.mul(value)).toInt256Safe() );
+    }
+
+    function _reduce(address account, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        magnifiedDividendCorrections[account] = magnifiedDividendCorrections[account]
+
+        .add( (magnifiedDividendPerShare.mul(value)).toInt256Safe() );
+    }
+
+    function _setBalance(address account, uint256 newBalance)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        uint256 currentBalance = holderBalance[account];
+
+        holderBalance[account] = newBalance;
+
+        if(newBalance > currentBalance) {
+
+            uint256 increaseAmount = newBalance.sub(currentBalance);
+
+            _increase(account, increaseAmount);
+
+            totalBalance += increaseAmount;
+        } else if(newBalance < currentBalance) {
+
+            uint256 reduceAmount = currentBalance.sub(newBalance);
+
+            _reduce(account, reduceAmount);
+
+            totalBalance -= reduceAmount;
+
+        }
+
+    }
+
+}
+
+contract DividendTracker is DividendPayingContract {
+
+    event Claim(address indexed account, uint256 amount, bool indexed automatic);
+
+    constructor() {}
+
+    function getAccount(address _account)
+
+    public view returns (
+
+    address account,
+
+    uint256 withdrawableDividends,
+
+    uint256 totalDividends,
+
+    uint256 balance) {
+
+        account = _account;
+
+        withdrawableDividends = withdrawableDividendOf(account);
+
+        totalDividends = accumulativeDividendOf(account);
+
+        balance = holderBalance[account];
+
+    }
+
+    function setBalance(address payable account, uint256 newBalance)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        _setBalance(account, newBalance);
+
+        processAccount(account, true);
+    }
+
+    function processAccount(address payable account, bool automatic) internal returns (bool) {
+
+        uint256 amount = _withdrawDividendOfUser(account);
+
+        if(amount > 0) {
+
+            emit Claim(account, amount, automatic);
+
+            return true;
+
+        }
+
+        return false;
+
+    }
+
+    function getTotalDividendsDistributed() external view returns (uint256) {
+
+        return totalDividendsDistributed;
+
+    }
+
+    function dividendTokenBalanceOf(address account) public view returns (uint256) {
+
+        return holderBalance[account];
+
+    }
+
+    function getNumberOfDividends()) external view { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+        return totalBalance;
+    }
+
+}
+
+abstract contract ReentrancyGuard {
+
+    uint256 private constant _NOT_ENTERED = 1;
+
+    uint256 private constant _ENTERED = 2;
+
+    uint256 private _status;
+
+    bool public stakingOpen;
+
+    constructor() {
+
+        _status = _NOT_ENTERED;
+
+    }
+
+}
+
+contract Context {
+
+    constructor() {}
+
+    function _msgSender() internal view returns (address payable) {
+
+        return payable(msg.sender);
+
+    }
+
+    function _msgData() internal view returns (bytes memory) {
+
+        this; // silence state mutability warning without generating bytecode - see https://github.com/ethereum/solidity/issues/2691
+
+        return msg.data;
+
+    }
+
+}
+
+contract Ownable is Context {
+
+    address private _owner;
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+    /**
+
+    * @dev Initializes the contract setting the deployer as the initial owner.
+
+    */
+
+    constructor() {
+
+        address msgSender = _msgSender();
+
+        _owner = msgSender;
+
+        emit OwnershipTransferred(address(0), msgSender);
+
+    }
+
+    /**
+
+    * @dev Returns the address of the current owner.
+
+    */
+
+    function owner() public view returns (address) {
+
+        return _owner;
+
+    }
+
+    /**
+
+    * @dev Throws if called by any account other than the owner.
+
+    */
+
+    /**
+
+    * @dev Leaves the contract without owner. It will not be possible to call
+
+    * `onlyOwner` functions anymore. Can only be called by the current owner.
+
+    *
+
+    * NOTE: Renouncing ownership will leave the contract without an owner,
+
+    * thereby removing any functionality that is only available to the owner.
+
+    */
+
+    function renounceOwnership()) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        emit OwnershipTransferred(_owner, address(0));
+
+        _owner = address(0);
+    }
+
+    /**
+
+    * @dev Transfers ownership of the contract to a new account (`newOwner`).
+
+    * Can only be called by the current owner.
+
+    */
+
+    function transferOwnership(address newOwner)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        _transferOwnership(newOwner);
+    }
+
+    /**
+
+    * @dev Transfers ownership of the contract to a new account (`newOwner`).
+
+    */
+
+    function _transferOwnership(address newOwner)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        require(newOwner != address(0), 'Ownable: new owner is the zero address');
+
+        emit OwnershipTransferred(_owner, newOwner);
+
+        _owner = newOwner;
+    }
+
+}
+
+contract BankAIStaking is ReentrancyGuard, DividendTracker, Ownable {
+
+    IERC20 public immutable alphaToken;
+
+    IDexRouter public immutable dexRouter;
+
+    using EnumerableSet for EnumerableSet.UintSet;
+
+    using EnumerableSet for EnumerableSet.AddressSet;
+
+    EnumerableSet.UintSet private stakingPeriodsInDays;
+
+    mapping (uint256 => uint256) public stakingPeriodBoost;
+
+    uint256 public emergencyWithdrawPenalty;
+
+    struct User {
+
+        uint112 withdrawableTokens;
+
+        uint112 baseTokensStaked;
+
+        uint112 holderUnlockTime;
+
+        uint48 stakingDuration;
+
+        bool blacklisted;
+
+        bool hasCustomEmergencyWithdrawPenalty;
+
+        uint8 customEmergencyWithdrawPenalty;
+
+    }
+
+    mapping (address => User) public users;
+
+    EnumerableSet.AddressSet private userList;
+
+    mapping (address => mapping(address =>EnumerableSet.UintSet)) private holderNftsStaked;
+
+    IERC721 public nftAddress;
+
+    uint256 public percBoostPerNft;
+
+    uint256 public maxStakedNftsAllowed;
+
+    event Deposit(address indexed user, uint256 amount);
+
+    event Withdraw(address indexed user, uint256 amount);
+
+    event EmergencyWithdraw(address indexed user, uint256 amountForUser, uint256 amountForPenalty);
+
+    event StakedNFT(address indexed nftAddress, uint256 indexed tokenId, address indexed sender);
+
+    event UnstakedNFT(address indexed nftAddress, uint256 indexed tokenId, address indexed sender);
+
+    constructor(address _alphaToken) {
+
+        require(_alphaToken != address(0), "cannot be 0 address");
+
+        alphaToken = IERC20(_alphaToken);
+
+        //@dev initialize staking periods and boosts
+
+        stakingPeriodsInDays.add(30);
+
+        stakingPeriodsInDays.add(90);
+
+        stakingPeriodsInDays.add(180);
+
+        stakingPeriodsInDays.add(360);
+
+        stakingPeriodBoost[30] = 0;
+
+        stakingPeriodBoost[90] = 30;
+
+        stakingPeriodBoost[180] = 60;
+
+        stakingPeriodBoost[360] = 120;
+
+        // @dev set router for compounding
+
+        address _v2Router;
+
+        // @dev assumes WETH pair
+
+        if(block.chainid == 1){
+
+            _v2Router = 0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D;
+
+        } else if(block.chainid == 5){
+
+            _v2Router = 0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D;
+
+        } else {
+
+            revert("Chain not configured");
+
+        }
+
+        dexRouter = IDexRouter(_v2Router);
+
+        percBoostPerNft = 100;
+
+        maxStakedNftsAllowed = 1;
+
+        emergencyWithdrawPenalty = 50;
+
+    }
+
+    // Owner functions
+
+    // @dev Sets custom emergency withdraw penalties by wallet
+
+    function setCustomEmergencyWithdrawPenalty(address[] memory _addresses, uint8[] memory _customEmergencyWithdrawPenalty, bool _hasCustomEmergencyWithdrawPenalty)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User memory user = users[addy];
+
+            if(_hasCustomEmergencyWithdrawPenalty){
+
+                uint8 customEmergencyWithdrawPenalty = _customEmergencyWithdrawPenalty[i];
+
+                require(customEmergencyWithdrawPenalty <= 100, "Cannot set emergency penalty over 100%");
+
+                user.hasCustomEmergencyWithdrawPenalty = true;
+
+                user.customEmergencyWithdrawPenalty = customEmergencyWithdrawPenalty;
+            } else {
+
+                user.hasCustomEmergencyWithdrawPenalty = false;
+
+                user.customEmergencyWithdrawPenalty = 0;
+
+            }
+
+            users[addy] = user;
+
+        }
+
+    }
+
+    // @dev Blacklists (or unblacklists) list of users.  Tokens from blacklisted users will be transferred to owner's wallet and user will no longer be able to interact with contract.
+
+    function setBlacklisted(address[] memory _addresses, bool _blacklisted)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        uint256 tokensToTransfer;
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User memory user = users[addy];
+
+            if(_blacklisted){
+
+                if(user.withdrawableTokens > 0){
+
+                    tokensToTransfer += user.withdrawableTokens;
+                }
+
+                user.baseTokensStaked = 0;
+
+                user.withdrawableTokens = 0;
+
+                user.stakingDuration = 0;
+
+                user.holderUnlockTime = 0;
+
+                setBalance(payable(addy), 0);
+
+            }
+
+            if(userList.contains(addy)){
+
+                userList.remove(addy);
+
+            }
+
+            user.blacklisted = _blacklisted;
+
+            users[addy] = user;
+
+        }
+
+        if(tokensToTransfer > 0){
+
+            alphaToken.transfer(address(owner()), tokensToTransfer);
+
+        }
+
+    }
+
+    // @dev Revokes supplied list of users tokens and users keep earning ETH.
+
+    function revokeTokens(address[] memory _addresses)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        uint256 tokensToTransfer;
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User storage user = users[addy];
+
+            if(user.withdrawableTokens > 0){
+
+                tokensToTransfer += user.withdrawableTokens;
+
+                user.withdrawableTokens = 0;
+            }
+
+        }
+
+        if(tokensToTransfer > 0){
+
+            alphaToken.transfer(address(owner()), tokensToTransfer);
+
+        }
+
+    }
+
+    // @dev Revokes all users tokens and users keep earning ETH.  List may eventually get too long for this function to work.  Use above function and do in batches if needed.
+
+    function revokeAllTokens()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        address[] memory _addresses = getUserList();
+
+        alphaToken.transfer(address(owner()), alphaToken.balanceOf(address(this)));
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User storage user = users[addy];
+
+            if(user.withdrawableTokens > 0){
+
+                user.withdrawableTokens = 0;
+            }
+
+        }
+
+    }
+
+    // @dev Sets early withdraw penalty percentage
+
+    function updateEmergencyWithdrawPenalty(uint256 _newPerc)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        require(_newPerc <= 50, "Cannot set higher than 50%");
+
+        emergencyWithdrawPenalty = _newPerc;
+    }
+
+    // @dev Sets NFT Boost Percentage per NFT
+
+    function updatePercBoostPerNft(uint256 _newPerc)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        percBoostPerNft = _newPerc;
+    }
+
+    // @dev Sets the maximum number of NFTs that can be staked from a single collection
+
+    function updateMaxNftsStaked(uint256 _newMax)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        maxStakedNftsAllowed = _newMax;
+    }
+
+    // @dev Updates the current NFT contract that allows staking for rewards
+
+    function updateNftAddress(address _newNftAddress)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        nftAddress = IERC721(_newNftAddress);
+    }
+
+    // @dev Adds a new staking period along with the boosted percentage
+
+    function addStakingPeriod(uint256 _newStakingPeriod, uint256 _newStakingBoost)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        require(!stakingPeriodsInDays.contains(_newStakingPeriod), "Staking Period already added");
+
+        stakingPeriodsInDays.add(_newStakingPeriod);
+
+        stakingPeriodBoost[_newStakingPeriod] = _newStakingBoost;
+    }
+
+    // @dev Removes an existing staking period. Avoid using this unless it's absolutely necessary as it will require users to extend their lock to get boosts.
+
+    function removeStakingPeriod(uint256 _newStakingPeriod)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        require(stakingPeriodsInDays.contains(_newStakingPeriod), "Staking Period doesn't exist");
+
+        stakingPeriodsInDays.remove(_newStakingPeriod);
+
+        stakingPeriodBoost[_newStakingPeriod] = 0;
+    }
+
+    // @dev Updates the staking boost
+
+    function updateStakingBoost(uint256 _stakingPeriod, uint256 _newStakingBoost)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        require(stakingPeriodsInDays.contains(_stakingPeriod), "Staking Period doesn't exist");
+
+        stakingPeriodBoost[_stakingPeriod] = _newStakingBoost;
+    }
+
+    // @dev Use if switching staking boosts or NFT addresses to update existing users
+
+    function forceUpdate(address[] memory _addresses)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User memory user = users[addy];
+
+            if(!user.blacklisted){
+
+                setInternalBalance(addy, user);
+            }
+
+        }
+
+    }
+
+    // @dev List may eventually get too long for this function to work.  Use above function and do in batches if needed.
+
+    function forceUpdateAll()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        address[] memory _addresses = getUserList();
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            address addy = _addresses[i];
+
+            User memory user = users[addy];
+
+            if(!user.blacklisted){
+
+                setInternalBalance(addy, user);
+            }
+
+        }
+
+    }
+
+    // send in tokens prior to allocating Stake
+
+    function allocateStake(address[] memory _addresses, uint112[] memory _amounts, uint48[] memory _durations)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            depositInternal(_addresses[i], _amounts[i], _durations[i]);
+        }
+
+    }
+
+    // send in tokens prior to allocating Stake
+
+    function allocateStakeRevoked(address[] memory _addresses, uint112[] memory _amounts, uint48[] memory _durations)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            depositInternalRevoked(_addresses[i], _amounts[i], _durations[i]);
+        }
+
+    }
+
+    function stopRewards(address[] memory _addresses)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+        for(uint256 i = 0; i < _addresses.length; i++){
+
+            setInternalBalanceToZero(_addresses[i]);
+        }
+
+    }
+
+    // External User Functions
+
+    // @dev Function for users to deposit tokens.  Staking Duration must be valid.  Tokens must be approved with staking contract as spender for transferFrom function to work.
+
+    function deposit(uint256 _amount, uint48 _stakingDurationInDays)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(_amount > 0, "Zero Amount");
+
+        require(!user.blacklisted, "Blacklisted");
+
+        require(stakingPeriodsInDays.contains(_stakingDurationInDays), "Invalid staking period");
+
+        require(user.stakingDuration <= _stakingDurationInDays, "Cannot stake for a shorter period of time");
+
+        if(!userList.contains(msg.sender)){
+
+            userList.add(msg.sender);
+
+            _status = _NOT_ENTERED;
+        }
+
+        user.stakingDuration = _stakingDurationInDays;
+
+        user.holderUnlockTime = uint48(block.timestamp + (_stakingDurationInDays * 1 days));
+
+        uint112 amountTransferred = 0;
+
+        uint112 initialBalance = uint112(alphaToken.balanceOf(address(this)));
+
+        alphaToken.transferFrom(address(msg.sender), address(this), _amount);
+
+        amountTransferred = uint112(alphaToken.balanceOf(address(this)) - initialBalance);
+
+        user.baseTokensStaked += amountTransferred;
+
+        user.withdrawableTokens += amountTransferred;
+
+        setInternalBalance(msg.sender, user);
+
+        emit Deposit(msg.sender, _amount);
+
+        users[msg.sender] = user;
+
+    }
+
+    // @dev Function for users to extend lock.  Staking Duration must be valid.  Does not require any token transfer and immediately gives new bonus.
+
+    function extendLock(uint48 _stakingDurationInDays)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        require(stakingPeriodsInDays.contains(_stakingDurationInDays), "Invalid staking period");
+
+        require(user.stakingDuration <= _stakingDurationInDays, "Cannot stake for a shorter period of time");
+
+        user.stakingDuration = _stakingDurationInDays;
+
+        user.holderUnlockTime = uint48(block.timestamp + (_stakingDurationInDays * 1 days));
+
+        setInternalBalance(msg.sender, user);
+
+        users[msg.sender] = user;
+
+        _status = _NOT_ENTERED;
+    }
+
+    // @dev Function for users to withdraw tokens after unlock.  This stops all rewards for the wallet.
+
+    function withdrawTokens()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        require(user.holderUnlockTime <= block.timestamp, "Too early");
+
+        uint256 amount = user.withdrawableTokens;
+
+        require(amount > 0, "No tokens with withdraw");
+
+        user.baseTokensStaked = 0;
+
+        user.withdrawableTokens = 0;
+
+        user.stakingDuration = 0;
+
+        user.holderUnlockTime = 0;
+
+        users[msg.sender] = user;
+
+        alphaToken.transfer(address(msg.sender), amount);
+
+        setBalance(payable(msg.sender), 0);
+
+        if(userList.contains(msg.sender)){
+
+            userList.remove(msg.sender);
+
+            _status = _NOT_ENTERED;
+        }
+
+        emit Withdraw(msg.sender, amount);
+
+    }
+
+    // @dev Function for users to withdraw tokens before unlock.  This stops all rewards for the wallet.
+
+    function emergencyWithdrawTokens()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        uint256 amountForPenalty;
+
+        if(user.hasCustomEmergencyWithdrawPenalty){
+
+            amountForPenalty = user.withdrawableTokens * user.customEmergencyWithdrawPenalty / 100;
+
+            _status = _NOT_ENTERED;
+        } else {
+
+            amountForPenalty = user.withdrawableTokens * emergencyWithdrawPenalty / 100;
+
+        }
+
+        uint256 amountForUser = user.withdrawableTokens - amountForPenalty;
+
+        require(user.withdrawableTokens > 0, "No tokens with withdraw");
+
+        user.baseTokensStaked = 0;
+
+        user.withdrawableTokens = 0;
+
+        user.stakingDuration = 0;
+
+        user.holderUnlockTime = 0;
+
+        users[msg.sender] = user;
+
+        alphaToken.transfer(address(msg.sender), amountForUser);
+
+        if(amountForPenalty > 0){
+
+            alphaToken.transfer(address(owner()), amountForPenalty);
+
+        }
+
+        setBalance(payable(msg.sender), 0);
+
+        if(userList.contains(msg.sender)){
+
+            userList.remove(msg.sender);
+
+        }
+
+        emit EmergencyWithdraw(msg.sender, amountForUser, amountForPenalty);
+
+    }
+
+    // @dev Function which allows user to stake any current NFTs
+
+    function stakeNfts(uint256[] calldata tokenIds)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        require(address(nftAddress) != address(0), "Nft Address not set");
+
+        require(tokenIds.length + holderNftsStaked[address(nftAddress)][msg.sender].length() <= maxStakedNftsAllowed, "can't stake this many NFTs");
+
+        for (uint256 i=0; i<tokenIds.length; i++){
+
+            require(nftAddress.getApproved(tokenIds[i]) == address(this) || nftAddress.isApprovedForAll(msg.sender, address(this)), "Must approve token to be sent");
+
+            nftAddress.transferFrom(msg.sender, address(this), tokenIds[i]);
+
+            holderNftsStaked[address(nftAddress)][msg.sender].add(tokenIds[i]);
+
+            emit StakedNFT(address(nftAddress), tokenIds[i], msg.sender);
+
+            _status = _NOT_ENTERED;
+        }
+
+        setInternalBalance(msg.sender, user);
+
+    }
+
+    // @dev Function which allows user to withdraw any current NFTs
+
+    function unstakeNfts(uint256[] calldata tokenIds)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        require(address(nftAddress) != address(0), "Nft Address not set");
+
+        for (uint256 i=0; i<tokenIds.length; i++){
+
+            require(holderNftsStaked[address(nftAddress)][msg.sender].contains(tokenIds[i]), "Nft not owned");
+
+            nftAddress.transferFrom(address(this), msg.sender, tokenIds[i]);
+
+            holderNftsStaked[address(nftAddress)][msg.sender].remove(tokenIds[i]);
+
+            emit UnstakedNFT(address(nftAddress), tokenIds[i], msg.sender);
+
+            _status = _NOT_ENTERED;
+        }
+
+        setInternalBalance(msg.sender, user);
+
+    }
+
+    // @dev Function which allows user to withdraw any previous NFTs
+
+    function emergencyWithdrawNfts(uint256[] calldata tokenIds, address _nftAddress)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User memory user = users[msg.sender];
+
+        require(address(_nftAddress) != address(0) && _nftAddress != address(nftAddress), "Nft Address not correct");
+
+        for (uint256 i=0; i<tokenIds.length; i++){
+
+            require(holderNftsStaked[address(_nftAddress)][msg.sender].contains(tokenIds[i]), "Nft not owned");
+
+            IERC721(_nftAddress).transferFrom(address(this), msg.sender, tokenIds[i]);
+
+            holderNftsStaked[address(_nftAddress)][msg.sender].remove(tokenIds[i]);
+
+            emit UnstakedNFT(address(_nftAddress), tokenIds[i], msg.sender);
+
+            _status = _NOT_ENTERED;
+        }
+
+        setInternalBalance(msg.sender, user);
+
+    }
+
+    // @dev Function which with lets user claim pending ETH.
+
+    function claim()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        processAccount(payable(msg.sender), false);
+
+        _status = _NOT_ENTERED;
+    }
+
+    // @dev Function which allows users to compound their pending ETH rewards for more stake
+
+    function compound(uint256 minOutput)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+        _status = _ENTERED;
+
+        User storage user = users[msg.sender];
+
+        require(!user.blacklisted, "Blacklisted");
+
+        uint256 amountEthForCompound = _withdrawDividendOfUserForCompound(payable(msg.sender));
+
+        if(amountEthForCompound > 0){
+
+            uint256 initialBalance = alphaToken.balanceOf(address(this));
+
+            buyBackTokens(amountEthForCompound, minOutput);
+
+            uint112 amountTransferred = uint112(alphaToken.balanceOf(address(this)) - initialBalance);
+
+            user.baseTokensStaked += amountTransferred;
+
+            setInternalBalance(msg.sender, user);
+
+            _status = _NOT_ENTERED;
+        } else {
+
+            revert("No rewards");
+
+        }
+
+    }
+
+    // internal functions
+
+    function depositInternal(address _user, uint112 _amount, uint48 _stakingDurationInDays)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        User memory user = users[_user];
+
+        require(_amount > 0, "Zero Amount");
+
+        require(stakingPeriodsInDays.contains(_stakingDurationInDays), "Invalid staking period");
+
+        if(!userList.contains(_user)){
+
+            userList.add(_user);
+        }
+
+        user.stakingDuration = _stakingDurationInDays;
+
+        user.holderUnlockTime = uint48(block.timestamp + (_stakingDurationInDays * 1 days));
+
+        user.baseTokensStaked += _amount;
+
+        user.withdrawableTokens += _amount;
+
+        setInternalBalance(_user, user);
+
+        emit Deposit(_user, _amount);
+
+        users[_user] = user;
+
+    }
+
+    function depositInternalRevoked(address _user, uint112 _amount, uint48 _stakingDurationInDays)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        User memory user = users[_user];
+
+        require(_amount > 0, "Zero Amount");
+
+        require(stakingPeriodsInDays.contains(_stakingDurationInDays), "Invalid staking period");
+
+        if(!userList.contains(_user)){
+
+            userList.add(_user);
+        }
+
+        user.stakingDuration = _stakingDurationInDays;
+
+        user.holderUnlockTime = uint48(block.timestamp + (_stakingDurationInDays * 1 days));
+
+        user.baseTokensStaked += _amount;
+
+        setInternalBalance(_user, user);
+
+        emit Deposit(_user, _amount);
+
+        users[_user] = user;
+
+    }
+
+    // @dev Updates internal withdrawn dividend for compound usage only
+
+    function _withdrawDividendOfUserForCompound(address payable user) internal returns (uint256 _withdrawableDividend) {
+
+        _withdrawableDividend = withdrawableDividendOf(user);
+
+        if (_withdrawableDividend > 0) {
+
+            withdrawnDividends[user] = withdrawnDividends[user] + _withdrawableDividend;
+
+            emit DividendWithdrawn(user, _withdrawableDividend);
+
+        }
+
+    }
+
+    // @dev Buys tokens for compounding
+
+    function buyBackTokens(uint256 ethAmountInWei, uint256 minOut)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        // generate the uniswap pair path of weth -> eth
+
+        address[] memory path = new address[](2);
+
+        path[0] = dexRouter.WETH();
+
+        path[1] = address(alphaToken);
+
+        // make the swap
+
+        dexRouter.swapExactETHForTokensSupportingFeeOnTransferTokens{value: ethAmountInWei
+    }(
+
+    minOut,
+
+    path,
+
+    address(this),
+
+    block.timestamp
+
+    );
+
+}
+
+// @dev helper function to keep formula for balances consistent
+
+function setInternalBalance(address _address, User memory user)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+    if(user.blacklisted){
+
+        setBalance(payable(_address), 0);
+    } else {
+
+        setBalance(payable(_address), user.baseTokensStaked *
+
+        (100 + stakingPeriodBoost[user.stakingDuration]) /
+
+        100*
+
+        getStakingMultiplier(_address) /
+
+        100);
+
+    }
+
+}
+
+function setInternalBalanceToZero(address _address)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+    setBalance(payable(_address), 0);
+}
+
+// views
+
+// @dev View used to compute compound with eth amount as parameter
+
+function getExpectedCompoundOutputByEthAmount(uint256 rewardAmount)) external view { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+    address[] memory path = new address[](2);
+
+    path[0] = dexRouter.WETH();
+
+    path[1] = address(alphaToken);
+
+    uint256[] memory amounts = dexRouter.getAmountsOut(rewardAmount, path);
+
+    return amounts[1];
+}
+
+// @dev View used to compute compound with wallet as parameter
+
+function getExpectedCompoundOutputByWallet(address wallet)) external view { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+    uint256 rewardAmount = withdrawableDividendOf(wallet);
+
+    address[] memory path = new address[](2);
+
+    path[0] = dexRouter.WETH();
+
+    path[1] = address(alphaToken);
+
+    uint256[] memory amounts = dexRouter.getAmountsOut(rewardAmount, path);
+
+    return amounts[1];
+}
+
+// @dev View used to get the user's staking multiplier from NFTs.  Divide by 100 after multiplying.
+
+function getStakingMultiplier(address holder) public view returns (uint256) {
+
+    if(holderNftsStaked[address(nftAddress)][holder].length() == 0){
+
+        return 100;
+
+    }
+
+    // additive boost per NFT staked
+
+    return 100 + (holderNftsStaked[address(nftAddress)][holder].length()*percBoostPerNft);
+
+}
+
+// @dev View used to return all important information related to a user
+
+function getUser(address _user) external view returns (User memory user,
+
+address account,
+
+uint256 withdrawableDividends,
+
+uint256 totalDividends,
+
+uint256 balance) {
+
+    (account, withdrawableDividends, totalDividends, balance) = getAccount(_user);
+
+    user = users[_user];
+
+}
+
+// @dev View returns list (in days) of all valid staking periods
+
+function getValidStakingDurations() external view returns (uint256[] memory){
+
+    return stakingPeriodsInDays.values();
+
+}
+
+// @dev View returns list of all current stakers
+
+function getUserList() public view returns (address[] memory){
+
+    return userList.values();
+
+}
+
+// @dev View fetches all NFTs staked with current set nft contract by user
+
+function getUserStakedNfts(address _user) external view returns (uint256[] memory){
+
+    return holderNftsStaked[address(nftAddress)][_user].values();
+
+}
+
+// @dev View for use if the NFT address changes, people can still look up their old NFTs and withdraw them
+
+function getUserStakedNftsByNftAddress(address _nftAddress, address _user) external view returns (uint256[] memory){
+
+    return holderNftsStaked[_nftAddress][_user].values();
+
+}
+
+function balanceOf(address _address) external view returns (uint256){
+
+    return users[_address].baseTokensStaked;
+
+}
+
+function getLockPeriodEnd(address _address) external view returns (uint256){
+
+    return users[_address].holderUnlockTime;
+
+}
+
+function recoverEth(uint256 amount)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    require(_owner == _msgSender(), 'Ownable: caller is not the owner');
+
+    require(amount <= address(this).balance, "Not enough ETH to send");
+
+    bool success;
+
+    (success, ) = msg.sender.call{value: amount
+}("");
+
+require(success, "withdraw unsuccessful");
+
+}
+
+} 
+
+Vulnerability Detection:
+[S]Exception Handling
+Location: contract DividendPayingContract - function _withdrawDividendOfUser - user.call{value: _withdrawableDividend}("")
+Analysis: 1. The function _withdrawDividendOfUser uses a low-level call to transfer Ether, which is not in a require() or assert() function or a conditional statement, meeting the criteria for [S]Exception Handling.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function withdrawTokens - alphaToken.transfer(address(msg.sender), amount)
+Analysis: 1. The function withdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function emergencyWithdrawTokens - alphaToken.transfer(address(msg.sender), amountForUser)
+Analysis: 1. The function emergencyWithdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function claim - processAccount(payable(msg.sender), false)
+Analysis: 1. The function claim contains an external call to processAccount after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function compound - buyBackTokens(amountEthForCompound, minOutput)
+Analysis: 1. The function compound contains an external call to buyBackTokens after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function recoverEth - msg.sender.call{value: amount}("")
+Analysis: 1. The function recoverEth contains an external call to msg.sender.call after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+ 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: [S]Exception Handling
+Location: contract DividendPayingContract - function _withdrawDividendOfUser - user.call{value: _withdrawableDividend}("")
+Analysis: 1. The function _withdrawDividendOfUser uses a low-level call to transfer Ether, which is not in a require() or assert() function or a conditional statement, meeting the criteria for [S]Exception Handling.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function withdrawTokens - alphaToken.transfer(address(msg.sender), amount)
+Analysis: 1. The function withdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function emergencyWithdrawTokens - alphaToken.transfer(address(msg.sender), amountForUser)
+Analysis: 1. The function emergencyWithdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function compound - buyBackTokens(amountEthForCompound, minOutput)
+Analysis: 1. The function compound contains an external call to buyBackTokens after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function recoverEth - msg.sender.call{value: amount}("")
+Analysis: 1. The function recoverEth contains an external call to msg.sender.call after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[39m
+
+<class 'langchain_core.messages.ai.AIMessage'>
+content='' additional_kwargs={'tool_calls': [{'id': 'call_pk4YZKlknw4vhuMDC4NatbKV', 'function': {'arguments': '{"vul": "[S]Exception Handling", "vul_location": "contract DividendPayingContract - function _withdrawDividendOfUser - user.call{value: _withdrawableDividend}(\\"\\")", "vul_analysis": "1. The function _withdrawDividendOfUser uses a low-level call to transfer Ether, which is not in a require() or assert() function or a conditional statement, meeting the criteria for [S]Exception Handling."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_6jWPfL0QlbNVz9IKnR9AiqcP', 'function': {'arguments': '{"vul": "[M]Reentrancy Attacks", "vul_location": "contract BankAIStaking - function withdrawTokens - alphaToken.transfer(address(msg.sender), amount)", "vul_analysis": "1. The function withdrawTokens contains an external call to alphaToken.transfer after modifying the user\'s state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_bTXXaZ0L4KjyqUQfddUp2SZF', 'function': {'arguments': '{"vul": "[M]Reentrancy Attacks", "vul_location": "contract BankAIStaking - function emergencyWithdrawTokens - alphaToken.transfer(address(msg.sender), amountForUser)", "vul_analysis": "1. The function emergencyWithdrawTokens contains an external call to alphaToken.transfer after modifying the user\'s state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_7gBEneLeP81htz3dzYZei74h', 'function': {'arguments': '{"vul": "[M]Reentrancy Attacks", "vul_location": "contract BankAIStaking - function compound - buyBackTokens(amountEthForCompound, minOutput)", "vul_analysis": "1. The function compound contains an external call to buyBackTokens after modifying the user\'s state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_8A4DyXvRrrbKmBdHdzWeVI8T', 'function': {'arguments': '{"vul": "[M]Reentrancy Attacks", "vul_location": "contract BankAIStaking - function recoverEth - msg.sender.call{value: amount}(\\"\\")", "vul_analysis": "1. The function recoverEth contains an external call to msg.sender.call after modifying the user\'s state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 700, 'prompt_tokens': 17842, 'total_tokens': 18542, 'prompt_tokens_details': {'cached_tokens': 1024, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_f33640a400', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-9d5b08da-62cb-4acc-a685-d6450738b805-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '[S]Exception Handling', 'vul_location': 'contract DividendPayingContract - function _withdrawDividendOfUser - user.call{value: _withdrawableDividend}("")', 'vul_analysis': '1. The function _withdrawDividendOfUser uses a low-level call to transfer Ether, which is not in a require() or assert() function or a conditional statement, meeting the criteria for [S]Exception Handling.'}, 'id': 'call_pk4YZKlknw4vhuMDC4NatbKV'}, {'name': 'normalized_output', 'args': {'vul': '[M]Reentrancy Attacks', 'vul_location': 'contract BankAIStaking - function withdrawTokens - alphaToken.transfer(address(msg.sender), amount)', 'vul_analysis': "1. The function withdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}, 'id': 'call_6jWPfL0QlbNVz9IKnR9AiqcP'}, {'name': 'normalized_output', 'args': {'vul': '[M]Reentrancy Attacks', 'vul_location': 'contract BankAIStaking - function emergencyWithdrawTokens - alphaToken.transfer(address(msg.sender), amountForUser)', 'vul_analysis': "1. The function emergencyWithdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}, 'id': 'call_bTXXaZ0L4KjyqUQfddUp2SZF'}, {'name': 'normalized_output', 'args': {'vul': '[M]Reentrancy Attacks', 'vul_location': 'contract BankAIStaking - function compound - buyBackTokens(amountEthForCompound, minOutput)', 'vul_analysis': "1. The function compound contains an external call to buyBackTokens after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}, 'id': 'call_7gBEneLeP81htz3dzYZei74h'}, {'name': 'normalized_output', 'args': {'vul': '[M]Reentrancy Attacks', 'vul_location': 'contract BankAIStaking - function recoverEth - msg.sender.call{value: amount}("")', 'vul_analysis': "1. The function recoverEth contains an external call to msg.sender.call after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks."}, 'id': 'call_8A4DyXvRrrbKmBdHdzWeVI8T'}] usage_metadata={'input_tokens': 17842, 'output_tokens': 700, 'total_tokens': 18542}
+[['[S]Exception Handling', 'contract DividendPayingContract - function _withdrawDividendOfUser - user.call{value: _withdrawableDividend}("")'], ['[M]Reentrancy Attacks', 'contract BankAIStaking - function withdrawTokens - alphaToken.transfer(address(msg.sender), amount)'], ['[M]Reentrancy Attacks', 'contract BankAIStaking - function emergencyWithdrawTokens - alphaToken.transfer(address(msg.sender), amountForUser)'], ['[M]Reentrancy Attacks', 'contract BankAIStaking - function compound - buyBackTokens(amountEthForCompound, minOutput)'], ['[M]Reentrancy Attacks', 'contract BankAIStaking - function recoverEth - msg.sender.call{value: amount}("")']]
+[1, 1, 1, 1, 1]
+[1, 1, 1, 1, 1]
+
+
+
+[32mResults Proc: [S]Exception Handling
+Location: contract DividendPayingContract - function _withdrawDividendOfUser - user.call{value: _withdrawableDividend}("")
+Analysis: 1. The function _withdrawDividendOfUser uses a low-level call to transfer Ether, which is not in a require() or assert() function or a conditional statement, meeting the criteria for [S]Exception Handling.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function withdrawTokens - alphaToken.transfer(address(msg.sender), amount)
+Analysis: 1. The function withdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function emergencyWithdrawTokens - alphaToken.transfer(address(msg.sender), amountForUser)
+Analysis: 1. The function emergencyWithdrawTokens contains an external call to alphaToken.transfer after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function compound - buyBackTokens(amountEthForCompound, minOutput)
+Analysis: 1. The function compound contains an external call to buyBackTokens after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[M]Reentrancy Attacks
+Location: contract BankAIStaking - function recoverEth - msg.sender.call{value: amount}("")
+Analysis: 1. The function recoverEth contains an external call to msg.sender.call after modifying the user's state, which meets the criteria for [Base]Reentrancy Attacks. 2. The contract uses a non-reentrant lock (_status) to prevent reentrancy, meeting the criteria for [S]Reentrancy Attacks. 3. The address of the external call is msg.sender, meeting the criteria for [M]Reentrancy Attacks.
+
+[39m
+
+[31mLLM Response: ['[S]Exception Handling', '[M]Reentrancy Attacks', '[M]Reentrancy Attacks', '[M]Reentrancy Attacks', '[M]Reentrancy Attacks'][39m
+

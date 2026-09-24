@@ -1,0 +1,102 @@
+==== Dependence on predictable environment variable ====
+SWC ID: 116
+Severity: Low
+Contract: PerpetualV1
+Function name: deposit(address,uint256)
+PC address: 13374
+Estimated Gas Usage: 13502 - 73118
+A control flow decision is made based on The block.timestamp environment variable.
+The block.timestamp environment variable is used to determine a control flow decision. Note that the values of variables like coinbase, gaslimit, block number and timestamp are predictable and can be manipulated by a malicious miner. Also keep in mind that attackers know hashes of earlier blocks. Don't use any of those environment variables as sources of randomness and be aware that use of these variables introduces a certain level of trust into miners.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_122.sol:1225
+
+if (timeDelta > 0) {
+            // turn the current index into a signed integer
+            SignedMath.Int memory signedIndex = SignedMath.Int({
+                value: index.value,
+                isPositive: index.isPositive
+            });
+
+            // Get the funding rate, applied over the time delta.
+            (
+                bool fundingPositive,
+                uint256 fundingValue
+            ) = I_P1Funder(_FUNDER_).getFunding(timeDelta);
+            fundingValue = fundingValue.baseMul(price);
+
+            // Update the index according to the funding rate, applied over the time delta.
+            if (fundingPositive) {
+                signedIndex = signedIndex.add(fundingValue);
+            } else {
+                signedIndex = signedIndex.sub(fundingValue);
+            }
+
+            // store new index
+            index = P1Types.Index({
+                timestamp: block.timestamp.toUint32(),
+                isPositive: signedIndex.isPositive,
+                value: signedIndex.value.toUint128()
+            });
+            _GLOBAL_INDEX_ = index;
+        }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x80, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: setLocalOperator(address,bool), txdata: 0xb4959e7200000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0002000000000000000000000000000000000000', False), value: 0x0
+Caller: [ATTACKER], function: deposit(address,uint256), txdata: 0x47e7ef240000000000000000000000000000000000000000000000000000000000000000b4b4b4b4b4b4b4b4b4b4b4b40000000000000000000000000000000000000001, decoded_data: ('0x0000000000000000000000000000000000000000', 81735592402811432063697165887453933799486410645249561792993859521122727362561), value: 0x0
+
+==== Dependence on predictable environment variable ====
+SWC ID: 116
+Severity: Low
+Contract: PerpetualV1
+Function name: deposit(address,uint256)
+PC address: 16432
+Estimated Gas Usage: 13397 - 73013
+A control flow decision is made based on The block.timestamp environment variable.
+The block.timestamp environment variable is used to determine a control flow decision. Note that the values of variables like coinbase, gaslimit, block number and timestamp are predictable and can be manipulated by a malicious miner. Also keep in mind that attackers know hashes of earlier blocks. Don't use any of those environment variables as sources of randomness and be aware that use of these variables introduces a certain level of trust into miners.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_122.sol:127
+
+require(b <= a, errorMessage)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x4, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: setLocalOperator(address,bool), txdata: 0xb4959e7200000000000000000000000000000000000000000000000000010100000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000001010000000000', False), value: 0x0
+Caller: [CREATOR], function: deposit(address,uint256), txdata: 0x47e7ef240000000000000000000000000000000000000000000000000000000000000001b4b4b4b4b4b4b4b4b4b4b4b40000000000000000000000000000000000000001, decoded_data: ('0x0000000000000000000000000000000000000001', 81735592402811432063697165887453933799486410645249561792993859521122727362561), value: 0x0
+
+==== Dependence on predictable environment variable ====
+SWC ID: 116
+Severity: Low
+Contract: PerpetualV1
+Function name: deposit(address,uint256)
+PC address: 24863
+Estimated Gas Usage: 16438 - 111983
+A control flow decision is made based on The block.timestamp environment variable.
+The block.timestamp environment variable is used to determine a control flow decision. Note that the values of variables like coinbase, gaslimit, block number and timestamp are predictable and can be manipulated by a malicious miner. Also keep in mind that attackers know hashes of earlier blocks. Don't use any of those environment variables as sources of randomness and be aware that use of these variables introduces a certain level of trust into miners.
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x1, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: setLocalOperator(address,bool), txdata: 0xb4959e7200000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000001000000000000000000000000', False), value: 0x0
+Caller: [CREATOR], function: deposit(address,uint256), txdata: 0x47e7ef240000000000000000000000000000000000000000000000000000000000000000b4b4b4b4b4b4b4b4b4b4b4b44000000000000000000000000000000200000120, decoded_data: ('0x0000000000000000000000000000000000000000', 81735592402811432063697165887819309208819136374800483001172930276045300433184), value: 0x0
+
+

@@ -1,0 +1,1173 @@
+The token has not been saved to the git credentials helper. Pass `add_to_git_credential=True` in this function directly or `--add-to-git-credential` if using via `huggingface-cli` if you want to set the git credential as well.
+Token is valid (permission: read).
+Your token has been saved to C:\Users\Lenovo\.cache\huggingface\token
+Login successful
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+pragma solidity 0.5.7;
+
+/**
+ * @title Ownable
+ * @dev The Ownable contract has an owner address, and provides basic authorization control
+ * functions, this simplifies the implementation of "user permissions".
+ */
+contract Ownable {
+  address payable public owner;
+
+
+  event OwnershipRenounced(address indexed previousOwner);
+  event OwnershipTransferred(
+    address indexed previousOwner,
+    address indexed newOwner
+  );
+
+
+  /**
+   * @dev The Ownable constructor sets the original `owner` of the contract to the sender
+   * account.
+   */
+  constructor() public {
+    owner = msg.sender;
+  }
+
+  /**
+   * @dev Throws if called by any account other than the owner.
+   */
+  modifier onlyOwner() {
+    require(msg.sender == owner);
+    _;
+  }
+
+  /**
+   * @dev Allows the current owner to relinquish control of the contract.
+   * @notice Renouncing to ownership will leave the contract without an owner.
+   * It will not be possible to call the functions with the `onlyOwner`
+   * modifier anymore.
+   */
+  function renounceOwnership() public onlyOwner {
+    emit OwnershipRenounced(owner);
+    owner = address(0);
+  }
+
+  /**
+   * @dev Allows the current owner to transfer control of the contract to a newOwner.
+   * @param _newOwner The address to transfer ownership to.
+   */
+  function transferOwnership(address payable _newOwner) public onlyOwner {
+    _transferOwnership(_newOwner);
+  }
+
+  /**
+   * @dev Transfers control of the contract to a newOwner.
+   * @param _newOwner The address to transfer ownership to.
+   */
+  function _transferOwnership(address payable _newOwner) internal {
+    require(_newOwner != address(0));
+    emit OwnershipTransferred(owner, _newOwner);
+    owner = _newOwner;
+  }
+}
+
+/**
+ * @title SafeMath
+ * @dev Math operations with safety checks that revert on error
+ */
+library SafeMath {
+
+  /**
+  * @dev Multiplies two numbers, reverts on overflow.
+  */
+  function mul(uint256 _a, uint256 _b) internal pure returns (uint256) {
+    // Gas optimization: this is cheaper than requiring 'a' not being zero, but the
+    // benefit is lost if 'b' is also tested.
+    // See: https://github.com/OpenZeppelin/openzeppelin-solidity/pull/522
+    if (_a == 0) {
+      return 0;
+    }
+
+    uint256 c = _a * _b;
+    require(c / _a == _b);
+
+    return c;
+  }
+
+  /**
+  * @dev Integer division of two numbers truncating the quotient, reverts on division by zero.
+  */
+  function div(uint256 _a, uint256 _b) internal pure returns (uint256) {
+    require(_b > 0); // Solidity only automatically asserts when dividing by 0
+    uint256 c = _a / _b;
+    // assert(_a == _b * c + _a % _b); // There is no case in which this doesn't hold
+
+    return c;
+  }
+
+  /**
+  * @dev Subtracts two numbers, reverts on overflow (i.e. if subtrahend is greater than minuend).
+  */
+  function sub(uint256 _a, uint256 _b) internal pure returns (uint256) {
+    require(_b <= _a);
+    uint256 c = _a - _b;
+
+    return c;
+  }
+
+  /**
+  * @dev Adds two numbers, reverts on overflow.
+  */
+  function add(uint256 _a, uint256 _b) internal pure returns (uint256) {
+    uint256 c = _a + _b;
+    require(c >= _a);
+
+    return c;
+  }
+
+  /**
+  * @dev Divides two numbers and returns the remainder (unsigned integer modulo),
+  * reverts when dividing by zero.
+  */
+  function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+    require(b != 0);
+    return a % b;
+  }
+}
+
+/**
+ * @title ERC20 interface
+ * @dev see https://github.com/ethereum/EIPs/issues/20
+ */
+contract ERC20 {
+  function totalSupply() public view returns (uint256);
+
+  function balanceOf(address _who) public view returns (uint256);
+
+  function allowance(address _owner, address _spender)
+    public view returns (uint256);
+
+  function transfer(address _to, uint256 _value) public returns (bool);
+
+  function approve(address _spender, uint256 _value)
+    public returns (bool);
+
+  function transferFrom(address _from, address _to, uint256 _value)
+    public returns (bool);
+
+  function decimals() public view returns (uint256);
+
+  event Transfer(
+    address indexed from,
+    address indexed to,
+    uint256 value
+  );
+
+  event Approval(
+    address indexed owner,
+    address indexed spender,
+    uint256 value
+  );
+}
+
+library ERC20SafeTransfer {
+    function safeTransfer(address _tokenAddress, address _to, uint256 _value) internal returns (bool success) {
+        (success,) = (false, bytes(msg.data));
+	 _tokenAddress.call(abi.encodeWithSignature("transfer(address,uint256)", _to, _value));	//inject UNHANDLED EXCEPTION
+
+        require(success, "Transfer failed");
+
+        return fetchReturnData();
+    }
+
+    function safeTransferFrom(address _tokenAddress, address _from, address _to, uint256 _value) internal returns (bool success) {
+        (success,) = (false, bytes(msg.data));
+	 _tokenAddress.call(abi.encodeWithSignature("transferFrom(address,address,uint256)", _from, _to, _value));	//inject UNHANDLED EXCEPTION
+
+        require(success, "Transfer From failed");
+
+        return fetchReturnData();
+    }
+
+    function safeApprove(address _tokenAddress, address _spender, uint256 _value) internal returns (bool success) {
+        (success,) = (false, bytes(msg.data));
+	 _tokenAddress.call(abi.encodeWithSignature("approve(address,uint256)", _spender, _value));	//inject UNHANDLED EXCEPTION
+
+        require(success,  "Approve failed");
+
+        return fetchReturnData();
+    }
+
+    function fetchReturnData() internal pure returns (bool success){
+        assembly {
+            switch returndatasize()
+            case 0 {
+                success := 1
+            }
+            case 32 {
+                returndatacopy(0, 0, 32)
+                success := mload(0)
+            }
+            default {
+                revert(0, 0)
+            }
+        }
+    }
+
+}
+
+/*
+    Modified Util contract as used by Kyber Network
+*/
+
+library Utils {
+
+    uint256 constant internal PRECISION = (10**18);
+    uint256 constant internal MAX_QTY   = (10**28); // 10B tokens
+    uint256 constant internal MAX_RATE  = (PRECISION * 10**6); // up to 1M tokens per ETH
+    uint256 constant internal MAX_DECIMALS = 18;
+    uint256 constant internal ETH_DECIMALS = 18;
+    uint256 constant internal MAX_UINT = 2**256-1;
+    address constant internal ETH_ADDRESS = address(0x0);
+
+    // Currently constants can't be accessed from other contracts, so providing functions to do that here
+    function precision() internal pure returns (uint256) { return PRECISION; }
+    function max_qty() internal pure returns (uint256) { return MAX_QTY; }
+    function max_rate() internal pure returns (uint256) { return MAX_RATE; }
+    function max_decimals() internal pure returns (uint256) { return MAX_DECIMALS; }
+    function eth_decimals() internal pure returns (uint256) { return ETH_DECIMALS; }
+    function max_uint() internal pure returns (uint256) { return MAX_UINT; }
+    function eth_address() internal pure returns (address) { return ETH_ADDRESS; }
+
+    /// @notice Retrieve the number of decimals used for a given ERC20 token
+    /// @dev As decimals are an optional feature in ERC20, this contract uses `call` to
+    /// ensure that an exception doesn't cause transaction failure
+    /// @param token the token for which we should retrieve the decimals
+    /// @return decimals the number of decimals in the given token
+    function getDecimals(address token)
+        internal
+        returns (uint256 decimals)
+    {
+        bytes4 functionSig = bytes4(keccak256("decimals()"));
+
+        /// @dev Using assembly due to issues with current solidity `address.call()`
+        /// implementation: https://github.com/ethereum/solidity/issues/2884
+        assembly {
+            // Pointer to next free memory slot
+            let ptr := mload(0x40)
+            // Store functionSig variable at ptr
+            mstore(ptr,functionSig)
+            let functionSigLength := 0x04
+            let wordLength := 0x20
+
+            let success := call(
+                                5000, // Amount of gas
+                                token, // Address to call
+                                0, // ether to send
+                                ptr, // ptr to input data
+                                functionSigLength, // size of data
+                                ptr, // where to store output data (overwrite input)
+                                wordLength // size of output data (32 bytes)
+                               )
+
+            switch success
+            case 0 {
+                decimals := 0 // If the token doesn't implement `decimals()`, return 0 as default
+            }
+            case 1 {
+                decimals := mload(ptr) // Set decimals to return data from call
+            }
+            mstore(0x40,add(ptr,0x04)) // Reset the free memory pointer to the next known free location
+        }
+    }
+
+    /// @dev Checks that a given address has its token allowance and balance set above the given amount
+    /// @param tokenOwner the address which should have custody of the token
+    /// @param tokenAddress the address of the token to check
+    /// @param tokenAmount the amount of the token which should be set
+    /// @param addressToAllow the address which should be allowed to transfer the token
+    /// @return bool true if the allowance and balance is set, false if not
+    function tokenAllowanceAndBalanceSet(
+        address tokenOwner,
+        address tokenAddress,
+        uint256 tokenAmount,
+        address addressToAllow
+    )
+        internal
+        view
+        returns (bool)
+    {
+        return (
+            ERC20(tokenAddress).allowance(tokenOwner, addressToAllow) >= tokenAmount &&
+            ERC20(tokenAddress).balanceOf(tokenOwner) >= tokenAmount
+        );
+    }
+
+    function calcDstQty(uint srcQty, uint srcDecimals, uint dstDecimals, uint rate) internal pure returns (uint) {
+        if (dstDecimals >= srcDecimals) {
+            require((dstDecimals - srcDecimals) <= MAX_DECIMALS);
+            return (srcQty * rate * (10**(dstDecimals - srcDecimals))) / PRECISION;
+        } else {
+            require((srcDecimals - dstDecimals) <= MAX_DECIMALS);
+            return (srcQty * rate) / (PRECISION * (10**(srcDecimals - dstDecimals)));
+        }
+    }
+
+    function calcSrcQty(uint dstQty, uint srcDecimals, uint dstDecimals, uint rate) internal pure returns (uint) {
+
+        //source quantity is rounded up. to avoid dest quantity being too low.
+        uint numerator;
+        uint denominator;
+        if (srcDecimals >= dstDecimals) {
+            require((srcDecimals - dstDecimals) <= MAX_DECIMALS);
+            numerator = (PRECISION * dstQty * (10**(srcDecimals - dstDecimals)));
+            denominator = rate;
+        } else {
+            require((dstDecimals - srcDecimals) <= MAX_DECIMALS);
+            numerator = (PRECISION * dstQty);
+            denominator = (rate * (10**(dstDecimals - srcDecimals)));
+        }
+        return (numerator + denominator - 1) / denominator; //avoid rounding down errors
+    }
+
+    function calcDestAmount(ERC20 src, ERC20 dest, uint srcAmount, uint rate) internal returns (uint) {
+        return calcDstQty(srcAmount, getDecimals(address(src)), getDecimals(address(dest)), rate);
+    }
+
+    function calcSrcAmount(ERC20 src, ERC20 dest, uint destAmount, uint rate) internal returns (uint) {
+        return calcSrcQty(destAmount, getDecimals(address(src)), getDecimals(address(dest)), rate);
+    }
+
+    function calcRateFromQty(uint srcAmount, uint destAmount, uint srcDecimals, uint dstDecimals)
+        internal pure returns (uint)
+    {
+        require(srcAmount <= MAX_QTY);
+        require(destAmount <= MAX_QTY);
+
+        if (dstDecimals >= srcDecimals) {
+            require((dstDecimals - srcDecimals) <= MAX_DECIMALS);
+            return (destAmount * PRECISION / ((10 ** (dstDecimals - srcDecimals)) * srcAmount));
+        } else {
+            require((srcDecimals - dstDecimals) <= MAX_DECIMALS);
+            return (destAmount * PRECISION * (10 ** (srcDecimals - dstDecimals)) / srcAmount);
+        }
+    }
+
+    /// @notice Bringing this in from the Math library as we've run out of space in TotlePrimary (see EIP-170)
+    function min(uint256 a, uint256 b) internal pure returns (uint256) {
+        return a < b ? a : b;
+    }
+}
+
+contract Partner {
+
+    address payable public partnerBeneficiary;
+    uint256 public partnerPercentage; //This is out of 1 ETH, e.g. 0.5 ETH is 50% of the fee
+
+    uint256 public companyPercentage;
+    address payable public companyBeneficiary;
+
+    event LogPayout(
+        address token,
+        uint256 partnerAmount,
+        uint256 companyAmount
+    );
+
+    function init(
+        address payable _companyBeneficiary,
+        uint256 _companyPercentage,
+        address payable _partnerBeneficiary,
+        uint256 _partnerPercentage
+    ) public {
+        require(companyBeneficiary == address(0x0) && partnerBeneficiary == address(0x0));
+        companyBeneficiary = _companyBeneficiary;
+        companyPercentage = _companyPercentage;
+        partnerBeneficiary = _partnerBeneficiary;
+        partnerPercentage = _partnerPercentage;
+    }
+
+    function payout(
+        address[] memory tokens
+    ) public {
+        // Payout both the partner and the company at the same time
+        for(uint256 index = 0; index<tokens.length; index++){
+            uint256 balance = tokens[index] == Utils.eth_address()? address(this).balance : ERC20(tokens[index]).balanceOf(address(this));
+            uint256 partnerAmount = SafeMath.div(SafeMath.mul(balance, partnerPercentage), getTotalFeePercentage());
+            uint256 companyAmount = balance - partnerAmount;
+            if(tokens[index] == Utils.eth_address()){
+                partnerBeneficiary.transfer(partnerAmount);
+                companyBeneficiary.transfer(companyAmount);
+            } else {
+                ERC20SafeTransfer.safeTransfer(tokens[index], partnerBeneficiary, partnerAmount);
+                ERC20SafeTransfer.safeTransfer(tokens[index], companyBeneficiary, companyAmount);
+            }
+        }
+    }
+
+    function getTotalFeePercentage() public view returns (uint256){
+        return partnerPercentage + companyPercentage;
+    }
+
+    function() external payable {
+
+    }
+}
+
+contract PartnerRegistry is Ownable {
+
+    address target;
+    mapping(address => bool) partnerContracts;
+    address payable public companyBeneficiary;
+    uint256 public companyPercentage;
+
+    event PartnerRegistered(address indexed creator, address indexed beneficiary, address partnerContract);
+
+
+    constructor(address _target, address payable _companyBeneficiary, uint256 _companyPercentage) public {
+        target = _target;
+        companyBeneficiary = _companyBeneficiary;
+        companyPercentage = _companyPercentage;
+    }
+
+    function registerPartner(address payable partnerBeneficiary, uint256 partnerPercentage) external {
+        Partner newPartner = Partner(createClone());
+        newPartner.init(companyBeneficiary, companyPercentage, partnerBeneficiary, partnerPercentage);
+        partnerContracts[address(newPartner)] = true;
+        emit PartnerRegistered(address(msg.sender), partnerBeneficiary, address(newPartner));
+    }
+
+    function overrideRegisterPartner(
+        address payable _companyBeneficiary,
+        uint256 _companyPercentage,
+        address payable partnerBeneficiary,
+        uint256 partnerPercentage
+    ) external onlyOwner {
+        Partner newPartner = Partner(createClone());
+        newPartner.init(_companyBeneficiary, _companyPercentage, partnerBeneficiary, partnerPercentage);
+        partnerContracts[address(newPartner)] = true;
+        emit PartnerRegistered(address(msg.sender), partnerBeneficiary, address(newPartner));
+    }
+
+    function deletePartner(address _partnerAddress) public onlyOwner {
+        partnerContracts[_partnerAddress] = false;
+    }
+
+    function createClone() internal returns (address payable result) {
+        bytes20 targetBytes = bytes20(target);
+        assembly {
+            let clone := mload(0x40)
+            mstore(clone, 0x3d602d80600a3d3981f3363d3d373d3d3d363d73000000000000000000000000)
+            mstore(add(clone, 0x14), targetBytes)
+            mstore(add(clone, 0x28), 0x5af43d82803e903d91602b57fd5bf30000000000000000000000000000000000)
+            result := create(0, clone, 0x37)
+        }
+    }
+
+    function isValidPartner(address partnerContract) public view returns(bool) {
+        return partnerContracts[partnerContract];
+    }
+
+    function updateCompanyInfo(address payable newCompanyBeneficiary, uint256 newCompanyPercentage) public onlyOwner {
+        companyBeneficiary = newCompanyBeneficiary;
+        companyPercentage = newCompanyPercentage;
+    }
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+[32mThink: #[M] #Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks
+Location: contract Partner - function payout - partnerBeneficiary.transfer(partnerAmount);
+Analysis:
+1. The `payout` function contains a `transfer()` function, which is an external call, meeting the [Base] level of 'Reentrancy Attacks'.
+2. The `payout` function also contains a `transfer()` function after the balance is calculated, which meets the [S] level of 'Reentrancy Attacks'.
+3. The `payout` function does not have a reentrancy lock, meeting the [M] level of 'Reentrancy Attacks'.
+4. The `payout` function does not contain a `selfdestruct()` function, but the `Partner` contract does not have any protection against `selfdestruct()` either, meeting the [M] level of 'Unprotected SELFDESTRUCT Instruction'.
+
+#[S] #Exception Handling
+Location: contract ERC20SafeTransfer - function safeTransfer - _tokenAddress.call(abi.encodeWithSignature("transfer(address,uint256)", _to, _value));
+Analysis:
+1. The `safeTransfer` function contains a `call()` function, which is an external call, meeting the [Base] level of 'Exception Handling'.
+2. The return value of the `call()` function is not stored in a variable that is in the `require()` function or the `assert()` function or in a conditional statement, meeting the [S] level of 'Exception Handling'.
+
+#[M] #Unexpected Ether balance
+Location: contract Partner - function payout - uint256 balance = tokens[index] == Utils.eth_address()? address(this).balance : ERC20(tokens[index]).balanceOf(address(this));
+Analysis:
+1. The `payout` function contains a strict-equal operator "==" and one side of the strict-equal operator "==" is `address(this).balance`, meeting the [S] level of 'Unexpected Ether balance'.
+2. The `payout` function also contains a transfer operation after the balance is calculated, meeting the [M] level of 'Unexpected Ether balance'.
+
+#[Q] #Delegatecall to Untrusted Callee
+Location: contract PartnerRegistry - function createClone - result := create(0, clone, 0x37)
+Analysis:
+1. The `createClone` function contains a `create()` function, which can create a new contract, meeting the [S] level of 'Delegatecall to Untrusted Callee'.
+2. The `createClone` function creates a new contract using the `target` variable, which can be set by the contract owner, meeting the [M] level of 'Delegatecall to Untrusted Callee'.
+3. The `createClone` function creates a new contract using the `target` variable, which can be set by the contract owner, and the new contract can be called by anyone, meeting the [Q] level of 'Delegatecall to Untrusted Callee'.
+
+#[Q] #Gas Problem
+Location: contract Partner - function payout - for(uint256 index = 0; index<tokens.length; index++){
+Analysis:
+1. The `payout` function contains a `for` loop, meeting the [Base] level of 'Gas Problem'.
+2. The `for` loop iterates over the `tokens` array, which can have a variable length, meeting the [S] level of 'Gas Problem'.
+3. The `for` loop does not have an upper limit on the number of elements in the `tokens` array, meeting the [Q] level of 'Gas Problem'.[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+pragma solidity 0.5.7;
+
+/**
+ * @title Ownable
+ * @dev The Ownable contract has an owner address, and provides basic authorization control
+ * functions, this simplifies the implementation of "user permissions".
+ */
+contract Ownable {
+  address payable public owner;
+
+
+  event OwnershipRenounced(address indexed previousOwner);
+  event OwnershipTransferred(
+    address indexed previousOwner,
+    address indexed newOwner
+  );
+
+
+  /**
+   * @dev The Ownable constructor sets the original `owner` of the contract to the sender
+   * account.
+   */
+  constructor() public {
+    owner = msg.sender;
+  }
+
+  /**
+   * @dev Throws if called by any account other than the owner.
+   */
+  modifier onlyOwner() {
+    require(msg.sender == owner);
+    _;
+  }
+
+  /**
+   * @dev Allows the current owner to relinquish control of the contract.
+   * @notice Renouncing to ownership will leave the contract without an owner.
+   * It will not be possible to call the functions with the `onlyOwner`
+   * modifier anymore.
+   */
+  function renounceOwnership() public onlyOwner {
+    emit OwnershipRenounced(owner);
+    owner = address(0);
+  }
+
+  /**
+   * @dev Allows the current owner to transfer control of the contract to a newOwner.
+   * @param _newOwner The address to transfer ownership to.
+   */
+  function transferOwnership(address payable _newOwner) public onlyOwner {
+    _transferOwnership(_newOwner);
+  }
+
+  /**
+   * @dev Transfers control of the contract to a newOwner.
+   * @param _newOwner The address to transfer ownership to.
+   */
+  function _transferOwnership(address payable _newOwner) internal {
+    require(_newOwner != address(0));
+    emit OwnershipTransferred(owner, _newOwner);
+    owner = _newOwner;
+  }
+}
+
+/**
+ * @title SafeMath
+ * @dev Math operations with safety checks that revert on error
+ */
+library SafeMath {
+
+  /**
+  * @dev Multiplies two numbers, reverts on overflow.
+  */
+  function mul(uint256 _a, uint256 _b) internal pure returns (uint256) {
+    // Gas optimization: this is cheaper than requiring 'a' not being zero, but the
+    // benefit is lost if 'b' is also tested.
+    // See: https://github.com/OpenZeppelin/openzeppelin-solidity/pull/522
+    if (_a == 0) {
+      return 0;
+    }
+
+    uint256 c = _a * _b;
+    require(c / _a == _b);
+
+    return c;
+  }
+
+  /**
+  * @dev Integer division of two numbers truncating the quotient, reverts on division by zero.
+  */
+  function div(uint256 _a, uint256 _b) internal pure returns (uint256) {
+    require(_b > 0); // Solidity only automatically asserts when dividing by 0
+    uint256 c = _a / _b;
+    // assert(_a == _b * c + _a % _b); // There is no case in which this doesn't hold
+
+    return c;
+  }
+
+  /**
+  * @dev Subtracts two numbers, reverts on overflow (i.e. if subtrahend is greater than minuend).
+  */
+  function sub(uint256 _a, uint256 _b) internal pure returns (uint256) {
+    require(_b <= _a);
+    uint256 c = _a - _b;
+
+    return c;
+  }
+
+  /**
+  * @dev Adds two numbers, reverts on overflow.
+  */
+  function add(uint256 _a, uint256 _b) internal pure returns (uint256) {
+    uint256 c = _a + _b;
+    require(c >= _a);
+
+    return c;
+  }
+
+  /**
+  * @dev Divides two numbers and returns the remainder (unsigned integer modulo),
+  * reverts when dividing by zero.
+  */
+  function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+    require(b != 0);
+    return a % b;
+  }
+}
+
+/**
+ * @title ERC20 interface
+ * @dev see https://github.com/ethereum/EIPs/issues/20
+ */
+contract ERC20 {
+  function totalSupply() public view returns (uint256);
+
+  function balanceOf(address _who) public view returns (uint256);
+
+  function allowance(address _owner, address _spender)
+    public view returns (uint256);
+
+  function transfer(address _to, uint256 _value) public returns (bool);
+
+  function approve(address _spender, uint256 _value)
+    public returns (bool);
+
+  function transferFrom(address _from, address _to, uint256 _value)
+    public returns (bool);
+
+  function decimals() public view returns (uint256);
+
+  event Transfer(
+    address indexed from,
+    address indexed to,
+    uint256 value
+  );
+
+  event Approval(
+    address indexed owner,
+    address indexed spender,
+    uint256 value
+  );
+}
+
+library ERC20SafeTransfer {
+    function safeTransfer(address _tokenAddress, address _to, uint256 _value) internal returns (bool success) {
+        (success,) = (false, bytes(msg.data));
+	 _tokenAddress.call(abi.encodeWithSignature("transfer(address,uint256)", _to, _value));	//inject UNHANDLED EXCEPTION
+
+        require(success, "Transfer failed");
+
+        return fetchReturnData();
+    }
+
+    function safeTransferFrom(address _tokenAddress, address _from, address _to, uint256 _value) internal returns (bool success) {
+        (success,) = (false, bytes(msg.data));
+	 _tokenAddress.call(abi.encodeWithSignature("transferFrom(address,address,uint256)", _from, _to, _value));	//inject UNHANDLED EXCEPTION
+
+        require(success, "Transfer From failed");
+
+        return fetchReturnData();
+    }
+
+    function safeApprove(address _tokenAddress, address _spender, uint256 _value) internal returns (bool success) {
+        (success,) = (false, bytes(msg.data));
+	 _tokenAddress.call(abi.encodeWithSignature("approve(address,uint256)", _spender, _value));	//inject UNHANDLED EXCEPTION
+
+        require(success,  "Approve failed");
+
+        return fetchReturnData();
+    }
+
+    function fetchReturnData() internal pure returns (bool success){
+        assembly {
+            switch returndatasize()
+            case 0 {
+                success := 1
+            }
+            case 32 {
+                returndatacopy(0, 0, 32)
+                success := mload(0)
+            }
+            default {
+                revert(0, 0)
+            }
+        }
+    }
+
+}
+
+/*
+    Modified Util contract as used by Kyber Network
+*/
+
+library Utils {
+
+    uint256 constant internal PRECISION = (10**18);
+    uint256 constant internal MAX_QTY   = (10**28); // 10B tokens
+    uint256 constant internal MAX_RATE  = (PRECISION * 10**6); // up to 1M tokens per ETH
+    uint256 constant internal MAX_DECIMALS = 18;
+    uint256 constant internal ETH_DECIMALS = 18;
+    uint256 constant internal MAX_UINT = 2**256-1;
+    address constant internal ETH_ADDRESS = address(0x0);
+
+    // Currently constants can't be accessed from other contracts, so providing functions to do that here
+    function precision() internal pure returns (uint256) { return PRECISION; }
+    function max_qty() internal pure returns (uint256) { return MAX_QTY; }
+    function max_rate() internal pure returns (uint256) { return MAX_RATE; }
+    function max_decimals() internal pure returns (uint256) { return MAX_DECIMALS; }
+    function eth_decimals() internal pure returns (uint256) { return ETH_DECIMALS; }
+    function max_uint() internal pure returns (uint256) { return MAX_UINT; }
+    function eth_address() internal pure returns (address) { return ETH_ADDRESS; }
+
+    /// @notice Retrieve the number of decimals used for a given ERC20 token
+    /// @dev As decimals are an optional feature in ERC20, this contract uses `call` to
+    /// ensure that an exception doesn't cause transaction failure
+    /// @param token the token for which we should retrieve the decimals
+    /// @return decimals the number of decimals in the given token
+    function getDecimals(address token)
+        internal
+        returns (uint256 decimals)
+    {
+        bytes4 functionSig = bytes4(keccak256("decimals()"));
+
+        /// @dev Using assembly due to issues with current solidity `address.call()`
+        /// implementation: https://github.com/ethereum/solidity/issues/2884
+        assembly {
+            // Pointer to next free memory slot
+            let ptr := mload(0x40)
+            // Store functionSig variable at ptr
+            mstore(ptr,functionSig)
+            let functionSigLength := 0x04
+            let wordLength := 0x20
+
+            let success := call(
+                                5000, // Amount of gas
+                                token, // Address to call
+                                0, // ether to send
+                                ptr, // ptr to input data
+                                functionSigLength, // size of data
+                                ptr, // where to store output data (overwrite input)
+                                wordLength // size of output data (32 bytes)
+                               )
+
+            switch success
+            case 0 {
+                decimals := 0 // If the token doesn't implement `decimals()`, return 0 as default
+            }
+            case 1 {
+                decimals := mload(ptr) // Set decimals to return data from call
+            }
+            mstore(0x40,add(ptr,0x04)) // Reset the free memory pointer to the next known free location
+        }
+    }
+
+    /// @dev Checks that a given address has its token allowance and balance set above the given amount
+    /// @param tokenOwner the address which should have custody of the token
+    /// @param tokenAddress the address of the token to check
+    /// @param tokenAmount the amount of the token which should be set
+    /// @param addressToAllow the address which should be allowed to transfer the token
+    /// @return bool true if the allowance and balance is set, false if not
+    function tokenAllowanceAndBalanceSet(
+        address tokenOwner,
+        address tokenAddress,
+        uint256 tokenAmount,
+        address addressToAllow
+    )
+        internal
+        view
+        returns (bool)
+    {
+        return (
+            ERC20(tokenAddress).allowance(tokenOwner, addressToAllow) >= tokenAmount &&
+            ERC20(tokenAddress).balanceOf(tokenOwner) >= tokenAmount
+        );
+    }
+
+    function calcDstQty(uint srcQty, uint srcDecimals, uint dstDecimals, uint rate) internal pure returns (uint) {
+        if (dstDecimals >= srcDecimals) {
+            require((dstDecimals - srcDecimals) <= MAX_DECIMALS);
+            return (srcQty * rate * (10**(dstDecimals - srcDecimals))) / PRECISION;
+        } else {
+            require((srcDecimals - dstDecimals) <= MAX_DECIMALS);
+            return (srcQty * rate) / (PRECISION * (10**(srcDecimals - dstDecimals)));
+        }
+    }
+
+    function calcSrcQty(uint dstQty, uint srcDecimals, uint dstDecimals, uint rate) internal pure returns (uint) {
+
+        //source quantity is rounded up. to avoid dest quantity being too low.
+        uint numerator;
+        uint denominator;
+        if (srcDecimals >= dstDecimals) {
+            require((srcDecimals - dstDecimals) <= MAX_DECIMALS);
+            numerator = (PRECISION * dstQty * (10**(srcDecimals - dstDecimals)));
+            denominator = rate;
+        } else {
+            require((dstDecimals - srcDecimals) <= MAX_DECIMALS);
+            numerator = (PRECISION * dstQty);
+            denominator = (rate * (10**(dstDecimals - srcDecimals)));
+        }
+        return (numerator + denominator - 1) / denominator; //avoid rounding down errors
+    }
+
+    function calcDestAmount(ERC20 src, ERC20 dest, uint srcAmount, uint rate) internal returns (uint) {
+        return calcDstQty(srcAmount, getDecimals(address(src)), getDecimals(address(dest)), rate);
+    }
+
+    function calcSrcAmount(ERC20 src, ERC20 dest, uint destAmount, uint rate) internal returns (uint) {
+        return calcSrcQty(destAmount, getDecimals(address(src)), getDecimals(address(dest)), rate);
+    }
+
+    function calcRateFromQty(uint srcAmount, uint destAmount, uint srcDecimals, uint dstDecimals)
+        internal pure returns (uint)
+    {
+        require(srcAmount <= MAX_QTY);
+        require(destAmount <= MAX_QTY);
+
+        if (dstDecimals >= srcDecimals) {
+            require((dstDecimals - srcDecimals) <= MAX_DECIMALS);
+            return (destAmount * PRECISION / ((10 ** (dstDecimals - srcDecimals)) * srcAmount));
+        } else {
+            require((srcDecimals - dstDecimals) <= MAX_DECIMALS);
+            return (destAmount * PRECISION * (10 ** (srcDecimals - dstDecimals)) / srcAmount);
+        }
+    }
+
+    /// @notice Bringing this in from the Math library as we've run out of space in TotlePrimary (see EIP-170)
+    function min(uint256 a, uint256 b) internal pure returns (uint256) {
+        return a < b ? a : b;
+    }
+}
+
+contract Partner {
+
+    address payable public partnerBeneficiary;
+    uint256 public partnerPercentage; //This is out of 1 ETH, e.g. 0.5 ETH is 50% of the fee
+
+    uint256 public companyPercentage;
+    address payable public companyBeneficiary;
+
+    event LogPayout(
+        address token,
+        uint256 partnerAmount,
+        uint256 companyAmount
+    );
+
+    function init(
+        address payable _companyBeneficiary,
+        uint256 _companyPercentage,
+        address payable _partnerBeneficiary,
+        uint256 _partnerPercentage
+    ) public {
+        require(companyBeneficiary == address(0x0) && partnerBeneficiary == address(0x0));
+        companyBeneficiary = _companyBeneficiary;
+        companyPercentage = _companyPercentage;
+        partnerBeneficiary = _partnerBeneficiary;
+        partnerPercentage = _partnerPercentage;
+    }
+
+    function payout(
+        address[] memory tokens
+    ) public {
+        // Payout both the partner and the company at the same time
+        for(uint256 index = 0; index<tokens.length; index++){
+            uint256 balance = tokens[index] == Utils.eth_address()? address(this).balance : ERC20(tokens[index]).balanceOf(address(this));
+            uint256 partnerAmount = SafeMath.div(SafeMath.mul(balance, partnerPercentage), getTotalFeePercentage());
+            uint256 companyAmount = balance - partnerAmount;
+            if(tokens[index] == Utils.eth_address()){
+                partnerBeneficiary.transfer(partnerAmount);
+                companyBeneficiary.transfer(companyAmount);
+            } else {
+                ERC20SafeTransfer.safeTransfer(tokens[index], partnerBeneficiary, partnerAmount);
+                ERC20SafeTransfer.safeTransfer(tokens[index], companyBeneficiary, companyAmount);
+            }
+        }
+    }
+
+    function getTotalFeePercentage() public view returns (uint256){
+        return partnerPercentage + companyPercentage;
+    }
+
+    function() external payable {
+
+    }
+}
+
+contract PartnerRegistry is Ownable {
+
+    address target;
+    mapping(address => bool) partnerContracts;
+    address payable public companyBeneficiary;
+    uint256 public companyPercentage;
+
+    event PartnerRegistered(address indexed creator, address indexed beneficiary, address partnerContract);
+
+
+    constructor(address _target, address payable _companyBeneficiary, uint256 _companyPercentage) public {
+        target = _target;
+        companyBeneficiary = _companyBeneficiary;
+        companyPercentage = _companyPercentage;
+    }
+
+    function registerPartner(address payable partnerBeneficiary, uint256 partnerPercentage) external {
+        Partner newPartner = Partner(createClone());
+        newPartner.init(companyBeneficiary, companyPercentage, partnerBeneficiary, partnerPercentage);
+        partnerContracts[address(newPartner)] = true;
+        emit PartnerRegistered(address(msg.sender), partnerBeneficiary, address(newPartner));
+    }
+
+    function overrideRegisterPartner(
+        address payable _companyBeneficiary,
+        uint256 _companyPercentage,
+        address payable partnerBeneficiary,
+        uint256 partnerPercentage
+    ) external onlyOwner {
+        Partner newPartner = Partner(createClone());
+        newPartner.init(_companyBeneficiary, _companyPercentage, partnerBeneficiary, partnerPercentage);
+        partnerContracts[address(newPartner)] = true;
+        emit PartnerRegistered(address(msg.sender), partnerBeneficiary, address(newPartner));
+    }
+
+    function deletePartner(address _partnerAddress) public onlyOwner {
+        partnerContracts[_partnerAddress] = false;
+    }
+
+    function createClone() internal returns (address payable result) {
+        bytes20 targetBytes = bytes20(target);
+        assembly {
+            let clone := mload(0x40)
+            mstore(clone, 0x3d602d80600a3d3981f3363d3d373d3d3d363d73000000000000000000000000)
+            mstore(add(clone, 0x14), targetBytes)
+            mstore(add(clone, 0x28), 0x5af43d82803e903d91602b57fd5bf30000000000000000000000000000000000)
+            result := create(0, clone, 0x37)
+        }
+    }
+
+    function isValidPartner(address partnerContract) public view returns(bool) {
+        return partnerContracts[partnerContract];
+    }
+
+    function updateCompanyInfo(address payable newCompanyBeneficiary, uint256 newCompanyPercentage) public onlyOwner {
+        companyBeneficiary = newCompanyBeneficiary;
+        companyPercentage = newCompanyPercentage;
+    }
+} 
+
+Vulnerability Detection:
+#[M] #Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks
+Location: contract Partner - function payout - partnerBeneficiary.transfer(partnerAmount);
+Analysis:
+1. The `payout` function contains a `transfer()` function, which is an external call, meeting the [Base] level of 'Reentrancy Attacks'.
+2. The `payout` function also contains a `transfer()` function after the balance is calculated, which meets the [S] level of 'Reentrancy Attacks'.
+3. The `payout` function does not have a reentrancy lock, meeting the [M] level of 'Reentrancy Attacks'.
+4. The `payout` function does not contain a `selfdestruct()` function, but the `Partner` contract does not have any protection against `selfdestruct()` either, meeting the [M] level of 'Unprotected SELFDESTRUCT Instruction'.
+
+#[S] #Exception Handling
+Location: contract ERC20SafeTransfer - function safeTransfer - _tokenAddress.call(abi.encodeWithSignature("transfer(address,uint256)", _to, _value));
+Analysis:
+1. The `safeTransfer` function contains a `call()` function, which is an external call, meeting the [Base] level of 'Exception Handling'.
+2. The return value of the `call()` function is not stored in a variable that is in the `require()` function or the `assert()` function or in a conditional statement, meeting the [S] level of 'Exception Handling'.
+
+#[M] #Unexpected Ether balance
+Location: contract Partner - function payout - uint256 balance = tokens[index] == Utils.eth_address()? address(this).balance : ERC20(tokens[index]).balanceOf(address(this));
+Analysis:
+1. The `payout` function contains a strict-equal operator "==" and one side of the strict-equal operator "==" is `address(this).balance`, meeting the [S] level of 'Unexpected Ether balance'.
+2. The `payout` function also contains a transfer operation after the balance is calculated, meeting the [M] level of 'Unexpected Ether balance'.
+
+#[Q] #Delegatecall to Untrusted Callee
+Location: contract PartnerRegistry - function createClone - result := create(0, clone, 0x37)
+Analysis:
+1. The `createClone` function contains a `create()` function, which can create a new contract, meeting the [S] level of 'Delegatecall to Untrusted Callee'.
+2. The `createClone` function creates a new contract using the `target` variable, which can be set by the contract owner, meeting the [M] level of 'Delegatecall to Untrusted Callee'.
+3. The `createClone` function creates a new contract using the `target` variable, which can be set by the contract owner, and the new contract can be called by anyone, meeting the [Q] level of 'Delegatecall to Untrusted Callee'.
+
+#[Q] #Gas Problem
+Location: contract Partner - function payout - for(uint256 index = 0; index<tokens.length; index++){
+Analysis:
+1. The `payout` function contains a `for` loop, meeting the [Base] level of 'Gas Problem'.
+2. The `for` loop iterates over the `tokens` array, which can have a variable length, meeting the [S] level of 'Gas Problem'.
+3. The `for` loop does not have an upper limit on the number of elements in the `tokens` array, meeting the [Q] level of 'Gas Problem'. 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: #[M] #Reentrancy Attacks
+Location: contract Partner - function payout - partnerBeneficiary.transfer(partnerAmount);
+Analysis: 
+1. The `payout` function contains a `transfer()` function, which is an external call, meeting the [Base] level of 'Reentrancy Attacks'.
+2. The `payout` function also contains a `transfer()` function after the balance is calculated, which meets the [S] level of 'Reentrancy Attacks'.
+3. The `payout` function does not have a reentrancy lock, meeting the [M] level of 'Reentrancy Attacks'.
+
+#[S] #Exception Handling
+Location: contract ERC20SafeTransfer - function safeTransfer - _tokenAddress.call(abi.encodeWithSignature("transfer(address,uint256)", _to, _value));
+Analysis: 
+1. The `safeTransfer` function contains a `call()` function, which is an external call, meeting the [Base] level of 'Exception Handling'.
+2. The return value of the `call()` function is not stored in a variable that is in the `require()` function or the `assert()` function or in a conditional statement, meeting the [S] level of 'Exception Handling'.
+
+#[Q] #Delegatecall to Untrusted Callee
+Location: contract PartnerRegistry - function createClone - result := create(0, clone, 0x37)
+Analysis: 
+1. The `createClone` function contains a `create()` function, which can create a new contract, meeting the [S] level of 'Delegatecall to Untrusted Callee'.
+2. The `createClone` function creates a new contract using the `target` variable, which can be set by the contract owner, meeting the [M] level of 'Delegatecall to Untrusted Callee'.
+3. The `createClone` function creates a new contract using the `target` variable, which can be set by the contract owner, and the new contract can be called by anyone, meeting the [Q] level of 'Delegatecall to Untrusted Callee'.
+
+#[Q] #Gas Problem
+Location: contract Partner - function payout - for(uint256 index = 0; index<tokens.length; index++){
+Analysis: 
+1. The `payout` function contains a `for` loop, meeting the [Base] level of 'Gas Problem'.
+2. The `for` loop iterates over the `tokens` array, which can have a variable length, meeting the [S] level of 'Gas Problem'.
+3. The `for` loop does not have an upper limit on the number of elements in the `tokens` array, meeting the [Q] level of 'Gas Problem'. 
+
+Note: The Unprotected SELFDESTRUCT Instruction and Unexpected Ether balance vulnerabilities were removed because they do not exist in the contract or are incorrect based on the provided notes. The Assert Violation and Hash Collisions With Multiple Variable Length Arguments vulnerabilities were also removed because they do not exist in the contract.[39m
+
+['#[M] ', '#Reentrancy Attacks', '#[S] ', '#Exception Handling', '#[Q] ', '#Delegatecall to Untrusted Callee', '#[Q] ', '#Gas Problem']
+[31mLLM Response: ['[Q]', 'Delegatecall to Untrusted Callee', 'Reentrancy Attacks', 'Exception Handling', 'Gas Problem', '[M]', '[S]'][39m
+

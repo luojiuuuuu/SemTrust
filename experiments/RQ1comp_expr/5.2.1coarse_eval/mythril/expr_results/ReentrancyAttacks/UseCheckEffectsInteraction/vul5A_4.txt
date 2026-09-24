@@ -1,0 +1,166 @@
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: InkPublicPresale
+Function name: withdrawEther(address)
+PC address: 7868
+Estimated Gas Usage: 3919 - 38860
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5A_4.sol:339
+
+_to.call.value(this.balance)()
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: finalize(address), txdata: 0x4ef39b7500000000000000000000000040, decoded_data: ('0x4000000000000000000000000000000000000000',), value: 0x0
+Caller: [CREATOR], function: withdrawEther(address), txdata: 0xaf933b57dededededededededededededeadbeefdeadbeefdeadbeefdeadbeefdeadbeef, value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: InkPublicPresale
+Function name: withdrawEther(address)
+PC address: 7879
+Estimated Gas Usage: 3907 - 38848
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5A_4.sol:336
+
+function withdrawEther(address _to) public finalized onlyOwner {
+    require(_to != address(0));
+
+    assert(_to.call.value(this.balance)());
+  }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: finalize(address), txdata: 0x4ef39b7500000000000000000000000001, decoded_data: ('0x0100000000000000000000000000000000000000',), value: 0x0
+Caller: [CREATOR], function: withdrawEther(address), txdata: 0xaf933b5700000000000000000000000040, decoded_data: ('0x4000000000000000000000000000000000000000',), value: 0x0
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: InkPublicPresale
+Function name: withdrawXNK(address)
+PC address: 9776
+Estimated Gas Usage: 5768 - 76118
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5A_4.sol:333
+
+token.balanceOf(this)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: finalize(address), txdata: 0x4ef39b75dededededededededededededeadbeefdeadbeefdeadbeefdeadbeefdeadbeef, value: 0x0
+Caller: [CREATOR], function: withdrawXNK(address), txdata: 0xf604e6a600000000000000000000000002, decoded_data: ('0x0200000000000000000000000000000000000000',), value: 0x0
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: InkPublicPresale
+Function name: withdrawXNK(address)
+PC address: 9944
+Estimated Gas Usage: 5768 - 76118
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5A_4.sol:333
+
+token.transfer(_to, token.balanceOf(this))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: finalize(address), txdata: 0x4ef39b75dededededededededededededeadbeefdeadbeefdeadbeefdeadbeefdeadbeef, value: 0x0
+Caller: [CREATOR], function: withdrawXNK(address), txdata: 0xf604e6a600000000000000000000000002, decoded_data: ('0x0200000000000000000000000000000000000000',), value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: InkPublicPresale
+Function name: withdrawXNK(address)
+PC address: 9944
+Estimated Gas Usage: 5768 - 76118
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5A_4.sol:333
+
+token.transfer(_to, token.balanceOf(this))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: addContributor(address,uint256,uint256), txdata: 0xa311d1570000000000000000000000000000000000000000000001000000000000108080010101010102010102080101200110000008004020100101004040200040100005, decoded_data: ('0x0000000000000000000001000000000000108080', 454086624460474887629504952076532821832451461932135156547814743261101166592, 2261564242916331941866620800950935700259179388000792266395655937654553313280), value: 0x0
+Caller: [CREATOR], function: withdrawXNK(address), txdata: 0xf604e6a6a3a3a3a3a3a3a3a3a3a3a3a308, value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: InkPublicPresale
+Function name: withdrawXNK(address)
+PC address: 9972
+Estimated Gas Usage: 5754 - 76104
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5A_4.sol:329
+
+function withdrawXNK(address _to) public onlyOwner {
+    require(_to != address(0));
+
+    BasicToken token = BasicToken(tokenAddress);
+    assert(token.transfer(_to, token.balanceOf(this)));
+  }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: finalize(address), txdata: 0x4ef39b7500000000000000000000000004, decoded_data: ('0x0400000000000000000000000000000000000000',), value: 0x0
+Caller: [CREATOR], function: withdrawXNK(address), txdata: 0xf604e6a600000000000000000000000080, decoded_data: ('0x8000000000000000000000000000000000000000',), value: 0x0
+
+

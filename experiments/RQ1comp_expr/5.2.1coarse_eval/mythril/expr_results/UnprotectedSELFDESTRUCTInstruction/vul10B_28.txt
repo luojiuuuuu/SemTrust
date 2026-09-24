@@ -1,0 +1,357 @@
+==== Unprotected Selfdestruct ====
+SWC ID: 106
+Severity: High
+Contract: Destructible
+Function name: destruct()
+PC address: 432
+Estimated Gas Usage: 997 - 1422
+Any sender can cause the contract to self-destruct.
+Any sender can trigger execution of the SELFDESTRUCT instruction to destroy this contract account. Review the transaction trace generated for this issue and make sure that appropriate security controls are in place to prevent unrestricted access.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:201
+
+selfdestruct(grand_owner)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: destruct(), txdata: 0x2b68b9c6, value: 0x0
+
+==== Dependence on predictable environment variable ====
+SWC ID: 116
+Severity: Low
+Contract: EtherSmart
+Function name: fallback
+PC address: 5328
+Estimated Gas Usage: 42647 - 167724
+A control flow decision is made based on The block.timestamp environment variable.
+The block.timestamp environment variable is used to determine a control flow decision. Note that the values of variables like coinbase, gaslimit, block number and timestamp are predictable and can be manipulated by a malicious miner. Also keep in mind that attackers know hashes of earlier blocks. Don't use any of those environment variables as sources of randomness and be aware that use of these variables introduces a certain level of trust into miners.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:320
+
+if(pool_last_draw + 1 days < block.timestamp) {
+            _drawPool();
+        }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x40000000000000000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: unknown, txdata: 0x, decoded_data: , value: 0x16345785d8a0000
+
+==== Dependence on predictable environment variable ====
+SWC ID: 116
+Severity: Low
+Contract: Sync
+Function name: fallback
+PC address: 5948
+Estimated Gas Usage: 42647 - 167724
+A control flow decision is made based on The block.timestamp environment variable.
+The block.timestamp environment variable is used to determine a control flow decision. Note that the values of variables like coinbase, gaslimit, block number and timestamp are predictable and can be manipulated by a malicious miner. Also keep in mind that attackers know hashes of earlier blocks. Don't use any of those environment variables as sources of randomness and be aware that use of these variables introduces a certain level of trust into miners.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:320
+
+if(pool_last_draw + 1 days < block.timestamp) {
+            _drawPool();
+        }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x407ffc2845d23c1b, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: unknown, txdata: 0x, decoded_data: , value: 0x16345785d8a0000
+
+==== Unprotected Selfdestruct ====
+SWC ID: 106
+Severity: High
+Contract: EtherSmart
+Function name: destruct()
+PC address: 6387
+Estimated Gas Usage: 1065 - 1490
+Any sender can cause the contract to self-destruct.
+Any sender can trigger execution of the SELFDESTRUCT instruction to destroy this contract account. Review the transaction trace generated for this issue and make sure that appropriate security controls are in place to prevent unrestricted access.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:201
+
+selfdestruct(grand_owner)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: destruct(), txdata: 0x2b68b9c6, value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: Sync
+Function name: syncGlobal(uint40,uint256,uint256,uint256,address[])
+PC address: 7257
+Estimated Gas Usage: 30971 - 132576
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:573
+
+for(uint8 i = 0; i < pool_bonuses.length; i++) {
+            pool_top[i] = _pool_top[i];
+        }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: syncGlobal(uint40,uint256,uint256,uint256,address[]), txdata: 0x1e34611b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000010000010220004000008000030200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e, value: 0x0
+
+==== Unprotected Selfdestruct ====
+SWC ID: 106
+Severity: High
+Contract: Sync
+Function name: destruct()
+PC address: 7931
+Estimated Gas Usage: 1087 - 1512
+Any sender can cause the contract to self-destruct.
+Any sender can trigger execution of the SELFDESTRUCT instruction to destroy this contract account. Review the transaction trace generated for this issue and make sure that appropriate security controls are in place to prevent unrestricted access.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:201
+
+selfdestruct(grand_owner)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: destruct(), txdata: 0x2b68b9c6, value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: EtherSmart
+Function name: pool_bonuses(uint256)
+PC address: 9938
+Estimated Gas Usage: 1135 - 1230
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:227
+
+uint8[] public pool_bonuses
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: pool_bonuses(uint256), txdata: 0x6d5f6f110000008010000208200880048004010101080101800000000000000000000001, decoded_data: (3452558173326857162967374883533421226100264713930694123641576330625025,), value: 0x0
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: EtherSmart
+Function name: maxPayoutOf(uint256)
+PC address: 11609
+Estimated Gas Usage: 401 - 777
+The arithmetic operator can overflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:493
+
+_amount * 318
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: maxPayoutOf(uint256), txdata: 0x8959af3c01010101010100a8844800012141040cba009b04100542c02096400001380801, decoded_data: (454086624460062956021840534178634519705886632451058975716177421936830711809,), value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: EtherSmart
+Function name: cycles(uint256)
+PC address: 12326
+Estimated Gas Usage: 1112 - 1207
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:224
+
+uint256[] public cycles
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: cycles(uint256), txdata: 0xafbce3b90000000180081008401010408040010100808001800000000000000000000002, decoded_data: (40443236772636938140989212881159191913815874584091967120794724597762,), value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: EtherSmart
+Function name: ref_bonuses(uint256)
+PC address: 12359
+Estimated Gas Usage: 1134 - 1229
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:225
+
+uint8[] public ref_bonuses
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: ref_bonuses(uint256), txdata: 0xb7d9f0d20000000000000000000000000000010120808010084000000000000000000000, decoded_data: (87495770805962827994929717602985388802048,), value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: Sync
+Function name: pool_bonuses(uint256)
+PC address: 13412
+Estimated Gas Usage: 1090 - 1185
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:227
+
+uint8[] public pool_bonuses
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: pool_bonuses(uint256), txdata: 0x6d5f6f110100000000000000000000000000000000000000000000000000000000000002, decoded_data: (452312848583266388373324160190187140051835877600158453279131187530910662658,), value: 0x0
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: Sync
+Function name: maxPayoutOf(uint256)
+PC address: 15102
+Estimated Gas Usage: 445 - 821
+The arithmetic operator can overflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:493
+
+_amount * 318
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: maxPayoutOf(uint256), txdata: 0x8959af3c5c0388eb048c45020471cb8f0000000000000000000000000000000000000040, decoded_data: (41619027584424425897978722927599335898250324777876428553856466815129573392448,), value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: Sync
+Function name: cycles(uint256)
+PC address: 15819
+Estimated Gas Usage: 1134 - 1229
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:224
+
+uint256[] public cycles
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: cycles(uint256), txdata: 0xafbce3b94000001000080200000000000000000000000000000000000000000000000000, decoded_data: (28948022740691489753293713896909079377920886327939622286650810424948414218240,), value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: Sync
+Function name: ref_bonuses(uint256)
+PC address: 15854
+Estimated Gas Usage: 1089 - 1184
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_28.sol:225
+
+uint8[] public ref_bonuses
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: ref_bonuses(uint256), txdata: 0xb7d9f0d28000000000000000000000000000000000000000000000000000000000000001, decoded_data: (57896044618658097711785492504343953926634992332820282019728792003956564819969,), value: 0x0
+
+

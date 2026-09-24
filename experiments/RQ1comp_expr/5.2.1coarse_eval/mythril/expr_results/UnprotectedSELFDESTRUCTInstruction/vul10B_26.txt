@@ -1,0 +1,154 @@
+==== Unprotected Selfdestruct ====
+SWC ID: 106
+Severity: High
+Contract: UniswapV2Recipe
+Function name: die()
+PC address: 5524
+Estimated Gas Usage: 1220 - 1926
+Any sender can cause the contract to self-destruct.
+Any sender can trigger execution of the SELFDESTRUCT instruction to destroy this contract account. Review the transaction trace generated for this issue and make sure that appropriate security controls are in place to prevent unrestricted access.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_26.sol:476
+
+selfdestruct(_to)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: die(), txdata: 0x35f46994, value: 0x0
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: UniswapV2Recipe
+Function name: saveEth()
+PC address: 7162
+Estimated Gas Usage: 1011 - 35292
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_26.sol:480
+
+msg.sender.transfer(address(this).balance)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: saveToken(address), txdata: 0xe560ce9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c, value: 0x0
+Caller: [ATTACKER], function: saveEth(), txdata: 0x9528432b, value: 0x0
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: UniswapV2Recipe
+Function name: saveToken(address)
+PC address: 7589
+Estimated Gas Usage: 3638 - 72952
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_26.sol:485
+
+token.balanceOf(address(this))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x40000000000000000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: saveEth(), txdata: 0x9528432b, value: 0x0
+Caller: [ATTACKER], function: saveToken(address), txdata: 0xe560ce9c4343434343434343434343434343434343434343434343434343434343434343, value: 0x0
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: UniswapV2Recipe
+Function name: saveToken(address)
+PC address: 7753
+Estimated Gas Usage: 3638 - 72952
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_26.sol:485
+
+token.transfer(msg.sender, token.balanceOf(address(this)))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: saveToken(address), txdata: 0xe560ce9cdededededededededededededeadbeefdeadbeefdeadbeefdeadbeefdeadbeef, value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: UniswapV2Recipe
+Function name: saveToken(address)
+PC address: 7753
+Estimated Gas Usage: 3638 - 72952
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_26.sol:485
+
+token.transfer(msg.sender, token.balanceOf(address(this)))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: saveToken(address), txdata: 0xe560ce9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c, value: 0x0
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: UniswapV2Recipe
+Function name: saveToken(address)
+PC address: 7753
+Estimated Gas Usage: 3638 - 72952
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_26.sol:485
+
+token.transfer(msg.sender, token.balanceOf(address(this)))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: saveEth(), txdata: 0x9528432b, value: 0x0
+Caller: [ATTACKER], function: saveToken(address), txdata: 0xe560ce9c4343434343434343434343434343434343434343434343434343434343434343, value: 0x0
+
+

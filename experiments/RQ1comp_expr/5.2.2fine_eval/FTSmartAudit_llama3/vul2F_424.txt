@@ -1,0 +1,10 @@
+There are several vulnerabilities in the given Solidity code:    
+1. **Reentrancy**:  The `makeOldLucks` function calls the `giveBlockReward` function on the `luck` contract using `luck.call(bytes4(sha3("giveBlockReward()")))`. This is a reentrancy vulnerability because the `giveBlockReward` function is called without checking the return value. If the `giveBlockReward` function is not properly implemented, it could potentially call back into the `makeOldLucks` function, leading to an infinite loop. 
+2. **Unchecked Return Values**:  The `makeOldLucks` function does not check the return value of the `luck.call` function. This can lead to unexpected behavior if the `giveBlockReward` function does not return a value that is expected. 
+3. **Use of Deprecated Functions and Features**:  The use of `sha3` and `bytes4` is deprecated in newer versions of Solidity. It is recommended to use `keccak256` and `bytes32` instead. 
+4. **Potential Gas Limit Exceeding**:  The `makeOldLucks` function iterates `number` times, which can potentially exceed the gas limit if `number` is too large. This can lead to the transaction being reverted. 
+5. **Unprotected State Variable**:  The `luck` state variable is not protected by a modifier or access control, which means that any user can modify its value. This can lead to unexpected behavior if the contract is not intended to be modified by anyone other than the owner. 
+6. **Lack of Access Control**:  The `makeOldLucks` function is publicly accessible, which means that any user can call it. This can lead to unexpected behavior if the function is not intended to be called by anyone other than the owner. 
+7. **Use of `address` for Storage**:  The `luck` state variable is declared as `address`, which is not suitable for storing a contract address. It should be declared as `address` or `contract` depending on the type of contract being stored. 
+8. **Missing Function Documentation**:  The `makeOldLucks` function is missing documentation, which can make it difficult for others to understand its purpose and behavior. 
+9. **Unused State Variable

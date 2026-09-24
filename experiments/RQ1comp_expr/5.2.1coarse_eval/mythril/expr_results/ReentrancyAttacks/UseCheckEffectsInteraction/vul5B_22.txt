@@ -1,0 +1,1310 @@
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: TrustlessOTC
+Function name: cancelTrade(uint256)
+PC address: 2128
+Estimated Gas Usage: 1086 - 1181
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:423
+
+function cancelTrade(uint tradeID) public returns (bool) {
+        TradeOffer storage o = offers[tradeID];
+        require(msg.sender == o.creator);
+        if (o.tokenFrom == address(0)) {
+          msg.sender.transfer(o.amountFrom);
+        } else {
+          IERC20(o.tokenFrom).safeTransfer(o.creator, o.amountFrom);
+        }
+        o.tokenFrom.call.value(1)("");	//injected REENTRANCY
+balanceTracker[o.tokenFrom] -= o.amountFrom;
+        o.active = false;
+        emit OfferCancelled(tradeID);
+        return true;
+    }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: cancelTrade(uint256), txdata: 0x09ec6cc7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7, decoded_data: (90363238267552638781531866732270171226669517444950871544517879284606716856263,), value: 0x0
+
+==== Transaction Order Dependence ====
+SWC ID: 114
+Severity: Medium
+Contract: TrustlessOTC
+Function name: cancelTrade(uint256)
+PC address: 2380
+Estimated Gas Usage: 20954 - 132362
+The value of the call is dependent on balance or storage write
+This can lead to race conditions. An attacker may be able to run a transaction after our transaction which can change the value of the call
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:427
+
+msg.sender.transfer(o.amountFrom)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x52000000000401180, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008000002000000200002010000000202100008000000000000000000000000000000000000000000000000000000000000000080202040000104400120808002040140800408080080208002202001201010020000000000000000000000000108800440018040080480081080024001080108, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0008000002000000200002010000000202100008', 0, 57952806306051108211667954194768450479262653960039424460095786245500615790594, '0x0108800440018040080480081080024001080108'), value: 0x0
+Caller: [ATTACKER], function: cancelTrade(uint256), txdata: 0x09ec6cc70000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: TrustlessOTC
+Function name: cancelTrade(uint256)
+PC address: 2611
+Estimated Gas Usage: 20954 - 132362
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:431
+
+o.tokenFrom.call.value(1)("")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x28134800000000000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x40200100040008, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000008008104000010104000402010001000080408001000000000000000000000000000000000000000000000000000000000000000001800001408010020000010200000820000002000000010200804002000100000000000000000000000000008001012004010080000201040100010200000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x8008104000010104000402010001000080408001', 0, 678469306627514785895476568653201920919459812290598999930137799310864089088, '0x8001012004010080000201040100010200000000'), value: 0x0
+Caller: [SOMEGUY], function: cancelTrade(uint256), txdata: 0x09ec6cc70000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== Unchecked return value from external call. ====
+SWC ID: 104
+Severity: Medium
+Contract: TrustlessOTC
+Function name: cancelTrade(uint256)
+PC address: 2611
+Estimated Gas Usage: 20954 - 132362
+The return value of a message call is not checked.
+External calls return a boolean value. If the callee halts with an exception, 'false' is returned and execution continues in the caller. The caller should check whether an exception happened and react accordingly to avoid unexpected behavior. For example it is often desirable to wrap external calls in require() so the transaction is reverted if the call fails.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:431
+
+o.tokenFrom.call.value(1)("")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x42000000000000000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000004001022002041000080020081040010840100401000000000000000000000000000000000000000000000000000000000000000002000008101002000200040100040080040180011020400020402004100220020000000000000000000000000401040801800001081000041000014020010000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x4001022002041000080020081040010840100401', 0, 904625914537688012803096362379330334039078198276029071675555380031014445058, '0x0401040801800001081000041000014020010000'), value: 0x0
+Caller: [SOMEGUY], function: cancelTrade(uint256), txdata: 0x09ec6cc70000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: cancelTrade(uint256)
+PC address: 2672
+Estimated Gas Usage: 20954 - 132362
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:432
+
+o.amountFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x4090600080000f740, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x40500014000000040, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000004000000000000000000000010800010000000000000000000000000204104002011001800080208000040110104002, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0100000000000000000000000000000000000000', 0, 24519928653854221734065859433351175906125777720025022465, '0x0204104002011001800080208000040110104002'), value: 0x0
+Caller: [SOMEGUY], function: cancelTrade(uint256), txdata: 0x09ec6cc70000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: cancelTrade(uint256)
+PC address: 2684
+Estimated Gas Usage: 20954 - 132362
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:432
+
+o.tokenFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x4090600080000f740, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x40500014000000040, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000004000000000000000000000010800010000000000000000000000000204104002011001800080208000040110104002, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0100000000000000000000000000000000000000', 0, 24519928653854221734065859433351175906125777720025022465, '0x0204104002011001800080208000040110104002'), value: 0x0
+Caller: [SOMEGUY], function: cancelTrade(uint256), txdata: 0x09ec6cc70000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: cancelTrade(uint256)
+PC address: 2776
+Estimated Gas Usage: 20954 - 132362
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:432
+
+balanceTracker[o.tokenFrom] -= o.amountFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x4090600080000f740, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x40500014000000040, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000004000000000000000000000010800010000000000000000000000000204104002011001800080208000040110104002, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0100000000000000000000000000000000000000', 0, 24519928653854221734065859433351175906125777720025022465, '0x0204104002011001800080208000040110104002'), value: 0x0
+Caller: [SOMEGUY], function: cancelTrade(uint256), txdata: 0x09ec6cc70000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: cancelTrade(uint256)
+PC address: 2783
+Estimated Gas Usage: 20954 - 132362
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:432
+
+balanceTracker[o.tokenFrom] -= o.amountFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x4090600080000f740, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x40500014000000040, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000004000000000000000000000010800010000000000000000000000000204104002011001800080208000040110104002, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0100000000000000000000000000000000000000', 0, 24519928653854221734065859433351175906125777720025022465, '0x0204104002011001800080208000040110104002'), value: 0x0
+Caller: [SOMEGUY], function: cancelTrade(uint256), txdata: 0x09ec6cc70000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: cancelTrade(uint256)
+PC address: 2798
+Estimated Gas Usage: 20954 - 132362
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:433
+
+o.active = false
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x4090600080000f740, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x40500014000000040, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000004000000000000000000000010800010000000000000000000000000204104002011001800080208000040110104002, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0100000000000000000000000000000000000000', 0, 24519928653854221734065859433351175906125777720025022465, '0x0204104002011001800080208000040110104002'), value: 0x0
+Caller: [SOMEGUY], function: cancelTrade(uint256), txdata: 0x09ec6cc70000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: cancelTrade(uint256)
+PC address: 2812
+Estimated Gas Usage: 20954 - 132362
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:433
+
+o.active = false
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x4090600080000f740, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x40500014000000040, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000004000000000000000000000010800010000000000000000000000000204104002011001800080208000040110104002, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0100000000000000000000000000000000000000', 0, 24519928653854221734065859433351175906125777720025022465, '0x0204104002011001800080208000040110104002'), value: 0x0
+Caller: [SOMEGUY], function: cancelTrade(uint256), txdata: 0x09ec6cc70000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: TrustlessOTC
+Function name: reclaimToken(address)
+PC address: 4489
+Estimated Gas Usage: 4807 - 74170
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:497
+
+msg.sender.transfer(excess)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: reclaimToken(address), txdata: 0x17ffc3200000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000',), value: 0x0
+
+==== Transaction Order Dependence ====
+SWC ID: 114
+Severity: Medium
+Contract: TrustlessOTC
+Function name: reclaimToken(address)
+PC address: 4489
+Estimated Gas Usage: 4807 - 74170
+The value of the call is dependent on balance or storage write
+This can lead to race conditions. An attacker may be able to run a transaction after our transaction which can change the value of the call
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:497
+
+msg.sender.transfer(excess)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: transferOwnership(address), txdata: 0xf2fde38b000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef, decoded_data: ('0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef',), value: 0x0
+Caller: [ATTACKER], function: reclaimToken(address), txdata: 0x17ffc3200000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000',), value: 0x0
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: TrustlessOTC
+Function name: reclaimToken(address)
+PC address: 4489
+Estimated Gas Usage: 4807 - 74170
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:497
+
+msg.sender.transfer(excess)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x1254a421d0f2a41dc, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: transferOwnership(address), txdata: 0xf2fde38b000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef, decoded_data: ('0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef',), value: 0x0
+Caller: [ATTACKER], function: reclaimToken(address), txdata: 0x17ffc3200000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000',), value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: TrustlessOTC
+Function name: tradeTracker(address,uint256)
+PC address: 4599
+Estimated Gas Usage: 1175 - 1460
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:368
+
+mapping(address => uint[]) public tradeTracker
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: tradeTracker(address,uint256), txdata: 0x2b4c1fdc00000000000000000000000000028008000880000001008080000000200200104040400240200004084010020400000280002080040202020220010210081000, decoded_data: ('0x0002800800088000000100808000000020020010', 29061542293914104111926684645130299307834660060201618533761597219760050278400), value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: TrustlessOTC
+Function name: getOfferDetails(uint256)
+PC address: 4649
+Estimated Gas Usage: 1128 - 1223
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:467
+
+function getOfferDetails(uint tradeID) external view returns (
+        address _tokenFrom,
+        address _tokenTo,
+        uint256 _amountFrom,
+        uint256 _amountTo,
+        address _creator,
+        uint256 _fee,
+        bool _active,
+        bool _completed
+    ) {
+        TradeOffer storage o = offers[tradeID];
+        _tokenFrom = o.tokenFrom;
+        _tokenTo = o.tokenTo;
+        _amountFrom = o.amountFrom;
+        _amountTo = o.amountTo;
+        _creator = o.creator;
+        _fee = o.amountFrom.mul(feeBasisPoints).div(10000);
+        _active = o.active;
+        _completed = o.completed;
+    }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: getOfferDetails(uint256), txdata: 0x4fb64be20000000000000000000000000000000040100020800120000010000040100200, decoded_data: (85153671054887814863042681647911666176,), value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 4913
+Estimated Gas Usage: 1105 - 1200
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:438
+
+function take(uint tradeID) public payable returns (bool) {
+        TradeOffer storage o = offers[tradeID];
+        require(o.optionalTaker == msg.sender || o.optionalTaker == address(0));
+        require(o.active == true);
+        o.active = false;
+        o.tokenFrom.call.value(1)("");	//injected REENTRANCY
+balanceTracker[o.tokenFrom] = balanceTracker[o.tokenFrom].sub(o.amountFrom);
+        uint256 fee = o.amountFrom.mul(feeBasisPoints).div(10000);
+        feeTracker[o.tokenFrom] = feeTracker[o.tokenFrom].add(fee);
+        tradeTracker[msg.sender].push(tradeID);
+
+        if (o.tokenFrom == address(0)) {
+            msg.sender.transfer(o.amountFrom.sub(fee));
+        } else {
+          IERC20(o.tokenFrom).safeTransfer(msg.sender, o.amountFrom.sub(fee));
+        }
+
+        if (o.tokenTo == address(0)) {
+            require(msg.value == o.amountTo);
+            o.creator.transfer(msg.value);
+        } else {
+            require(msg.value == 0);
+            IERC20(o.tokenTo).safeTransferFrom(msg.sender, o.creator, o.amountTo);
+        }
+        o.completed = true;
+        emit OfferTaken(tradeID);
+        return true;
+    }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc44040404040404040404040400100004004024008408002404040000400204000, decoded_data: (29061543965444064733758992315544885474593836591635664125996248074563226714112,), value: 0x0
+
+==== Unchecked return value from external call. ====
+SWC ID: 104
+Severity: Medium
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5263
+Estimated Gas Usage: 53789 - 282878
+The return value of a message call is not checked.
+External calls return a boolean value. If the callee halts with an exception, 'false' is returned and execution continues in the caller. The caller should check whether an exception happened and react accordingly to avoid unexpected behavior. For example it is often desirable to wrap external calls in require() so the transaction is reverted if the call fails.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:443
+
+o.tokenFrom.call.value(1)("")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x40000408800000000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x80000000000105, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [CREATOR], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5327
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:444
+
+o.amountFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5339
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:444
+
+o.tokenFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5427
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:444
+
+balanceTracker[o.tokenFrom]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5453
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:444
+
+o.tokenFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5543
+Estimated Gas Usage: 53789 - 282878
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:444
+
+balanceTracker[o.tokenFrom] = balanceTracker[o.tokenFrom].sub(o.amountFrom)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5558
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:445
+
+feeBasisPoints
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5563
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:445
+
+o.amountFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5609
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:446
+
+o.tokenFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5697
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:446
+
+feeTracker[o.tokenFrom]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5723
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:446
+
+o.tokenFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5813
+Estimated Gas Usage: 53789 - 282878
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:446
+
+feeTracker[o.tokenFrom] = feeTracker[o.tokenFrom].add(fee)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5884
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5888
+Estimated Gas Usage: 53789 - 282878
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5918
+Estimated Gas Usage: 53789 - 282878
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:447
+
+tradeTracker[msg.sender].push(tradeID)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 5951
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:449
+
+o.tokenFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6043
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:450
+
+o.amountFrom
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6078
+Estimated Gas Usage: 53789 - 282878
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:450
+
+msg.sender.transfer(o.amountFrom.sub(fee))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x39c9b0821c010a669, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6078
+Estimated Gas Usage: 53789 - 282878
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:450
+
+msg.sender.transfer(o.amountFrom.sub(fee))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== Transaction Order Dependence ====
+SWC ID: 114
+Severity: Medium
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6078
+Estimated Gas Usage: 53789 - 282878
+The value of the call is dependent on balance or storage write
+This can lead to race conditions. An attacker may be able to run a transaction after our transaction which can change the value of the call
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:450
+
+msg.sender.transfer(o.amountFrom.sub(fee))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x8227a61080000001, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0xba7636d200007c49, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [ATTACKER], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6240
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:455
+
+o.tokenTo
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6302
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:456
+
+o.amountTo
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6323
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:457
+
+o.creator
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6399
+Estimated Gas Usage: 53789 - 282878
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:457
+
+o.creator.transfer(msg.value)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6454
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:460
+
+o.creator
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6488
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:460
+
+o.amountTo
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6496
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:460
+
+o.tokenTo
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6578
+Estimated Gas Usage: 53789 - 282878
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:462
+
+o.completed = true
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: take(uint256)
+PC address: 6592
+Estimated Gas Usage: 53789 - 282878
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:462
+
+o.completed = true
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x22, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: initiateTrade(address,address,uint256,uint256,address), txdata: 0x0adbf74300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000', 0, 0, '0x0000000000000000000000000000000000000000'), value: 0x0
+Caller: [SOMEGUY], function: take(uint256), txdata: 0x4fd9efc40000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0,), value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: TrustlessOTC
+Function name: offers(uint256)
+PC address: 6897
+Estimated Gas Usage: 1101 - 1196
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:392
+
+TradeOffer[] public offers
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: offers(uint256), txdata: 0x8a72ea6a0000000000000000000000000000400040000000800040200000200100002080, decoded_data: (5575271370224425634383874294731949756915840,), value: 0x0
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: TrustlessOTC
+Function name: reclaimToken(address)
+PC address: 9088
+Estimated Gas Usage: 7346 - 79435
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:279
+
+address(token).call(data)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: reclaimToken(address), txdata: 0x17ffc320dededededededededededededeadbeefdeadbeefdeadbeefdeadbeefdeadbeef, value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: TrustlessOTC
+Function name: reclaimToken(address)
+PC address: 9088
+Estimated Gas Usage: 7346 - 79435
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_22.sol:279
+
+address(token).call(data)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: reclaimToken(address), txdata: 0x17ffc3200000000000000000000000000000000000000000000000000000000000000001, decoded_data: ('0x0000000000000000000000000000000000000001',), value: 0x0
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: TrustlessOTC
+Function name: reclaimToken(address)
+PC address: 9113
+Estimated Gas Usage: 7346 - 79435
+The arithmetic operator can overflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: reclaimToken(address), txdata: 0x17ffc3200000000000000000000000000000000000000000000000000000000000000001, decoded_data: ('0x0000000000000000000000000000000000000001',), value: 0x0
+
+

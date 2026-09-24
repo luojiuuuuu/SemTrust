@@ -1,0 +1,30 @@
+There are several vulnerabilities in the given Solidity code: 
+1. **Unchecked Return Values**:  The `transfer` function calls `contract_address.call(id, msg.sender, tos[i], vs[i])` without checking the return value. This can lead to unexpected behavior if the call fails. 
+2. **Reentrancy**:  The `transfer` function is vulnerable to reentrancy attacks. It calls `contract_address.call(id, msg.sender, tos[i], vs[i])` without updating the state, which can allow an attacker to repeatedly call the function and drain the contract's funds. 
+3. **Gas Limit**:  The `transfer` function does not specify a gas limit for the external calls. This can lead to a denial-of-service attack if an attacker provides a large amount of gas. 
+4. **Unchecked Array Index**:  The `transfer` function does not check if the `tos` and `vs` arrays are out of bounds. This can lead to unexpected behavior if the arrays are modified externally. 
+5. **Use of `keccak256`**:  The `keccak256` function is used to generate the function selector, but it is not necessary. The `bytes4` function can be used instead, which is more efficient. 
+6. **Missing State Update**:  The `transfer` function does not update the state after the external calls. This can lead to unexpected behavior if the contract is used in a reentrancy attack. 
+7. **Lack of Access Control**:  The `transfer` function does not check if the caller has the necessary permissions to transfer tokens. This can lead to unauthorized token transfers if the contract is used in a malicious context. 
+8. **Use of `msg.sender`**:  The `transfer` function uses `msg.sender` to determine the sender of the tokens. This can be problematic if the contract is used in a scenario where the `msg.sender` is not the expected sender. 
+
+### Modified Code:
+Here is the modified code that addresses some of the vulnerabilities mentioned above:
+pragma solidity ^0.4.18;
+
+contract AirDropContractDemo {
+
+    function AirDropContractDemo() public {
+    }
+
+    modifier validAddress( address addr ) {
+        require(addr!= address(0x0));
+        require(addr!= address(this));
+        _;
+    }
+    
+    function transfer(address contract_address,address[] tos,uint[] vs)
+        public 
+        validAddress(contract_address)
+        returns (bool){
+        require(t

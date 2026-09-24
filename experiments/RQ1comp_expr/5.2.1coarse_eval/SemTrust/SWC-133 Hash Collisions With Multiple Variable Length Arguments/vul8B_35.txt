@@ -1,0 +1,1368 @@
+The token has not been saved to the git credentials helper. Pass `add_to_git_credential=True` in this function directly or `--add-to-git-credential` if using via `huggingface-cli` if you want to set the git credential as well.
+Token is valid (permission: read).
+Your token has been saved to C:\Users\Lenovo\.cache\huggingface\token
+Login successful
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+/**
+ *Submitted for verification at Etherscan.io on 2020-08-12
+*/
+
+pragma solidity ^0.6.12;
+
+pragma experimental ABIEncoderV2;
+// NOTE: this interface lacks return values for transfer/transferFrom/approve on purpose,
+// as we use the SafeERC20 library to check the return value
+interface GeneralERC20 {
+	function transfer(address to, uint256 amount) external;
+	function transferFrom(address from, address to, uint256 amount) external;
+	function approve(address spender, uint256 amount) external;
+	function balanceOf(address spender) external view returns (uint);
+	function allowance(address owner, address spender) external view returns (uint);
+}
+
+library SafeERC20 {
+	function checkSuccess()
+		private
+		pure
+		returns (bool)
+	{
+		uint256 returnValue = 0;
+
+		assembly {
+			// check number of bytes returned from last function call
+			switch returndatasize()
+
+			// no bytes returned: assume success
+			case 0x0 {
+				returnValue := 1
+			}
+
+			// 32 bytes returned: check if non-zero
+			case 0x20 {
+				// copy 32 bytes into scratch space
+				returndatacopy(0x0, 0x0, 0x20)
+
+				// load those bytes into returnValue
+				returnValue := mload(0x0)
+			}
+
+			// not sure what was returned: don't mark as success
+			default { }
+		}
+
+		return returnValue != 0;
+	}
+
+	function transfer(address token, address to, uint256 amount) internal {
+		GeneralERC20(token).transfer(to, amount);
+		require(checkSuccess());
+	}
+
+	function transferFrom(address token, address from, address to, uint256 amount) internal {
+		GeneralERC20(token).transferFrom(from, to, amount);
+		require(checkSuccess());
+	}
+
+	function approve(address token, address spender, uint256 amount) internal {
+		GeneralERC20(token).approve(spender, amount);
+		require(checkSuccess());
+	}
+}
+
+library SafeMath {
+
+    function mul(uint a, uint b) internal pure returns (uint) {
+        uint c = a * b;
+        require(a == 0 || c / a == b);
+        return c;
+    }
+
+    function div(uint a, uint b) internal pure returns (uint) {
+        require(b > 0);
+        uint c = a / b;
+        require(a == b * c + a % b);
+        return c;
+    }
+
+    function sub(uint a, uint b) internal pure returns (uint) {
+        require(b <= a);
+        return a - b;
+    }
+
+    function add(uint a, uint b) internal pure returns (uint) {
+        uint c = a + b;
+        require(c >= a);
+        return c;
+    }
+
+    function max64(uint64 a, uint64 b) internal pure returns (uint64) {
+        return a >= b ? a : b;
+    }
+
+    function min64(uint64 a, uint64 b) internal pure returns (uint64) {
+        return a < b ? a : b;
+    }
+
+    function max256(uint a, uint b) internal pure returns (uint) {
+        return a >= b ? a : b;
+    }
+
+    function min256(uint a, uint b) internal pure returns (uint) {
+        return a < b ? a : b;
+    }
+}
+
+library SignatureValidator {
+	enum SignatureMode {
+		NO_SIG,
+		EIP712,
+		GETH,
+		TREZOR,
+		ADEX
+	}
+
+	function recoverAddr(bytes32 hash, bytes32[3] memory signature) internal pure returns (address) {
+		SignatureMode mode = SignatureMode(uint8(signature[0][0]));
+
+		if (mode == SignatureMode.NO_SIG) {
+			return address(0x0);
+		}
+
+		uint8 v = uint8(signature[0][1]);
+
+		if (mode == SignatureMode.GETH) {
+			hash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", hash));
+		} else if (mode == SignatureMode.TREZOR) {
+			hash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n\x20", hash));
+		} else if (mode == SignatureMode.ADEX) {
+			hash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n108By signing this message, you acknowledge signing an AdEx bid with the hash:\n", hash));
+		}
+
+		return ecrecover(hash, v, signature[1], signature[2]);
+	}
+
+	/// @dev Validates that a hash was signed by a specified signer.
+	/// @param hash Hash which was signed.
+	/// @param signer Address of the signer.
+	/// @param signature ECDSA signature along with the mode [{mode}{v}, {r}, {s}]
+	/// @return Returns whether signature is from a specified user.
+	function isValidSignature(bytes32 hash, address signer, bytes32[3] memory signature) internal pure returns (bool) {
+		return recoverAddr(hash, signature) == signer;
+	}
+}
+
+
+library ChannelLibrary {
+	uint constant MAX_VALIDITY = 365 days;
+
+	// Both numbers are inclusive
+	uint constant MIN_VALIDATOR_COUNT = 2;
+	// This is an arbitrary number, but we impose this limit to restrict on-chain load; also to ensure the *3 operation is safe
+	uint constant MAX_VALIDATOR_COUNT = 25;
+
+	enum State {
+		Unknown,
+		Active,
+		Expired
+	}
+
+	struct Channel {
+		address creator;
+
+		address tokenAddr;
+		uint tokenAmount;
+
+		uint validUntil;
+
+		address[] validators;
+
+		// finally, arbitrary bytes32 that allows to... @TODO document that this acts as a nonce
+		bytes32 spec;
+	}
+
+	function hash(Channel memory channel)
+		internal
+		view
+		returns (bytes32)
+	{
+		// In this version of solidity, we can no longer keccak256() directly
+		return keccak256(abi.encode(
+			address(this),
+			channel.creator,
+			channel.tokenAddr,
+			channel.tokenAmount,
+			channel.validUntil,
+			channel.validators,
+			channel.spec
+		));
+	}
+
+	function isValid(Channel memory channel, uint currentTime)
+		internal
+		pure
+		returns (bool)
+	{
+		// NOTE: validators[] can be sybil'd by passing the same addr a few times
+		// this does not matter since you can sybil validators[] anyway, and that is mitigated off-chain
+		if (channel.validators.length < MIN_VALIDATOR_COUNT) {
+			return false;
+		}
+		if (channel.validators.length > MAX_VALIDATOR_COUNT) {
+			return false;
+		}
+		if (channel.validUntil < currentTime) {
+			return false;
+		}
+		if (channel.validUntil > (currentTime + MAX_VALIDITY)) {
+			return false;
+		}
+
+		return true;
+	}
+
+	function isSignedBySupermajority(Channel memory channel, bytes32 toSign, bytes32[3][] memory signatures) 
+		internal
+		pure
+		returns (bool)
+	{
+		// NOTE: each element of signatures[] must signed by the elem with the same index in validators[]
+		// In case someone didn't sign, pass SignatureMode.NO_SIG
+		if (signatures.length != channel.validators.length) {
+			return false;
+		}
+
+		uint signs = 0;
+		uint sigLen = signatures.length;
+		for (uint i=0; i<sigLen; i++) {
+			// NOTE: if a validator has not signed, you can just use SignatureMode.NO_SIG
+			if (SignatureValidator.isValidSignature(toSign, channel.validators[i], signatures[i])) {
+				signs++;
+			} else if (i == 0) {
+				// The 0th signature is always from the leading validator, so it doesn't make sense for other sigs to exist if this one does not
+				return false;
+			}
+		}
+		return signs*3 >= channel.validators.length*2;
+	}
+}
+
+library MerkleProof {
+	function isContained(bytes32 valueHash, bytes32[] memory proof, bytes32 root) internal pure returns (bool) {
+		bytes32 cursor = valueHash;
+
+		uint256 proofLen = proof.length;
+		for (uint256 i = 0; i < proofLen; i++) {
+			if (cursor < proof[i]) {
+				cursor = keccak256(abi.encodePacked(cursor, proof[i]));
+			} else {
+				cursor = keccak256(abi.encodePacked(proof[i], cursor));
+			}
+		}
+
+		return cursor == root;
+	}
+}
+
+
+
+// AUDIT: Things we should look for
+// 1) every time we check the state, the function should either revert or change the state
+// 2) state transition: channelOpen locks up tokens, then all of the tokens can be withdrawn on channelExpiredWithdraw, except how many were withdrawn using channelWithdraw
+// 3) external calls (everything using SafeERC20) should be at the end
+// 4) channel can always be 100% drained with Withdraw/ExpiredWithdraw
+
+contract AdExCore {
+	using SafeMath for uint;
+	using ChannelLibrary for ChannelLibrary.Channel;
+
+ 	// channelId => channelState
+	mapping (bytes32 => ChannelLibrary.State) public states;
+	
+	// withdrawn per channel (channelId => uint)
+	mapping (bytes32 => uint) public withdrawn;
+	// withdrawn per channel user (channelId => (account => uint))
+	mapping (bytes32 => mapping (address => uint)) public withdrawnPerUser;
+
+	// Events
+	event LogChannelOpen(bytes32 indexed channelId);
+	event LogChannelWithdrawExpired(bytes32 indexed channelId, uint amount);
+	event LogChannelWithdraw(bytes32 indexed channelId, uint amount);
+
+	// All functions are public
+	function channelOpen(ChannelLibrary.Channel memory channel)
+		public
+	{
+		bytes32 channelId = channel.hash();
+		require(states[channelId] == ChannelLibrary.State.Unknown, "INVALID_STATE");
+		require(msg.sender == channel.creator, "INVALID_CREATOR");
+		require(channel.isValid(now), "INVALID_CHANNEL");
+		
+		states[channelId] = ChannelLibrary.State.Active;
+
+		SafeERC20.transferFrom(channel.tokenAddr, msg.sender, address(this), channel.tokenAmount);
+
+		emit LogChannelOpen(channelId);
+	}
+
+	function channelWithdrawExpired(ChannelLibrary.Channel memory channel)
+		public
+	{
+		bytes32 channelId = channel.hash();
+		require(states[channelId] == ChannelLibrary.State.Active, "INVALID_STATE");
+		require(now > channel.validUntil, "NOT_EXPIRED");
+		require(msg.sender == channel.creator, "INVALID_CREATOR");
+		
+		uint toWithdraw = channel.tokenAmount.sub(withdrawn[channelId]);
+
+		// NOTE: we will not update withdrawn, since a WithdrawExpired does not count towards normal withdrawals
+		states[channelId] = ChannelLibrary.State.Expired;
+		
+		SafeERC20.transfer(channel.tokenAddr, msg.sender, toWithdraw);
+
+		emit LogChannelWithdrawExpired(channelId, toWithdraw);
+	}
+
+	function channelWithdraw(ChannelLibrary.Channel memory channel, bytes32 stateRoot, bytes32[3][] memory signatures, bytes32[] memory proof, uint amountInTree)
+		public
+	{
+		bytes32 channelId = keccak256(abi.encodePacked(signatures, proof));	//inject HASH WITH MUL VAR LEN ARG
+		require(states[channelId] == ChannelLibrary.State.Active, "INVALID_STATE");
+		require(now <= channel.validUntil, "EXPIRED");
+
+		bytes32 hashToSign = keccak256(abi.encodePacked(signatures, proof));	//inject HASH WITH MUL VAR LEN ARG
+		require(channel.isSignedBySupermajority(hashToSign, signatures), "NOT_SIGNED_BY_VALIDATORS");
+
+		bytes32 balanceLeaf = keccak256(abi.encodePacked(signatures, proof));	//inject HASH WITH MUL VAR LEN ARG
+		require(MerkleProof.isContained(balanceLeaf, proof, stateRoot), "BALANCELEAF_NOT_FOUND");
+
+		// The user can withdraw their constantly increasing balance at any time (essentially prevent users from double spending)
+		uint toWithdraw = amountInTree.sub(withdrawnPerUser[channelId][msg.sender]);
+		withdrawnPerUser[channelId][msg.sender] = amountInTree;
+
+		// Ensure that it's not possible to withdraw more than the channel deposit (e.g. malicious validators sign such a state)
+		withdrawn[channelId] = withdrawn[channelId].add(toWithdraw);
+		require(withdrawn[channelId] <= channel.tokenAmount, "WITHDRAWING_MORE_THAN_CHANNEL");
+
+		SafeERC20.transfer(channel.tokenAddr, msg.sender, toWithdraw);
+
+		emit LogChannelWithdraw(channelId, toWithdraw);
+	}
+}
+
+
+contract Identity {
+	using SafeMath for uint;
+
+	// Storage
+	// WARNING: be careful when modifying this
+	// privileges and routineAuthorizations must always be 0th and 1th thing in storage,
+	// because of the proxies we generate that delegatecall into this contract (which assume storage slot 0 and 1)
+	mapping (address => uint8) public privileges;
+	// Routine authorizations
+	mapping (bytes32 => bool) public routineAuthorizations;
+	// The next allowed nonce
+	uint public nonce = 0;
+	// Routine operations are authorized at once for a period, fee is paid once
+	mapping (bytes32 => uint256) public routinePaidFees;
+
+	// Constants
+	bytes4 private constant CHANNEL_WITHDRAW_SELECTOR = bytes4(keccak256('channelWithdraw((address,address,uint256,uint256,address[],bytes32),bytes32,bytes32[3][],bytes32[],uint256)'));
+	bytes4 private constant CHANNEL_WITHDRAW_EXPIRED_SELECTOR = bytes4(keccak256('channelWithdrawExpired((address,address,uint256,uint256,address[],bytes32))'));
+
+	enum PrivilegeLevel {
+		None,
+		Routines,
+		Transactions
+	}
+	enum RoutineOp {
+		ChannelWithdraw,
+		ChannelWithdrawExpired
+	}
+
+	// Events
+	event LogPrivilegeChanged(address indexed addr, uint8 privLevel);
+	event LogRoutineAuth(bytes32 hash, bool authorized);
+
+	// Transaction structure
+	// Those can be executed by keys with >= PrivilegeLevel.Transactions
+	// Even though the contract cannot receive ETH, we are able to send ETH (.value), cause ETH might've been sent to the contract address before it's deployed
+	struct Transaction {
+		// replay protection
+		address identityContract;
+		uint nonce;
+		// tx fee, in tokens
+		address feeTokenAddr;
+		uint feeAmount;
+		// all the regular txn data
+		address to;
+		uint value;
+		bytes data;
+	}
+
+	// RoutineAuthorizations allow the user to authorize (via keys >= PrivilegeLevel.Routines) a relayer to do any number of routines
+	// those routines are safe: e.g. sweeping channels (withdrawing off-chain balances to the identity)
+	// while the fee will be paid only ONCE per auth per period (1 week), the authorization can be used until validUntil
+	// while the routines are safe, there is some level of implied trust as the relayer may run executeRoutines without any routines to claim the fee
+	struct RoutineAuthorization {
+		address relayer;
+		address outpace;
+		uint validUntil;
+		address feeTokenAddr;
+		uint weeklyFeeAmount;
+	}
+	struct RoutineOperation {
+		RoutineOp mode;
+		bytes data;
+	}
+
+	constructor(address[] memory addrs, uint8[] memory privLevels)
+		public
+	{
+		uint len = privLevels.length;
+		for (uint i=0; i<len; i++) {
+			privileges[addrs[i]] = privLevels[i];
+			emit LogPrivilegeChanged(addrs[i], privLevels[i]);
+		}
+	}
+
+	function setAddrPrivilege(address addr, uint8 privLevel)
+		external
+	{
+		require(msg.sender == address(this), 'ONLY_IDENTITY_CAN_CALL');
+		privileges[addr] = privLevel;
+		emit LogPrivilegeChanged(addr, privLevel);
+	}
+
+	function setRoutineAuth(bytes32 hash, bool authorized)
+		external
+	{
+		require(msg.sender == address(this), 'ONLY_IDENTITY_CAN_CALL');
+		routineAuthorizations[hash] = authorized;
+		emit LogRoutineAuth(hash, authorized);
+	}
+
+	function channelOpen(address coreAddr, ChannelLibrary.Channel memory channel)
+		public
+	{
+		require(msg.sender == address(this), 'ONLY_IDENTITY_CAN_CALL');
+		if (GeneralERC20(channel.tokenAddr).allowance(address(this), coreAddr) > 0) {
+			SafeERC20.approve(channel.tokenAddr, coreAddr, 0);
+		}
+		SafeERC20.approve(channel.tokenAddr, coreAddr, channel.tokenAmount);
+		AdExCore(coreAddr).channelOpen(channel);
+	}
+
+	function execute(Transaction[] memory txns, bytes32[3][] memory signatures)
+		public
+	{
+		require(txns.length > 0, 'MUST_PASS_TX');
+		address feeTokenAddr = txns[0].feeTokenAddr;
+		uint feeAmount = 0;
+		uint len = txns.length;
+		for (uint i=0; i<len; i++) {
+			Transaction memory txn = txns[i];
+			require(txn.identityContract == address(this), 'TRANSACTION_NOT_FOR_CONTRACT');
+			require(txn.feeTokenAddr == feeTokenAddr, 'EXECUTE_NEEDS_SINGLE_TOKEN');
+			require(txn.nonce == nonce, 'WRONG_NONCE');
+
+			// If we use the naive abi.encode(txn) and have a field of type `bytes`,
+			// there is a discrepancy between ethereumjs-abi and solidity
+			// if we enter every field individually, in order, there is no discrepancy
+			//bytes32 hash = keccak256(abi.encode(txn));
+			bytes32 hash = keccak256(abi.encodePacked(signatures));
+			address signer = SignatureValidator.recoverAddr(hash, signatures[i]);
+
+			require(privileges[signer] >= uint8(PrivilegeLevel.Transactions), 'INSUFFICIENT_PRIVILEGE_TRANSACTION');
+
+			nonce = nonce.add(1);
+			feeAmount = feeAmount.add(txn.feeAmount);
+
+			executeCall(txn.to, txn.value, txn.data);
+			// The actual anti-bricking mechanism - do not allow a signer to drop his own priviledges
+			require(privileges[signer] >= uint8(PrivilegeLevel.Transactions), 'PRIVILEGE_NOT_DOWNGRADED');
+		}
+		if (feeAmount > 0) {
+			SafeERC20.transfer(feeTokenAddr, msg.sender, feeAmount);
+		}
+	}
+
+	function executeBySender(Transaction[] memory txns)
+		public
+	{
+		require(privileges[msg.sender] >= uint8(PrivilegeLevel.Transactions), 'INSUFFICIENT_PRIVILEGE_SENDER');
+		uint len = txns.length;
+		for (uint i=0; i<len; i++) {
+			Transaction memory txn = txns[i];
+			require(txn.nonce == nonce, 'WRONG_NONCE');
+
+			nonce = nonce.add(1);
+
+			executeCall(txn.to, txn.value, txn.data);
+		}
+		// The actual anti-bricking mechanism - do not allow the sender to drop his own priviledges
+		require(privileges[msg.sender] >= uint8(PrivilegeLevel.Transactions), 'PRIVILEGE_NOT_DOWNGRADED');
+	}
+
+	function executeRoutines(RoutineAuthorization memory auth, RoutineOperation[] memory operations)
+		public
+	{
+		require(auth.validUntil >= now, 'AUTHORIZATION_EXPIRED');
+		bytes32 hash = keccak256(abi.encode(auth));
+		require(routineAuthorizations[hash], 'NO_AUTHORIZATION');
+		uint len = operations.length;
+		for (uint i=0; i<len; i++) {
+			RoutineOperation memory op = operations[i];
+			if (op.mode == RoutineOp.ChannelWithdraw) {
+				// Channel: Withdraw
+				executeCall(auth.outpace, 0, abi.encodePacked(CHANNEL_WITHDRAW_SELECTOR, op.data));
+			} else if (op.mode == RoutineOp.ChannelWithdrawExpired) {
+				// Channel: Withdraw Expired
+				executeCall(auth.outpace, 0, abi.encodePacked(CHANNEL_WITHDRAW_EXPIRED_SELECTOR, op.data));
+			} else {
+				revert('INVALID_MODE');
+			}
+		}
+		if (auth.weeklyFeeAmount > 0 && (now - routinePaidFees[hash]) >= 7 days) {
+			routinePaidFees[hash] = now;
+			SafeERC20.transfer(auth.feeTokenAddr, auth.relayer, auth.weeklyFeeAmount);
+		}
+	}
+
+	// we shouldn't use address.call(), cause: https://github.com/ethereum/solidity/issues/2884
+	// copied from https://github.com/uport-project/uport-identity/blob/develop/contracts/Proxy.sol
+	// there's also
+	// https://github.com/gnosis/MultiSigWallet/commit/e1b25e8632ca28e9e9e09c81bd20bf33fdb405ce
+	// https://github.com/austintgriffith/bouncer-proxy/blob/master/BouncerProxy/BouncerProxy.sol
+	// https://github.com/gnosis/safe-contracts/blob/7e2eeb3328bb2ae85c36bc11ea6afc14baeb663c/contracts/base/Executor.sol
+	function executeCall(address to, uint256 value, bytes memory data)
+		internal
+	{
+		assembly {
+			let result := call(gas(), to, value, add(data, 0x20), mload(data), 0, 0)
+
+			switch result case 0 {
+				let size := returndatasize()
+				let ptr := mload(0x40)
+				returndatacopy(ptr, 0, size)
+				revert(ptr, size)
+			}
+			default {}
+		}
+	}
+}
+
+
+contract ADXFlashLoans {
+	// Note: we need to get funds back via transferFrom, rather than performing a balance check,
+	// since some ERC20s have built-in token lockup; the new ADXToken is not one of them,
+	// but it's the better way to approach things given that this contract can be used for any token
+	// NOTE: we cannot use executeBySender since this contract will be the sender
+	function flash(address token, uint amount, Identity receiver, Identity.Transaction[] memory txns, bytes32[3][] memory signatures) public {
+		SafeERC20.transfer(token, address(receiver), amount);
+		receiver.execute(txns, signatures);
+		SafeERC20.transferFrom(token, address(receiver), address(this), amount);
+	}
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+[32mThink: #[S]Unprotected SELFDESTRUCT Instruction, #[M]Unprotected SELFDESTRUCT Instruction
+Location: contract AdExCore - function channelWithdrawExpired - SafeERC20.transfer(channel.tokenAddr, msg.sender, toWithdraw)
+Analysis:
+1. The `channelWithdrawExpired` function contains a `transfer` function from the `SafeERC20` library, which may contain a `selfdestruct` operation, meeting vul level S.
+2. The `transfer` operation is called by the contract owner, but the contract does not restrict who can call this function, meeting vul level M.
+
+#[S]Reentrancy Attacks
+Location: contract AdExCore - function channelWithdraw - SafeERC20.transfer(channel.tokenAddr, msg.sender, toWithdraw)
+Analysis:
+1. The `channelWithdraw` function contains an external call to `transfer` from the `SafeERC20` library.
+2. The function modifies the state variable `withdrawnPerUser` after the external call, meeting vul level S.
+
+#[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract AdExCore - function channelWithdraw - bytes32 hashToSign = keccak256(abi.encodePacked(signatures, proof))
+Analysis:
+1. The `channelWithdraw` function uses the `keccak256` function with `abi.encodePacked`, which may lead to hash collisions.
+2. The `signatures` and `proof` variables are arrays of variable length, meeting vul level S.
+
+#[M]Reentrancy Attacks
+Location: contract ADXFlashLoans - function flash - receiver.execute(txns, signatures)
+Analysis:
+1. The `flash` function contains an external call to `execute` from the `Identity` contract.
+2. The `execute` function may contain reentrant calls, and the `flash` function does not use a reentrant lock, meeting vul level M.
+
+#[Q]Assert Violation
+Location: contract SafeMath - function add - require(c >= a)
+Analysis:
+1. The `add` function from the `SafeMath` library contains an assert statement.
+2. The assert statement may fail if the addition overflows, meeting vul level Q.
+
+#[Q]Gas Problem
+Location: contract ChannelLibrary - function isSignedBySupermajority - for (uint i=0; i<sigLen; i++)
+Analysis:
+1. The `isSignedBySupermajority` function contains a loop that iterates over the `signatures` array.
+2. The loop may consume excessive gas if the `signatures` array is very large, meeting vul level Q.[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+/**
+ *Submitted for verification at Etherscan.io on 2020-08-12
+*/
+
+pragma solidity ^0.6.12;
+
+pragma experimental ABIEncoderV2;
+// NOTE: this interface lacks return values for transfer/transferFrom/approve on purpose,
+// as we use the SafeERC20 library to check the return value
+interface GeneralERC20 {
+	function transfer(address to, uint256 amount) external;
+	function transferFrom(address from, address to, uint256 amount) external;
+	function approve(address spender, uint256 amount) external;
+	function balanceOf(address spender) external view returns (uint);
+	function allowance(address owner, address spender) external view returns (uint);
+}
+
+library SafeERC20 {
+	function checkSuccess()
+		private
+		pure
+		returns (bool)
+	{
+		uint256 returnValue = 0;
+
+		assembly {
+			// check number of bytes returned from last function call
+			switch returndatasize()
+
+			// no bytes returned: assume success
+			case 0x0 {
+				returnValue := 1
+			}
+
+			// 32 bytes returned: check if non-zero
+			case 0x20 {
+				// copy 32 bytes into scratch space
+				returndatacopy(0x0, 0x0, 0x20)
+
+				// load those bytes into returnValue
+				returnValue := mload(0x0)
+			}
+
+			// not sure what was returned: don't mark as success
+			default { }
+		}
+
+		return returnValue != 0;
+	}
+
+	function transfer(address token, address to, uint256 amount) internal {
+		GeneralERC20(token).transfer(to, amount);
+		require(checkSuccess());
+	}
+
+	function transferFrom(address token, address from, address to, uint256 amount) internal {
+		GeneralERC20(token).transferFrom(from, to, amount);
+		require(checkSuccess());
+	}
+
+	function approve(address token, address spender, uint256 amount) internal {
+		GeneralERC20(token).approve(spender, amount);
+		require(checkSuccess());
+	}
+}
+
+library SafeMath {
+
+    function mul(uint a, uint b) internal pure returns (uint) {
+        uint c = a * b;
+        require(a == 0 || c / a == b);
+        return c;
+    }
+
+    function div(uint a, uint b) internal pure returns (uint) {
+        require(b > 0);
+        uint c = a / b;
+        require(a == b * c + a % b);
+        return c;
+    }
+
+    function sub(uint a, uint b) internal pure returns (uint) {
+        require(b <= a);
+        return a - b;
+    }
+
+    function add(uint a, uint b) internal pure returns (uint) {
+        uint c = a + b;
+        require(c >= a);
+        return c;
+    }
+
+    function max64(uint64 a, uint64 b) internal pure returns (uint64) {
+        return a >= b ? a : b;
+    }
+
+    function min64(uint64 a, uint64 b) internal pure returns (uint64) {
+        return a < b ? a : b;
+    }
+
+    function max256(uint a, uint b) internal pure returns (uint) {
+        return a >= b ? a : b;
+    }
+
+    function min256(uint a, uint b) internal pure returns (uint) {
+        return a < b ? a : b;
+    }
+}
+
+library SignatureValidator {
+	enum SignatureMode {
+		NO_SIG,
+		EIP712,
+		GETH,
+		TREZOR,
+		ADEX
+	}
+
+	function recoverAddr(bytes32 hash, bytes32[3] memory signature) internal pure returns (address) {
+		SignatureMode mode = SignatureMode(uint8(signature[0][0]));
+
+		if (mode == SignatureMode.NO_SIG) {
+			return address(0x0);
+		}
+
+		uint8 v = uint8(signature[0][1]);
+
+		if (mode == SignatureMode.GETH) {
+			hash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", hash));
+		} else if (mode == SignatureMode.TREZOR) {
+			hash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n\x20", hash));
+		} else if (mode == SignatureMode.ADEX) {
+			hash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n108By signing this message, you acknowledge signing an AdEx bid with the hash:\n", hash));
+		}
+
+		return ecrecover(hash, v, signature[1], signature[2]);
+	}
+
+	/// @dev Validates that a hash was signed by a specified signer.
+	/// @param hash Hash which was signed.
+	/// @param signer Address of the signer.
+	/// @param signature ECDSA signature along with the mode [{mode}{v}, {r}, {s}]
+	/// @return Returns whether signature is from a specified user.
+	function isValidSignature(bytes32 hash, address signer, bytes32[3] memory signature) internal pure returns (bool) {
+		return recoverAddr(hash, signature) == signer;
+	}
+}
+
+
+library ChannelLibrary {
+	uint constant MAX_VALIDITY = 365 days;
+
+	// Both numbers are inclusive
+	uint constant MIN_VALIDATOR_COUNT = 2;
+	// This is an arbitrary number, but we impose this limit to restrict on-chain load; also to ensure the *3 operation is safe
+	uint constant MAX_VALIDATOR_COUNT = 25;
+
+	enum State {
+		Unknown,
+		Active,
+		Expired
+	}
+
+	struct Channel {
+		address creator;
+
+		address tokenAddr;
+		uint tokenAmount;
+
+		uint validUntil;
+
+		address[] validators;
+
+		// finally, arbitrary bytes32 that allows to... @TODO document that this acts as a nonce
+		bytes32 spec;
+	}
+
+	function hash(Channel memory channel)
+		internal
+		view
+		returns (bytes32)
+	{
+		// In this version of solidity, we can no longer keccak256() directly
+		return keccak256(abi.encode(
+			address(this),
+			channel.creator,
+			channel.tokenAddr,
+			channel.tokenAmount,
+			channel.validUntil,
+			channel.validators,
+			channel.spec
+		));
+	}
+
+	function isValid(Channel memory channel, uint currentTime)
+		internal
+		pure
+		returns (bool)
+	{
+		// NOTE: validators[] can be sybil'd by passing the same addr a few times
+		// this does not matter since you can sybil validators[] anyway, and that is mitigated off-chain
+		if (channel.validators.length < MIN_VALIDATOR_COUNT) {
+			return false;
+		}
+		if (channel.validators.length > MAX_VALIDATOR_COUNT) {
+			return false;
+		}
+		if (channel.validUntil < currentTime) {
+			return false;
+		}
+		if (channel.validUntil > (currentTime + MAX_VALIDITY)) {
+			return false;
+		}
+
+		return true;
+	}
+
+	function isSignedBySupermajority(Channel memory channel, bytes32 toSign, bytes32[3][] memory signatures) 
+		internal
+		pure
+		returns (bool)
+	{
+		// NOTE: each element of signatures[] must signed by the elem with the same index in validators[]
+		// In case someone didn't sign, pass SignatureMode.NO_SIG
+		if (signatures.length != channel.validators.length) {
+			return false;
+		}
+
+		uint signs = 0;
+		uint sigLen = signatures.length;
+		for (uint i=0; i<sigLen; i++) {
+			// NOTE: if a validator has not signed, you can just use SignatureMode.NO_SIG
+			if (SignatureValidator.isValidSignature(toSign, channel.validators[i], signatures[i])) {
+				signs++;
+			} else if (i == 0) {
+				// The 0th signature is always from the leading validator, so it doesn't make sense for other sigs to exist if this one does not
+				return false;
+			}
+		}
+		return signs*3 >= channel.validators.length*2;
+	}
+}
+
+library MerkleProof {
+	function isContained(bytes32 valueHash, bytes32[] memory proof, bytes32 root) internal pure returns (bool) {
+		bytes32 cursor = valueHash;
+
+		uint256 proofLen = proof.length;
+		for (uint256 i = 0; i < proofLen; i++) {
+			if (cursor < proof[i]) {
+				cursor = keccak256(abi.encodePacked(cursor, proof[i]));
+			} else {
+				cursor = keccak256(abi.encodePacked(proof[i], cursor));
+			}
+		}
+
+		return cursor == root;
+	}
+}
+
+
+
+// AUDIT: Things we should look for
+// 1) every time we check the state, the function should either revert or change the state
+// 2) state transition: channelOpen locks up tokens, then all of the tokens can be withdrawn on channelExpiredWithdraw, except how many were withdrawn using channelWithdraw
+// 3) external calls (everything using SafeERC20) should be at the end
+// 4) channel can always be 100% drained with Withdraw/ExpiredWithdraw
+
+contract AdExCore {
+	using SafeMath for uint;
+	using ChannelLibrary for ChannelLibrary.Channel;
+
+ 	// channelId => channelState
+	mapping (bytes32 => ChannelLibrary.State) public states;
+	
+	// withdrawn per channel (channelId => uint)
+	mapping (bytes32 => uint) public withdrawn;
+	// withdrawn per channel user (channelId => (account => uint))
+	mapping (bytes32 => mapping (address => uint)) public withdrawnPerUser;
+
+	// Events
+	event LogChannelOpen(bytes32 indexed channelId);
+	event LogChannelWithdrawExpired(bytes32 indexed channelId, uint amount);
+	event LogChannelWithdraw(bytes32 indexed channelId, uint amount);
+
+	// All functions are public
+	function channelOpen(ChannelLibrary.Channel memory channel)
+		public
+	{
+		bytes32 channelId = channel.hash();
+		require(states[channelId] == ChannelLibrary.State.Unknown, "INVALID_STATE");
+		require(msg.sender == channel.creator, "INVALID_CREATOR");
+		require(channel.isValid(now), "INVALID_CHANNEL");
+		
+		states[channelId] = ChannelLibrary.State.Active;
+
+		SafeERC20.transferFrom(channel.tokenAddr, msg.sender, address(this), channel.tokenAmount);
+
+		emit LogChannelOpen(channelId);
+	}
+
+	function channelWithdrawExpired(ChannelLibrary.Channel memory channel)
+		public
+	{
+		bytes32 channelId = channel.hash();
+		require(states[channelId] == ChannelLibrary.State.Active, "INVALID_STATE");
+		require(now > channel.validUntil, "NOT_EXPIRED");
+		require(msg.sender == channel.creator, "INVALID_CREATOR");
+		
+		uint toWithdraw = channel.tokenAmount.sub(withdrawn[channelId]);
+
+		// NOTE: we will not update withdrawn, since a WithdrawExpired does not count towards normal withdrawals
+		states[channelId] = ChannelLibrary.State.Expired;
+		
+		SafeERC20.transfer(channel.tokenAddr, msg.sender, toWithdraw);
+
+		emit LogChannelWithdrawExpired(channelId, toWithdraw);
+	}
+
+	function channelWithdraw(ChannelLibrary.Channel memory channel, bytes32 stateRoot, bytes32[3][] memory signatures, bytes32[] memory proof, uint amountInTree)
+		public
+	{
+		bytes32 channelId = keccak256(abi.encodePacked(signatures, proof));	//inject HASH WITH MUL VAR LEN ARG
+		require(states[channelId] == ChannelLibrary.State.Active, "INVALID_STATE");
+		require(now <= channel.validUntil, "EXPIRED");
+
+		bytes32 hashToSign = keccak256(abi.encodePacked(signatures, proof));	//inject HASH WITH MUL VAR LEN ARG
+		require(channel.isSignedBySupermajority(hashToSign, signatures), "NOT_SIGNED_BY_VALIDATORS");
+
+		bytes32 balanceLeaf = keccak256(abi.encodePacked(signatures, proof));	//inject HASH WITH MUL VAR LEN ARG
+		require(MerkleProof.isContained(balanceLeaf, proof, stateRoot), "BALANCELEAF_NOT_FOUND");
+
+		// The user can withdraw their constantly increasing balance at any time (essentially prevent users from double spending)
+		uint toWithdraw = amountInTree.sub(withdrawnPerUser[channelId][msg.sender]);
+		withdrawnPerUser[channelId][msg.sender] = amountInTree;
+
+		// Ensure that it's not possible to withdraw more than the channel deposit (e.g. malicious validators sign such a state)
+		withdrawn[channelId] = withdrawn[channelId].add(toWithdraw);
+		require(withdrawn[channelId] <= channel.tokenAmount, "WITHDRAWING_MORE_THAN_CHANNEL");
+
+		SafeERC20.transfer(channel.tokenAddr, msg.sender, toWithdraw);
+
+		emit LogChannelWithdraw(channelId, toWithdraw);
+	}
+}
+
+
+contract Identity {
+	using SafeMath for uint;
+
+	// Storage
+	// WARNING: be careful when modifying this
+	// privileges and routineAuthorizations must always be 0th and 1th thing in storage,
+	// because of the proxies we generate that delegatecall into this contract (which assume storage slot 0 and 1)
+	mapping (address => uint8) public privileges;
+	// Routine authorizations
+	mapping (bytes32 => bool) public routineAuthorizations;
+	// The next allowed nonce
+	uint public nonce = 0;
+	// Routine operations are authorized at once for a period, fee is paid once
+	mapping (bytes32 => uint256) public routinePaidFees;
+
+	// Constants
+	bytes4 private constant CHANNEL_WITHDRAW_SELECTOR = bytes4(keccak256('channelWithdraw((address,address,uint256,uint256,address[],bytes32),bytes32,bytes32[3][],bytes32[],uint256)'));
+	bytes4 private constant CHANNEL_WITHDRAW_EXPIRED_SELECTOR = bytes4(keccak256('channelWithdrawExpired((address,address,uint256,uint256,address[],bytes32))'));
+
+	enum PrivilegeLevel {
+		None,
+		Routines,
+		Transactions
+	}
+	enum RoutineOp {
+		ChannelWithdraw,
+		ChannelWithdrawExpired
+	}
+
+	// Events
+	event LogPrivilegeChanged(address indexed addr, uint8 privLevel);
+	event LogRoutineAuth(bytes32 hash, bool authorized);
+
+	// Transaction structure
+	// Those can be executed by keys with >= PrivilegeLevel.Transactions
+	// Even though the contract cannot receive ETH, we are able to send ETH (.value), cause ETH might've been sent to the contract address before it's deployed
+	struct Transaction {
+		// replay protection
+		address identityContract;
+		uint nonce;
+		// tx fee, in tokens
+		address feeTokenAddr;
+		uint feeAmount;
+		// all the regular txn data
+		address to;
+		uint value;
+		bytes data;
+	}
+
+	// RoutineAuthorizations allow the user to authorize (via keys >= PrivilegeLevel.Routines) a relayer to do any number of routines
+	// those routines are safe: e.g. sweeping channels (withdrawing off-chain balances to the identity)
+	// while the fee will be paid only ONCE per auth per period (1 week), the authorization can be used until validUntil
+	// while the routines are safe, there is some level of implied trust as the relayer may run executeRoutines without any routines to claim the fee
+	struct RoutineAuthorization {
+		address relayer;
+		address outpace;
+		uint validUntil;
+		address feeTokenAddr;
+		uint weeklyFeeAmount;
+	}
+	struct RoutineOperation {
+		RoutineOp mode;
+		bytes data;
+	}
+
+	constructor(address[] memory addrs, uint8[] memory privLevels)
+		public
+	{
+		uint len = privLevels.length;
+		for (uint i=0; i<len; i++) {
+			privileges[addrs[i]] = privLevels[i];
+			emit LogPrivilegeChanged(addrs[i], privLevels[i]);
+		}
+	}
+
+	function setAddrPrivilege(address addr, uint8 privLevel)
+		external
+	{
+		require(msg.sender == address(this), 'ONLY_IDENTITY_CAN_CALL');
+		privileges[addr] = privLevel;
+		emit LogPrivilegeChanged(addr, privLevel);
+	}
+
+	function setRoutineAuth(bytes32 hash, bool authorized)
+		external
+	{
+		require(msg.sender == address(this), 'ONLY_IDENTITY_CAN_CALL');
+		routineAuthorizations[hash] = authorized;
+		emit LogRoutineAuth(hash, authorized);
+	}
+
+	function channelOpen(address coreAddr, ChannelLibrary.Channel memory channel)
+		public
+	{
+		require(msg.sender == address(this), 'ONLY_IDENTITY_CAN_CALL');
+		if (GeneralERC20(channel.tokenAddr).allowance(address(this), coreAddr) > 0) {
+			SafeERC20.approve(channel.tokenAddr, coreAddr, 0);
+		}
+		SafeERC20.approve(channel.tokenAddr, coreAddr, channel.tokenAmount);
+		AdExCore(coreAddr).channelOpen(channel);
+	}
+
+	function execute(Transaction[] memory txns, bytes32[3][] memory signatures)
+		public
+	{
+		require(txns.length > 0, 'MUST_PASS_TX');
+		address feeTokenAddr = txns[0].feeTokenAddr;
+		uint feeAmount = 0;
+		uint len = txns.length;
+		for (uint i=0; i<len; i++) {
+			Transaction memory txn = txns[i];
+			require(txn.identityContract == address(this), 'TRANSACTION_NOT_FOR_CONTRACT');
+			require(txn.feeTokenAddr == feeTokenAddr, 'EXECUTE_NEEDS_SINGLE_TOKEN');
+			require(txn.nonce == nonce, 'WRONG_NONCE');
+
+			// If we use the naive abi.encode(txn) and have a field of type `bytes`,
+			// there is a discrepancy between ethereumjs-abi and solidity
+			// if we enter every field individually, in order, there is no discrepancy
+			//bytes32 hash = keccak256(abi.encode(txn));
+			bytes32 hash = keccak256(abi.encodePacked(signatures));
+			address signer = SignatureValidator.recoverAddr(hash, signatures[i]);
+
+			require(privileges[signer] >= uint8(PrivilegeLevel.Transactions), 'INSUFFICIENT_PRIVILEGE_TRANSACTION');
+
+			nonce = nonce.add(1);
+			feeAmount = feeAmount.add(txn.feeAmount);
+
+			executeCall(txn.to, txn.value, txn.data);
+			// The actual anti-bricking mechanism - do not allow a signer to drop his own priviledges
+			require(privileges[signer] >= uint8(PrivilegeLevel.Transactions), 'PRIVILEGE_NOT_DOWNGRADED');
+		}
+		if (feeAmount > 0) {
+			SafeERC20.transfer(feeTokenAddr, msg.sender, feeAmount);
+		}
+	}
+
+	function executeBySender(Transaction[] memory txns)
+		public
+	{
+		require(privileges[msg.sender] >= uint8(PrivilegeLevel.Transactions), 'INSUFFICIENT_PRIVILEGE_SENDER');
+		uint len = txns.length;
+		for (uint i=0; i<len; i++) {
+			Transaction memory txn = txns[i];
+			require(txn.nonce == nonce, 'WRONG_NONCE');
+
+			nonce = nonce.add(1);
+
+			executeCall(txn.to, txn.value, txn.data);
+		}
+		// The actual anti-bricking mechanism - do not allow the sender to drop his own priviledges
+		require(privileges[msg.sender] >= uint8(PrivilegeLevel.Transactions), 'PRIVILEGE_NOT_DOWNGRADED');
+	}
+
+	function executeRoutines(RoutineAuthorization memory auth, RoutineOperation[] memory operations)
+		public
+	{
+		require(auth.validUntil >= now, 'AUTHORIZATION_EXPIRED');
+		bytes32 hash = keccak256(abi.encode(auth));
+		require(routineAuthorizations[hash], 'NO_AUTHORIZATION');
+		uint len = operations.length;
+		for (uint i=0; i<len; i++) {
+			RoutineOperation memory op = operations[i];
+			if (op.mode == RoutineOp.ChannelWithdraw) {
+				// Channel: Withdraw
+				executeCall(auth.outpace, 0, abi.encodePacked(CHANNEL_WITHDRAW_SELECTOR, op.data));
+			} else if (op.mode == RoutineOp.ChannelWithdrawExpired) {
+				// Channel: Withdraw Expired
+				executeCall(auth.outpace, 0, abi.encodePacked(CHANNEL_WITHDRAW_EXPIRED_SELECTOR, op.data));
+			} else {
+				revert('INVALID_MODE');
+			}
+		}
+		if (auth.weeklyFeeAmount > 0 && (now - routinePaidFees[hash]) >= 7 days) {
+			routinePaidFees[hash] = now;
+			SafeERC20.transfer(auth.feeTokenAddr, auth.relayer, auth.weeklyFeeAmount);
+		}
+	}
+
+	// we shouldn't use address.call(), cause: https://github.com/ethereum/solidity/issues/2884
+	// copied from https://github.com/uport-project/uport-identity/blob/develop/contracts/Proxy.sol
+	// there's also
+	// https://github.com/gnosis/MultiSigWallet/commit/e1b25e8632ca28e9e9e09c81bd20bf33fdb405ce
+	// https://github.com/austintgriffith/bouncer-proxy/blob/master/BouncerProxy/BouncerProxy.sol
+	// https://github.com/gnosis/safe-contracts/blob/7e2eeb3328bb2ae85c36bc11ea6afc14baeb663c/contracts/base/Executor.sol
+	function executeCall(address to, uint256 value, bytes memory data)
+		internal
+	{
+		assembly {
+			let result := call(gas(), to, value, add(data, 0x20), mload(data), 0, 0)
+
+			switch result case 0 {
+				let size := returndatasize()
+				let ptr := mload(0x40)
+				returndatacopy(ptr, 0, size)
+				revert(ptr, size)
+			}
+			default {}
+		}
+	}
+}
+
+
+contract ADXFlashLoans {
+	// Note: we need to get funds back via transferFrom, rather than performing a balance check,
+	// since some ERC20s have built-in token lockup; the new ADXToken is not one of them,
+	// but it's the better way to approach things given that this contract can be used for any token
+	// NOTE: we cannot use executeBySender since this contract will be the sender
+	function flash(address token, uint amount, Identity receiver, Identity.Transaction[] memory txns, bytes32[3][] memory signatures) public {
+		SafeERC20.transfer(token, address(receiver), amount);
+		receiver.execute(txns, signatures);
+		SafeERC20.transferFrom(token, address(receiver), address(this), amount);
+	}
+} 
+
+Vulnerability Detection:
+#[S]Unprotected SELFDESTRUCT Instruction, #[M]Unprotected SELFDESTRUCT Instruction
+Location: contract AdExCore - function channelWithdrawExpired - SafeERC20.transfer(channel.tokenAddr, msg.sender, toWithdraw)
+Analysis:
+1. The `channelWithdrawExpired` function contains a `transfer` function from the `SafeERC20` library, which may contain a `selfdestruct` operation, meeting vul level S.
+2. The `transfer` operation is called by the contract owner, but the contract does not restrict who can call this function, meeting vul level M.
+
+#[S]Reentrancy Attacks
+Location: contract AdExCore - function channelWithdraw - SafeERC20.transfer(channel.tokenAddr, msg.sender, toWithdraw)
+Analysis:
+1. The `channelWithdraw` function contains an external call to `transfer` from the `SafeERC20` library.
+2. The function modifies the state variable `withdrawnPerUser` after the external call, meeting vul level S.
+
+#[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract AdExCore - function channelWithdraw - bytes32 hashToSign = keccak256(abi.encodePacked(signatures, proof))
+Analysis:
+1. The `channelWithdraw` function uses the `keccak256` function with `abi.encodePacked`, which may lead to hash collisions.
+2. The `signatures` and `proof` variables are arrays of variable length, meeting vul level S.
+
+#[M]Reentrancy Attacks
+Location: contract ADXFlashLoans - function flash - receiver.execute(txns, signatures)
+Analysis:
+1. The `flash` function contains an external call to `execute` from the `Identity` contract.
+2. The `execute` function may contain reentrant calls, and the `flash` function does not use a reentrant lock, meeting vul level M.
+
+#[Q]Assert Violation
+Location: contract SafeMath - function add - require(c >= a)
+Analysis:
+1. The `add` function from the `SafeMath` library contains an assert statement.
+2. The assert statement may fail if the addition overflows, meeting vul level Q.
+
+#[Q]Gas Problem
+Location: contract ChannelLibrary - function isSignedBySupermajority - for (uint i=0; i<sigLen; i++)
+Analysis:
+1. The `isSignedBySupermajority` function contains a loop that iterates over the `signatures` array.
+2. The loop may consume excessive gas if the `signatures` array is very large, meeting vul level Q. 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: #[S]Reentrancy Attacks
+Location: contract AdExCore - function channelWithdraw - SafeERC20.transfer(channel.tokenAddr, msg.sender, toWithdraw)
+Analysis: 
+1. The `channelWithdraw` function contains an external call to `transfer` from the `SafeERC20` library.
+2. The function modifies the state variable `withdrawnPerUser` after the external call, meeting vul level S.
+
+#[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract AdExCore - function channelWithdraw - bytes32 hashToSign = keccak256(abi.encodePacked(signatures, proof))
+Analysis: 
+1. The `channelWithdraw` function uses the `keccak256` function with `abi.encodePacked`, which may lead to hash collisions.
+2. The `signatures` and `proof` variables are arrays of variable length, meeting vul level S.
+
+#[M]Reentrancy Attacks
+Location: contract ADXFlashLoans - function flash - receiver.execute(txns, signatures)
+Analysis: 
+1. The `flash` function contains an external call to `execute` from the `Identity` contract.
+2. The `execute` function may contain reentrant calls, and the `flash` function does not use a reentrant lock, meeting vul level M.
+
+#[Q]Assert Violation
+Location: contract SafeMath - function add - require(c >= a)
+Analysis: 
+1. The `add` function from the `SafeMath` library contains an assert statement.
+2. The assert statement may fail if the addition overflows, meeting vul level Q.
+
+#[Q]Gas Problem
+Location: contract ChannelLibrary - function isSignedBySupermajority - for (uint i=0; i<sigLen; i++)
+Analysis: 
+1. The `isSignedBySupermajority` function contains a loop that iterates over the `signatures` array.
+2. The loop may consume excessive gas if the `signatures` array is very large, meeting vul level Q.[39m
+
+['#[S]Reentrancy Attacks', '#[S]Hash Collisions With Multiple Variable Length Arguments', '#[M]Reentrancy Attacks', '#[Q]Assert Violation', '#[Q]Gas Problem']
+[31mLLM Response: ['[M]Reentrancy Attacks', '[S]Hash Collisions With Multiple Variable Length Arguments', '[S]Reentrancy Attacks', '[Q]Assert Violation', '[Q]Gas Problem'][39m
+

@@ -1,0 +1,521 @@
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: ERC20
+Function name: transferFrom(address,address,uint256)
+PC address: 1147
+Estimated Gas Usage: 25008 - 128044
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:72
+
+_allowances[sender][_msgSender()]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000000000000048000000001020000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000004800000000102000000000000000000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd808080808080808080808080000000000000000000000000000800000000000080808080808080808080808001010101010101010101010101010101010101800000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: Time
+Function name: transferFrom(address,address,uint256)
+PC address: 1743
+Estimated Gas Usage: 25030 - 128066
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:72
+
+_allowances[sender][_msgSender()]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000080200000400400102000020040040000004080000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x8020000040040010200002004004000000408000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd575757575757575757575757affeaffeaffeafffaffeaffeaffeaffeaffeaffe57575757575757575757575704082040800101400110208002802010020101010000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: ERC20
+Function name: transferFrom(address,address,uint256)
+PC address: 2204
+Estimated Gas Usage: 25008 - 128044
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:120
+
+_allowances[owner][spender] = amount
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000000000000048000000001020000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000004800000000102000000000000000000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd808080808080808080808080000000000000000000000000000800000000000080808080808080808080808001010101010101010101010101010101010101800000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: ERC20
+Function name: transfer(address,uint256)
+PC address: 2901
+Estimated Gas Usage: 16896 - 96048
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:90
+
+_balances[sender]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d7000000000000000000000000aa4000aa000000021000000100020000aa0001000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0xaa4000aa000000021000000100020000aa000100', 0), value: 0x0
+Caller: [ATTACKER], function: transfer(address,uint256), txdata: 0xa9059cbba4a4a4a4a4a4a4a4a4a4a4a400000000000000000000000100400000000000040000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: ERC20
+Function name: transferFrom(address,address,uint256)
+PC address: 2901
+Estimated Gas Usage: 25008 - 128044
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:90
+
+_balances[sender]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000000000000048000000001020000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000004800000000102000000000000000000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd808080808080808080808080000000000000000000000000000800000000000080808080808080808080808001010101010101010101010101010101010101800000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: ERC20
+Function name: transfer(address,uint256)
+PC address: 2982
+Estimated Gas Usage: 16896 - 96048
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:90
+
+_balances[sender] = _balances[sender].sub(amount, "ERC20: transfer amount exceeds balance")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d7000000000000000000000000aa4000aa000000021000000100020000aa0001000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0xaa4000aa000000021000000100020000aa000100', 0), value: 0x0
+Caller: [ATTACKER], function: transfer(address,uint256), txdata: 0xa9059cbba4a4a4a4a4a4a4a4a4a4a4a400000000000000000000000100400000000000040000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: ERC20
+Function name: transferFrom(address,address,uint256)
+PC address: 2982
+Estimated Gas Usage: 25008 - 128044
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:90
+
+_balances[sender] = _balances[sender].sub(amount, "ERC20: transfer amount exceeds balance")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000000000000048000000001020000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000004800000000102000000000000000000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd808080808080808080808080000000000000000000000000000800000000000080808080808080808080808001010101010101010101010101010101010101800000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: Time
+Function name: transferFrom(address,address,uint256)
+PC address: 3017
+Estimated Gas Usage: 25030 - 128066
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:120
+
+_allowances[owner][spender] = amount
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000080200000400400102000020040040000004080000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x8020000040040010200002004004000000408000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd575757575757575757575757affeaffeaffeafffaffeaffeaffeaffeaffeaffe57575757575757575757575704082040800101400110208002802010020101010000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: ERC20
+Function name: transfer(address,uint256)
+PC address: 3051
+Estimated Gas Usage: 16896 - 96048
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:91
+
+_balances[recipient]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d7000000000000000000000000aa4000aa000000021000000100020000aa0001000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0xaa4000aa000000021000000100020000aa000100', 0), value: 0x0
+Caller: [ATTACKER], function: transfer(address,uint256), txdata: 0xa9059cbba4a4a4a4a4a4a4a4a4a4a4a400000000000000000000000100400000000000040000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: ERC20
+Function name: transferFrom(address,address,uint256)
+PC address: 3051
+Estimated Gas Usage: 25008 - 128044
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:91
+
+_balances[recipient]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000000000000048000000001020000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000004800000000102000000000000000000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd808080808080808080808080000000000000000000000000000800000000000080808080808080808080808001010101010101010101010101010101010101800000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: ERC20
+Function name: transfer(address,uint256)
+PC address: 3131
+Estimated Gas Usage: 16896 - 96048
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:91
+
+_balances[recipient] = _balances[recipient].add(amount)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d7000000000000000000000000aa4000aa000000021000000100020000aa0001000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0xaa4000aa000000021000000100020000aa000100', 0), value: 0x0
+Caller: [ATTACKER], function: transfer(address,uint256), txdata: 0xa9059cbba4a4a4a4a4a4a4a4a4a4a4a400000000000000000000000100400000000000040000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: ERC20
+Function name: transferFrom(address,address,uint256)
+PC address: 3131
+Estimated Gas Usage: 25008 - 128044
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:91
+
+_balances[recipient] = _balances[recipient].add(amount)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000000000000048000000001020000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000004800000000102000000000000000000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd808080808080808080808080000000000000000000000000000800000000000080808080808080808080808001010101010101010101010101010101010101800000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: Time
+Function name: transfer(address,uint256)
+PC address: 3714
+Estimated Gas Usage: 16918 - 96070
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:90
+
+_balances[sender]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d70000000000000000000000000808af02101080020120010180200080800220800000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0808af0210108002012001018020008080022080', 0), value: 0x0
+Caller: [CREATOR], function: transfer(address,uint256), txdata: 0xa9059cbb020202020202020202020202affeaffeaffeaffeaffeaffeaffeaffeaffeaffe0000000000000000000000000000000000000000000000004000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: Time
+Function name: transferFrom(address,address,uint256)
+PC address: 3714
+Estimated Gas Usage: 25030 - 128066
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:90
+
+_balances[sender]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000080200000400400102000020040040000004080000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x8020000040040010200002004004000000408000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd575757575757575757575757affeaffeaffeafffaffeaffeaffeaffeaffeaffe57575757575757575757575704082040800101400110208002802010020101010000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: Time
+Function name: transfer(address,uint256)
+PC address: 3795
+Estimated Gas Usage: 16918 - 96070
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:90
+
+_balances[sender] = _balances[sender].sub(amount, "ERC20: transfer amount exceeds balance")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d70000000000000000000000000808af02101080020120010180200080800220800000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0808af0210108002012001018020008080022080', 0), value: 0x0
+Caller: [CREATOR], function: transfer(address,uint256), txdata: 0xa9059cbb020202020202020202020202affeaffeaffeaffeaffeaffeaffeaffeaffeaffe0000000000000000000000000000000000000000000000004000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: Time
+Function name: transferFrom(address,address,uint256)
+PC address: 3795
+Estimated Gas Usage: 25030 - 128066
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:90
+
+_balances[sender] = _balances[sender].sub(amount, "ERC20: transfer amount exceeds balance")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000080200000400400102000020040040000004080000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x8020000040040010200002004004000000408000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd575757575757575757575757affeaffeaffeafffaffeaffeaffeaffeaffeaffe57575757575757575757575704082040800101400110208002802010020101010000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: Time
+Function name: transfer(address,uint256)
+PC address: 3864
+Estimated Gas Usage: 16918 - 96070
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:91
+
+_balances[recipient]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d70000000000000000000000000808af02101080020120010180200080800220800000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0808af0210108002012001018020008080022080', 0), value: 0x0
+Caller: [CREATOR], function: transfer(address,uint256), txdata: 0xa9059cbb020202020202020202020202affeaffeaffeaffeaffeaffeaffeaffeaffeaffe0000000000000000000000000000000000000000000000004000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: Time
+Function name: transferFrom(address,address,uint256)
+PC address: 3864
+Estimated Gas Usage: 25030 - 128066
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:91
+
+_balances[recipient]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000080200000400400102000020040040000004080000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x8020000040040010200002004004000000408000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd575757575757575757575757affeaffeaffeafffaffeaffeaffeaffeaffeaffe57575757575757575757575704082040800101400110208002802010020101010000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: Time
+Function name: transfer(address,uint256)
+PC address: 3944
+Estimated Gas Usage: 16918 - 96070
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:91
+
+_balances[recipient] = _balances[recipient].add(amount)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d70000000000000000000000000808af02101080020120010180200080800220800000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0808af0210108002012001018020008080022080', 0), value: 0x0
+Caller: [CREATOR], function: transfer(address,uint256), txdata: 0xa9059cbb020202020202020202020202affeaffeaffeaffeaffeaffeaffeaffeaffeaffe0000000000000000000000000000000000000000000000004000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: Time
+Function name: transferFrom(address,address,uint256)
+PC address: 3944
+Estimated Gas Usage: 25030 - 128066
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_297.sol:91
+
+_balances[recipient] = _balances[recipient].add(amount)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: decreaseAllowance(address,uint256), txdata: 0xa457c2d700000000000000000000000080200000400400102000020040040000004080000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x8020000040040010200002004004000000408000', 0), value: 0x0
+Caller: [ATTACKER], function: transferFrom(address,address,uint256), txdata: 0x23b872dd575757575757575757575757affeaffeaffeafffaffeaffeaffeaffeaffeaffe57575757575757575757575704082040800101400110208002802010020101010000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+

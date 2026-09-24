@@ -1,0 +1,128 @@
+==== Unchecked return value from external call. ====
+SWC ID: 104
+Severity: Medium
+Contract: AdminInterface
+Function name: addOwner(address)
+PC address: 1071
+Estimated Gas Usage: 4313 - 73581
+The return value of a message call is not checked.
+External calls return a boolean value. If the callee halts with an exception, 'false' is returned and execution continues in the caller. The caller should check whether an exception happened and react accordingly to avoid unexpected behavior. For example it is often desirable to wrap external calls in require() so the transaction is reverted if the call fails.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul1A_1.sol:41
+
+oracle.delegatecall(bytes4(keccak256("AddToWangDB(address)")),msg.sender)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x80004, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x10000000000000000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: addOwner(address), txdata: 0x7065cb48, value: 0x1
+Caller: [SOMEGUY], function: addOwner(address), txdata: 0x7065cb48, value: 0x1
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: AdminInterface
+Function name: addOwner(address)
+PC address: 1147
+Estimated Gas Usage: 4313 - 73581
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul1A_1.sol:44
+
+newAddr.transfer(this.balance)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x83000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: addOwner(address), txdata: 0x7065cb48, value: 0x1
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: AdminInterface
+Function name: addOwner(address)
+PC address: 1147
+Estimated Gas Usage: 4313 - 73581
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul1A_1.sol:44
+
+newAddr.transfer(this.balance)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: addOwner(address), txdata: 0x7065cb48, value: 0x1
+
+==== Transaction Order Dependence ====
+SWC ID: 114
+Severity: Medium
+Contract: AdminInterface
+Function name: addOwner(address)
+PC address: 1147
+Estimated Gas Usage: 4313 - 73581
+The value of the call is dependent on balance or storage write
+This can lead to race conditions. An attacker may be able to run a transaction after our transaction which can change the value of the call
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul1A_1.sol:44
+
+newAddr.transfer(this.balance)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x41000100002043, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: addOwner(address), txdata: 0x7065cb48, value: 0x1
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: AdminInterface
+Function name: addOwner(address)
+PC address: 1147
+Estimated Gas Usage: 4313 - 73581
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul1A_1.sol:44
+
+newAddr.transfer(this.balance)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x1042002000000004, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x8000000000000000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: transfer(address), txdata: 0x1a695230, value: 0x0
+Caller: [ATTACKER], function: addOwner(address), txdata: 0x7065cb48404040404040404040404040deadbeefdeadbeefdeadbeefdeadbeefdeadbeef, value: 0x1
+
+

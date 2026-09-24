@@ -1,0 +1,10 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Reentrancy**:  The `pay` function in the `Payee` contract is vulnerable to reentrancy attacks. It calls `founder.call.value(price*count)()` and `msg.sender.call.value(msg.value-price*count)()` before updating the `slot` mapping in the `Storage` contract. An attacker can exploit this by creating a reentrancy loop, allowing them to drain the contract's funds. 
+2. **Unchecked Return Values**:  The `pay` function in the `Payee` contract calls `founder.call.value(price*count)()` and `msg.sender.call.value(msg.value-price*count)()` without checking the return values. This can lead to unexpected behavior if the calls fail. 
+3. **Use of `assert`**:  The `update` function in the `Storage` contract uses `assert` to check if the `changeable` flag is `true`. This is not a good practice as `assert` is intended for internal consistency checks, not for validating user input. 
+4. **Missing Access Control**:  The `setPrice` function in the `Payee` contract is marked as `onlyAdmin`, but it does not check if the caller is indeed an admin. This allows any user to set a new price. 
+5. **Unprotected Storage**:  The `Storage` contract does not have any access control for reading or writing to the `slot` mapping. This means that any user can read or write to the storage. 
+6. **Use of `msg.sender`**:  The `pay` function in the `Payee` contract uses `msg.sender` to determine who should receive the funds. However, this can be manipulated by an attacker to redirect the funds to a different address. 
+7. **Missing Functionality**:  The `Payee` contract does not have a function to withdraw the funds. This means that the contract owner cannot withdraw the funds even if they want to. 
+8. **Unnecessary Complexity**:  The `Payee` contract has a lot of unnecessary complexity, including the use of multiple modifiers and the need to keep track of the `changeable` flag. This can make the contract harder to understand and maintain. 
+9. **Lack of Documentation**: �

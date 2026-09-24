@@ -1,0 +1,2346 @@
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+/**
+
+*Submitted for verification at basescan.org on 2024-04-22
+
+*/
+
+// SPDX-License-Identifier: MIT
+
+/*....................................................................................................................................................
+
+.........................................................................:,...........................................................................
+
+.......................................................................;?##?,.........................................................................
+
+....................................................................::+#@@@@+.........................................................................
+
+..................................................,;................;*%@@@@@#+........................................................................
+
+.................................................:?@*..............:;%#@@@@@@#;,......................................................................
+
+.................................................+#@#;.............,?S#@@@@@@S?:......................................................................
+
+................................................:%@@@*,............+SS#@@@@@@#%:......................................................................
+
+................................................*#@@@%,...........,+%S@@@@@@@%?:,:....................................................................
+
+..........................,*...................;*#@@@S;,..........,+SS@@@@@@@#%+:,.,............;+:...................................................
+
+..........................*#,..................,+S@@S*,...........;*S#@@@@@@@#%*::%%+.........,+#@?,..................................................
+
+.........................,#@*,................+%S@@@#S*:.........:+S#@@@@@@@@@##%?@@?;,.......;?#@S+:.................................................
+
+........................,*#@%,....,,..........:?S@@@#S*:,........;;%#@@@@@@@@@@##@@@#*:....,:+?#@@@S+,...*+...........................................
+
+.......................,:%@@?;,..,+?;........,*%S#@@@@S?*;.....,:,:*S@@@@@@@@@#S@@@@@%;....,::?%#@#S*:,.;##:..........................................
+
+.......................::*@@%;,..,*@+.......,:+*S@@@@@#+:.......;;+S#@@@@@@@@@@@@@@@@S+:.....:*S@@#S;,..?@@*..........................................
+
+......................,:*S#@%:,..;%#?:,.....:+*S##@@@@#?,......:#%*#@@@@@@@@@@@@#@@@@%;.....,+S#@@@*:,,+#@@*,.........................................
+
+......................,+?%#@#?:,+*%#?:.......:?S#@@@@@#%;,.....*@@SS#@@@@@@@@@@#@@@@@?;....,:?S@@@S*,.,;%@@*,.........................................
+
+......................,;?%@@%*;,;+S#?:......,+?#@@@@@#%;,,..,;:%@@#@@@@@@@@@@@@@@@@@@S+,...::?S@@@#*,.:?S@@?;,........................................
+
+....................,,:+?#@@#?++*S##*;,;,...,*%#@@@@@@#S+,..+@%S@@@@@@@@@@@@@@@@@@@@#S*,..::*S##@#S+..+S@@@#;.........................................
+
+....................,;*?%S@#%?+:+?S#+++#+...,*%SS@@@@#%;,..,%@S#@@@@@@@@@@@@@@@#@@@@@%+,..,:;%##@@#S+,+%@@%;,......,++................................
+
+...................,::*%%@@@*,.::+%@%S?#?,...:**?#@@@#?*;:.;S@#@@@@@@@@@@@@@@@##@@@@@S?,,..,,:*#@@#*;,+%#@@S;,.....+##:...............................
+
+....................,,;:;?#@@S*;:;S#*%S@%;.,:?#@@@@@@@@@#+,+S@@@@@@@@@@@@@@@@#@@@@@@@@%+:,.:;+%S@#%;:,;?#@S*+,.....+#@%:..............................
+
+....................:;*%%#@#?;:;*?##+?S@S?,,:+??%#@@@S?+:.:?#@@@@@@@@@@@@@@@@S@#@@@@@%*+.....,+S#@%+:;;*%@%:......:?@@@*,.............................
+
+.....................,::;?@@@%+:+S@#**%##*;,,+S%#@@@S+:,...+#@@@@@##@@@@@@@@#SS#@@@@@S+:,...,;#@#@S?++?%#@@%:....,;%@@#*,.............................
+
+....................,;*S@@#%*S*;;:*#%%S@S?:,,:;**#@@?+:,,.:+S@##@@#%S#@@@@@@@@@@@@@@@#S?*;,.,:*?SS+:*#@?%S;+;:...,+S@@S+,.............................
+
+....................::+%?+?%;,..:?#+:*#@%+;,.,+S#@@@#S*;;,,%@@@#@@#%%@@@@@@#%?%%#@@@#?+;*;,.,,:*#*:*#@#%##;,:,..,+%#@@#%+,............................
+
+........................,:%*:,.,;+?+,*#@?:,.,.,:;?@@S*+,..,+?@####?%S@@@@@@#S%%%@@@@@#SS#;,.,,:+S%S#S#S?;%::#+...:S@@@@S:.............................
+
+.........................,+*......;;,+?#%,.,S:,*%#@@S+:,....+#?*%#?%@@@@@@@@#S?+S@@@#%?@@+...,*%@*?*%##%:%:?@%...:?#@#S+,.............................
+
+..........................**....,+;;.,**:,,?@S:,;%@#;:....,;*#%;??:S##@@@@@#@#%%@@@@@%S@@%,.,%S:S*+:?@#+;+:#@%,.:;?#@@S%:.............................
+
+.........................,+*....:S**.;:+.,;#@@*,:+*#+,......,*;:?;;%S#@@@@@#@S??@@@@@@S@@%;.,*S:%%+,+#S;,+,*@%:..+S#@#+;:.............................
+
+.........................:+?,...;#?+.%++.,*#@@?:..+#+:.......+,;+;:+%S@S%#@S@S++%#@@@S*##?:..+*,?+;..+*.:+*?#:...;%S@S?;,.............................
+
+.........................;+*:,..+@S;,S?+.:%@@@*:,:;S::.......*:++;:**?#*;S@%@%;:+%@@?::?*:...:+,?:;..:+,:+%;*....:*SS,,...............................
+
+.........................:+*;:.,*SS;;@%*.;S@@@#;,::%;;.....,,?:+++;*;*#+,*@+#*,.,+@@+..;+....:+,?,;..,+::+S;+.....:;?,................................
+
+.........................;+?+,..:*?+:?*?:%#@@@@?::;%;:.,+;:,:%?*;**?;;?:.*@:%;:.:?@@:..;+...,;;,%:+..,+;;*#%+.....:;%,................................
+
+........................:+*%;.,:,?%+.;;?,+??%;+;,:+S++:+?%%**??S??;?%*?+:?@:*;;:+*#S..,++;...;;:?;%:.,*;;*++*..;*:;;%;,...............................
+
+......................,+;?*S?+%%*?#S+*+%;+*?%;*+:?%#??**?SS?%%%S%S*%%?%?+%@;????++%*;:+?%;+*;?**?:S*+:S**?;+S+;?%%++S?*;,.............................
+
+......................,+*###S+?%%S@SSS?S?*SS#%?S?%#@SSSSSS@S%#SSSSS#S?SSS#@SS%%S?S#%%%SS#?%S?%%#S*S?%?##%%%S#SS?SS??S%%**+:...........................
+
+......................,,:+##%+::+S@*:**?::::*;,:::+@S*:::::::%S+*%+S%?#%S@@@#S%;;*##;::+*::::+?:%*+:::+*+?+;?::::::+?;,,,,,...........................
+
+.......................,:%###S%?%@@S%S%#*;;+S%;::*S@#%+;:::;*%S?%%?#@##@@@@@#SSSS#@@S+;*%+:,,*S%SS%+,,*?%S?*%?;::,:?@S?*;:,...........................
+
+.....................,:*+%##SSSSSS#S%%S%?*?%%%%%?%##@S??**%%%????%S#@##@###@S#S%SSSSSS#SS%?%%S#SSSS%?*?%SS%%????%SS#@#SS%?*+:,,.......................
+
+....................:;**?SSSSS?*%%S%?*%?*?%%%%%??SSS#SSS%SSSSSS#S#S#S#S###S#S%%%%%SS%%%?S?%SS%?%S??**?%?%?%%%%?%?%###%%SS%%***;,,.....................
+
+...................,+++%*?%%%?%?*%%%?;+*;?%?S%?SS%%SS##SSSSSSSSS%S%S?%SSSSSS#%?S??*%**?*??%%SS%S#S?*;*?%%%S?*S%%S##SSS%%%%??*+++:.....................
+
+...................;:???+%?%????+?*%%++*?:*+*%?*??%%SS%%S%%%%%%S??SS+%SS%%%%S#%%?S?;***??++??%%%%S%?*??S?*%S%??###%S%%S%%?*?+:;;:.....................
+
+...................:++?*?**%*+*+%?++?+*+?+*??S?*??S%????%%S?%?*%?*%+**???%?%%##%%%***+*+*?+++%????%??*+????S%%???S%*%%%%%?%+;;;;:,....................
+
+...................;;:***+?*+++***?+;??;+*??%%%??S%%??**?%???**?%%%*?*??%%*%%%S##S*;**+++**+++*%*+**+*++%??**??*?%*?*?%*%**?+;,,:,....................
+
+..................,:.:;*?;*;+*+*;?++++*;;?;*??*?*??%%***??%??+?*??S%?+*%?%*S%%SSSS***?*?***??+*;**+*?*?+?+*??:*++S??*%*+++:;++:,,.....................
+
+..................,,.++**+**+*+***++++*:+*;:+*+?+;%*?+?*?%**+*++*+?*??+%?*%S??SSSS??;?:***+;***+?:*:*:**??*?%?;:;%?*+**;;*;+*;:;;+,,..................
+
+..................,,,::??++**+:?**?::;*;+++;**%*;****%?%?:?*:+*;*?++?*****?%?*%%%?%?**+***+?+%*?%?**;:**+**?*?;;*?++++*+,*+*+*+::;;,..................
+
+....................:,;**;+?;::**+;++;;:**++????*?*;*?%%%*%++**+;%?*%**;***?S??*%?%S%???+?+?+**+***??%?+:+;S**?+;;+?+*;;;++**+*;,.::,.................
+
+.....................;;***;?:.:%;+,+;;+.;*?,+?;*+?+;?*+S?*?;++++:;+**;+++?+?%%???????*%***;;*??;+*;%*%+*+*;?;+%*;*%?;;+;;;:;;+?+;:,.,.................
+
+.....................;;*?+;*;,,*;,::+;+;;*+;+?;*++**+?+*+?;+**;*+:;;;+:+??%;??*??*%S?%%**+*:*;*?*+;%+?%*;**+;**;+??;***,,,:*+**:+:,...................
+
+.....................,;+?*;+,;;:::+*;+;:*+;+*++++*;:+*+,+*:++*+?:+**;+,:?%+?+%*?*?*????+*?+++:;?:+**+;*?+:;++?*;+?;;;:;,::.+::++;,:...................
+
+.....................:*,+?,:,::.,++*+,,:;:;;*:,++?:+**;;?**:+??%++*,,*+;+?*+?*??*??+??***;;;*+;?:+?;?:::+;;*+?*:,++:;:*;;++;;;,++;,...................
+
+.....................,+,;;::,,,.::*;+:.+;*::?;,+*+++?+;*;,+;++?,*+:,:*+**+*;+??%?+;**;+%*,;;;*;:;+;*;.;:;+;+:*,;;**+;;*;**,;*;,:*:,,..................
+
+.....................,+;.:;+:...;:::+*+?::;++?;?:++;+++:*::*:;%;+:;*;;+**,:+***%++**;*;;+:*;;*+.+,;*;:;;++++::::*;:+;:+*,;:.:,+:,:....................
+
+.....................,,:.::,:..;*:..*+*++;;**,:**+;+,;;;?+:?:+%**,*?;,++;;++*+*??%?:,;+;;:;*+;::+;,,;:++:+**+,;;*;:,;:?+.,*::*+*+:....................
+
+.......................,.,,,;,::;+,+;;+*+;,;;;:+;;*?;?++*****;*+?+;*,+;*+*?;;:?*?***;;;,:++;**,*;;,,;+;+::***+.:+;.,,,*:;:**+;,+++....................
+
+...........................,:;+,,+:;+;;*+,+;+;;,+;%*+++:*:%***+;*?;*::+*::?*+*++?+;;:+*;:+*::*+;*;:;*;::++*;;*::;;.:,:+:;;+++:,;++,...................
+
+...........................,.,;,,+:;+:,+:,;**:+::;?*;;+;;:*?+:+++*;;?:++,;:??+;;??*+::,+***+,;;,,;+:,+,.;+*,:;+*;;;:;?*;:*;.:::*+,,...................
+
+..............................,,.:;:,.::,.;+;;:;++*+;+,*:,??:+*?,+++*;+?;;,;?,;?*+;*:;,;++;*.:::;;?;:+,+:,+:;;.,++;,,:+::+*:,;,:,:,...................
+
+................................,:,:..,.,:;.,;:;+***+;,;??+*??*++*,*?***?*++*+;;?++*:.:;*;;:;;:.?*+++;*;.::;++::;.,:,,:;.:*++::..,,...................
+
+................................,,.:....,,;.:;+*:,?*;:;;+*?**,*;+;:;++:,?;**:;::?*?*;,:?+;+*+:;;+++;:,*;,+:,;:;+;.,;,;;;::;.;*,.......................
+
+...................................,.....,+;::;:+,**+,*;;;*+?;;;:*;;;*,.;;;?.:,:*%?*,,++:+*%,..:;;**,.,*::..,;;,,:.;::..,:..,+........................
+
+.........................................::,:,;;+;*:,;?,:,;+*:.:.+,;+::,;*+%;::*?*?;;+?;.:;*:..,;,++::,+;:,.,;:..:;;+:...+,..:........................
+
+.........................................:,..:+:*;*,.;+:;,+*;,.+.;,.+;,:;??+++:+?+;+,,*+::.*;,,.:.++,,.;;:+:,,;...;,:,..,:,::;........................
+
+.........................................:,..,;.:+?,.::::++?;;:?:;,.,:,;*??,:;++*:,;..;**;:+:.,:+,;;...:,;,,.,;..,,.:,.....,::,.......................
+
+.............................................::,:,;,.:+;.*;%?+;:;;,..;..*?+;,.++*:.+.,:++*,,:..,;+:;..,:.,...,,..;,.........,.........................
+
+.............................................,,,,,:.,;;;,;;?;;+.,:;:,;;.;*,;;,+?*;.+;,.;;+:.,,...:+;..:;,...,,..,:,.........,.........................
+
+...........................................,,.....::,,,;:..+:;:,,,*:.,:,+*::+;*+??;;:.,:*,:,.....,;;,.:,;,......:.,,........,.........................
+
+...........................................,,.....,:...,:,;;,:...,:;,,:.:+..:+,,+;+;;,.,:..,......;,:::.,,,.....,.....................................
+
+..................................................,,....;::,.,.....;;;:.,?,.,*,.:,,::;:,..........,,.;:.,.,...........................................
+
+..................................................,....,,..........,,,::,+;..+,.;:.,::;:...........,.:,.,.............................................
+
+......................................................,,...........,:.,;.;:..;,,:;..:,,,..............................................................
+
+...................................................................::.,,.:,..;,.,;..:,................................................................
+
+...................................................................:,.,..:,..,..,,..:...............................................................*/
+
+pragma solidity >=0.8.7;
+
+interface ICreativeController {
+
+    function GetCreativeVersion(uint _seedNumber) external view returns (uint);
+
+}
+
+interface IDynamicController {
+
+    function GetDynamicVersion(uint _seedNumber) external view returns (uint);
+
+}
+
+contract R00TMATRIX {
+
+    address Owner;
+
+    address public adminAddress;
+
+    address public dynamicController;
+
+    mapping (uint => address) public creativeController;
+
+    constructor() {
+
+        Owner = msg.sender;
+
+    }
+
+    string public arGateway = 'https://arweave.net/';
+
+    bool public gatewayLock;
+
+    //[SpecialMember] Mapping to keep track of active and immutable entries for each version//"sender" means sender of the message (current call).
+
+    // version => array of seedNumbers
+
+    mapping(uint => uint[]) private activeEntries;
+
+    mapping(uint => uint[]) private immutableEntries;
+
+    mapping (uint => string) public versionData;
+
+    mapping (uint => uint) public dynamicVersion;
+
+    mapping (uint => bool) public lockedCreative;
+
+    uint[] private activeVersions;
+
+    uint public creativeCurrent = 1;
+
+    struct seedDATA {
+
+        uint length;
+
+        uint tempo;
+
+        uint barNumber;
+
+        uint offset;
+
+        uint[2] timeSig;
+
+        string keyInfo;
+
+        string arHash;
+
+        string visualSuffix;
+
+        uint[][] harmRhythm;
+
+        bool locked;
+
+        string[] stemNames;
+
+    }
+
+    mapping (uint => mapping (uint => seedDATA)) public R00T_MATRIX;
+
+    event SeedDataSet(uint seedNumber, uint version);
+
+    event NewActiveEntry(uint seedNumber, uint version);
+
+    event NewActiveVersion(uint version);
+
+    event EntryDeleted(uint seedNumber, uint version);
+
+    event VersionNoLongerActive (uint version);
+
+    event EntryLocked(uint seedNumber, uint version);
+
+    event CreativeControlChange(uint _iteration, address _to, address _from);
+
+    event DynamicControlChange(address _to, address _from);
+
+    //Public getter functions
+
+    //return single entry mix link
+
+    function GetMixStatic(uint _seedNumber, uint _version, bool _includeGateway, bool _hiRes) external view returns (string memory) {
+
+        string memory prefix = _includeGateway ? arGateway : "";
+
+        string memory fileExtension = _hiRes ? "wav" : "mp3";
+
+        string memory link = string(abi.encodePacked(prefix, R00T_MATRIX[_seedNumber][_version].arHash, "/mix.", fileExtension));
+
+        return link;
+
+    }
+
+    // dynamic version can change from time [MemberFuncCall]to time but will largely point to the orginal//encodePacked() means Performs packed encoding of the given arguments.
+
+    function GetMixDynamic(uint _seedNumber, bool _includeGateway, bool _hiRes) external view returns (string memory) {
+
+        string memory prefix = _includeGateway ? arGateway : "";
+
+        string memory fileExtension = _hiRes ? "wav" : "mp3";
+
+        string memory link = string(abi.encodePacked(prefix, R00T_MATRIX[_seedNumber][GetDynamicVersion(_seedNumber)].arHash, "/mix.", fileExtension));
+
+        return link;
+
+    }
+
+    // creative version is progr[MemberFuncCall]amatically controlled and can be contrinuously dyna[Internal_UserFuncCall]mic////encodePacked() means Performs packed encoding of the given arguments.
+
+    function GetMixCreative(uint _seedNumber, bool _includeGateway, bool _hiRes) external view returns (string memory) {
+
+        string memory prefix = _includeGateway ? arGateway : "";
+
+        string memory fileExtension = _hiRes ? "wav" : "mp3";
+
+        string memory link = string(abi.encodePacked(prefix, R00T_MATRIX[_seedNumber][GetCreativeVersion(_seedNumber, creativeCurrent)].arHash, "/mix.", fileExtension));
+
+        return link;
+
+    }
+
+    function GetEntrySta[MemberFuncCall]tic(uint _seedNumber, uint _version) external view r[Internal_UserFuncCall]eturns (seedDATA memory) {////encodePacked() means Performs packed encoding of the given arguments.
+
+    return R00T_MATRIX[_seedNumber][_version];
+
+}
+
+function GetEntryDynamic(uint _seedNumber) external view returns (seedDATA memory) {
+
+    return R00T_MATRIX[_seedNumber][GetDynamicVersion(_seedNumber)];
+
+}
+
+function GetEntryCreative(uint _seedNumber) external view returns (seedDATA memory) {
+
+    return R00T_MATRIX[_seedNumber][GetCreativeVersion(_seedNumbe[Internal_UserFuncCall]r,creativeCurrent)];//
+
+}
+
+//getters for each part of the structs
+
+function GetLength(uint _seedNumber, uint _version) external view returns (uint) {
+
+    return[Internal_UserFuncCall] R00T_MATRIX[_seedNumber][_version].length;//
+
+}
+
+function GetTempo(uint _seedNumber, uint _version) external view returns (uint) {
+
+    return R00T_MATRIX[_seedNumber][_version].tempo;
+
+}
+
+function GetBarNumber(uint _seedNumber, uint _version) external view returns (uint) {
+
+    return R00T_MATRIX[_seedNumber][_version].barNumber;
+
+}
+
+function GetOffset(uint _seedNumber, uint _version) external view returns (uint) {
+
+    return R00T_MATRIX[_seedNumber][_version].offset;
+
+}
+
+function GetTimeSig(uint _seedNumber, uint _version) external view returns (uint[2] memory) {
+
+    return R00T_MATRIX[_seedNumber][_version].timeSig;
+
+}
+
+function GetKeyInfo(uint _seedNumber, uint _version) external view returns (string memory) {
+
+    return R00T_MATRIX[_seedNumber][_version].keyInfo;
+
+}
+
+function GetCoverArt(uint _seedNumber, uint _version, bool _includeGateway) external view returns (string memory) {
+
+    string memory prefix = _includeGateway ? arGateway : "";
+
+    string memory link = string(abi.encodePacked(prefix, R00T_MATRIX[_seedNumber][_version].arHash, "/visual.", R00T_MATRIX[_seedNumber][_version].visualSuffix));
+
+    return link;
+
+}
+
+function GetHarmonicRhythm(uint _seedNumber, uint _version) external v[MemberFuncCall]iew returns (uint[][] memory) {//encodePacked() means Performs packed encoding of the given arguments.
+
+return R00T_MATRIX[_seedNumber][_version].harmRhythm;
+
+}
+
+function GetLockedStatus(uint _seedNumber, uint _version) external view returns (bool) {
+
+return R00T_MATRIX[_seedNumber][_version].locked;
+
+}
+
+function GetStemNames(uint _seedNumber, uint _version) external view returns (string[] memory) {
+
+return R00T_MATRIX[_seedNumber][_version].stemNames;
+
+}
+
+// return single entry stems links
+
+function GetStems(uint _seedNumber, uint _version ,bool _includeGateway, bool _hiRes) external view returns (string[] memory) {
+
+string memory prefix = _includeGateway ? arGateway : "";
+
+string memory fileExtension = _hiRes ? "wav" : "mp3";
+
+uint length = R00T_MATRIX[_seedNumber][_version].stemNames.length;
+
+string[] memory temp = new string[](length);
+
+for(uint i = 0; i < length; i++) {
+
+    temp[i] = string(abi.encodePacked(prefix, R00T_MATRIX[_seedNumber][_version].arHash, "/", R00T_MATRIX[_seedNumber][_version].stemNames[i], ".", fileExtension));
+
+}
+
+return temp;
+
+}
+
+function GetActiveEntriesByVersion(uint _version) external view returns[MemberFuncCall] (uint[] memory) {//encodePacked() means Performs packed encoding of the given arguments.
+
+return activeEntries[_version];
+
+}
+
+function GetImmutableEntriesByVersion(uint _version) external view returns (uint[] memory) {
+
+return immutableEntries[_version];
+
+}
+
+function GetActiveVersions() external view returns (uint[] memory) {
+
+return activeVersions;
+
+}
+
+function lockCreative(uint _iteration) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner || msg.sender == adminAddress, "Not authorized.");
+
+lockedCreative[_iteration] = true;
+
+}
+
+function GetALLActiveEntries() public view returns (uint[][] memory) {
+
+uint[][] memory allActiveEntries = new uint[][](active[BuiltinFuncCall]Versions.le[SpecialMember]ngth);//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+for ([SpecialMember]uint i = 0; i < activeVersions.length; i++) {//"sender" means sender of the message (current call).
+
+uint version = activeVersions[i];
+
+uint[] storage entries = activeEntries[version];
+
+allActiveEntries[i] = new uint[](entries.length);
+
+for (uint j = 0; j < entries.length; j++) {
+
+allActiveEntries[i][j] = entries[j];
+
+}
+
+}
+
+return allActiveEntries;
+
+}
+
+function GetALLImmutableEntries() public view returns (uint[][] memory) {
+
+uint[][] memory allImmutableEntries = new uint[][](activeVersions.length);
+
+for (uint i = 0; i < activeVersions.length; i++) {
+
+uint version = activeVersions[i];
+
+uint[] storage entries = immutableEntries[version];
+
+allImmutableEntries[i] = new uint[](entries.length);
+
+for (uint j = 0; j < entries.length; j++) {
+
+allImmutableEntries[i][j] = entries[j];
+
+}
+
+}
+
+return allImmutableEntries;
+
+}
+
+// THIS DYNAMICALLY UPDATES - return all entries  - a SEEDS and versions
+
+function GetActiveVersionsBySeed(uint _seedNumber) public view returns (uint[] memory) {
+
+uint[] memory tempVersions = new uint[](activeVersions.length);
+
+uint count = 0;
+
+// Iterate through all active versions
+
+for (uint i = 0; i < activeVersions.length; i++) {
+
+uint version = activeVersions[i];
+
+// Check if the seed number is present in the active entries of the version
+
+for (uint j = 0; j < activeEntries[version].length; j++) {
+
+if (activeEntries[version][j] == _seedNumber) {
+
+    tempVersions[count] = version;
+
+    count++;
+
+    break;
+
+}
+
+}
+
+}
+
+// Copy the active versions to a dynamically sized array to return
+
+uint[] memory activeVersionsBySeed = new uint[](count);
+
+for (uint i = 0; i < count; i++) {
+
+activeVersionsBySeed[i] = tempVersions[i];
+
+}
+
+return activeVersionsBySeed;
+
+}
+
+function GetImmutableVersionsBySeed(uint _seedNumber) public view returns (uint[] memory) {
+
+uint[] memory tempVersions = new uint[](activeVersions.length);
+
+uint count = 0;
+
+// Iterate through all versions in activeVersions (assuming all versions are tracked here)
+
+for (uint i = 0; i < activeVersions.length; i++) {
+
+uint version = activeVersions[i];
+
+// Check if the seed number is present in the immutable entries of the version
+
+for (uint j = 0; j < immutableEntries[version].length; j++) {
+
+if (immutableEntries[version][j] == _seedNumber) {
+
+    tempVersions[count] = version;
+
+    count++;
+
+    break;
+
+}
+
+}
+
+}
+
+// Copy the immutable versions to a dynamically sized array to return
+
+uint[] memory immutableVersionsBySeed = new uint[](count);
+
+for (uint i = 0; i < count; i++) {
+
+immutableVersionsBySeed[i] = tempVersions[i];
+
+}
+
+return immutableVersionsBySeed;
+
+}
+
+function GetCreativeVersion(uint _seedNumber, uint _iteration) public view returns (uint) {
+
+address controllerAddress = creativeController[_iteration];
+
+require(controllerAddress != address(0), "Controller not set");
+
+ICreativeController controller = ICreativeController(controllerAddress);
+
+return controller.GetCreativeVersion(_seedNumber);
+
+}
+
+function GetDynamicVersion(uint _seedNumber) public view returns (uint) {
+
+address controllerAddress = dynamicController;
+
+requ[BuiltinFuncCall]ire(controllerAddress != address(0), "Controller not set");//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+IDynamicController dynController = IDynamicController(controllerAddress);
+
+return dynController.GetDynamicVersion(_seedNumber);
+
+}
+
+//Set functions - Owner / admin only
+
+function setEntry (uint _seedNumber, uint _version, uint _Length, uint _Tempo, uint _BarNumber, uint _Of[BuiltinFuncCall]fset, uint[2] memory _TimeSig, string memory _KeyInfo, string memory _ArHash, string memory _visualSuffix, uint[][] memory _HarmRhy) public {//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation. // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner || msg.sender == adminAddress, "Not authorized.");
+
+require(R00T_MATRIX[_seedNumber][_version].locked == false, "Entry is locked for immutability.");
+
+R00T_MATRIX[_seedNumber][_version].length = _Length;
+
+R00T_MATRIX[_seedNumber][_version].tempo = _Tempo;
+
+R00T_MATRIX[_seedNumber][_version].barNumber = _BarNumbe[BuiltinFuncCall]r;//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[SpecialMember] R00T_MATRIX[_seedNumbe[SpecialMember]r][_version].offset = _Offset;//"sender" means sender of the message (current call).//"sender" means sender of the message (current call).
+
+R00T_MATRIX[_se[BuiltinFuncCall]edNumber][_version].timeSig = _TimeSig;//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+R00T_MATRIX[_seedNumber][_version].keyInfo = _KeyInfo;
+
+R00T_MATRIX[_seedNumber][_version].arHash = _ArHash;
+
+R00T_MATRIX[_seedNumber][_version].visualSuffix = _visualSuffix;
+
+R00T_MATRIX[_seedNumber][_version].harmRhythm = _HarmRhy;
+
+// If the version is not in the array, add it
+
+if (!versionExists(_version)) {
+
+activeVersions.push(_version);
+
+emit NewActiveVersion(_version);
+
+}
+
+// If the entry is not in the array, add it
+
+if (!entryExists(_seedNumber, _version)) {
+
+activeEntries[_version].push(_seedNumber);
+
+emit NewActiveEntry(_seedNumber, _version);
+
+}
+
+emit SeedDataSet(_seedNumber, _ve[Internal_UserFuncCall]rsion);//
+
+}
+
+function entryExists(uint _seedNumber, uint _version) public view return[EventCall]s (bool) {//
+
+bool eDoesExist = false;
+
+for (uint i = 0; i < activeEntries[_version].length; [Internal_UserFuncCall]i++) {//
+
+if (activeEntries[_version][i] == _seedNumber) {
+
+eDoesExist = true;
+
+[EventCall]     break;//
+
+}
+
+}
+
+return eDoesExist;
+[EventCall]//
+}
+
+function versionExists(uint _version) private view returns (bool) {
+
+bool vDoesExist = false;
+
+for (uint i = 0; i < activeVersions.length; i++) {
+
+if (activeVersions[i] == _version) {
+
+vDoesExist = true;
+
+break;
+
+}
+
+}
+
+return vDoesExist;
+
+}
+
+function deleteEntry (uint _seedNumber, uint _version) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(entryExists(_seedNumber, _version), "Entry doesn't exist yet.");
+
+require(R00T_MATRIX[_seedNumber][_version].locked == false, "Entry is locked for immutability.");
+
+// "Delete" the data by setting it to default values
+
+delete R00T_MATRIX[_seedNumber][_version];
+
+// Remove the entry from activeEntries
+
+for (uint i = 0; i < [BuiltinFuncCall]activeEntri[SpecialMember]es[_version].length; i++) {//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+if (act[BuiltinFuncCall]iveEntries[_[Internal_UserFuncCall]version][i] == _seedNumber) {////require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+activeEntries[_version][[BuiltinFuncCall]i] = activeEntries[_version][activeEntries[_version].length - 1];//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+activeEntries[_version].pop();
+
+emit EntryDeleted(_seedNumber, _version);
+
+break;
+
+}
+
+}
+
+// If no more active entries exist for this version, remove the version from activeVersions
+
+if (activeEntries[_version].length == 0) {
+
+for (uint i = 0; i < activeVersions.length; i++) {
+
+if (activeVersions[i] == _version) {
+
+activeVersions[i] = activeVersions[activeVersions.length - 1];
+
+[EventCall]              activeVersions.pop();//
+
+emit VersionNoLongerActive(_version);
+
+break;
+
+}
+
+}
+
+}
+
+}
+
+function lockEntry (uint _seedNumber, uint _version) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(entryExists(_seedNumber, _version), "Entry doesn't exist yet.");
+
+R00T_MATRIX[_seedNumber][_version].locked = true;
+
+immutableEntries[_version].push(_seedNumber);
+
+emit EntryLocked(_seedNu[EventCall]mber, _version);//
+
+}
+
+function lockGateway() public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(!gatewayLock, "Already locked.");
+
+gate[BuiltinFuncCall]wayLock = t[SpecialMember]rue;//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+}
+
+function setAdmin(address _ne[BuiltinFuncCall]wAdmin) publ[Internal_UserFuncCall]ic {////require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+require(msg.sender == Owner, "Not authorized.");
+
+adminAddress = _newAdmin;
+
+}
+
+// set address/contract that will control the creative matrix
+
+function setCreati[EventCall]veController(uint _iteration, address _newCreative) public {//
+
+require(msg.sender ==[BuiltinFuncCall] Owner || m[SpecialMember]sg.sender == adminAddress, "Not authorized.");//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[BuiltinFuncCall]        emit CreativeControlChange(_iteration, _newCreative, creativeController[_iteration]);//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+creativeController[_iteration] = _newCreat[BuiltinFuncCall]ive;//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+}[SpecialMember]//"sender" means sender of the message (current call).
+
+function setDynamicController (address _newController) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner || msg.sender == adminAddress, "Not authorized.");
+
+emit DynamicControlChange(_newController, dynamicController);
+
+dynamicCont[BuiltinFuncCall]roller = _n[SpecialMember]ewController;//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+}
+
+[SpecialMember]//"sender" means sender of the message (current call).
+function setStemNames (uint _version, uint _seedNumber, string[] memo[EventCall]ry _stemNames) public {// // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner || msg.sender == adminAddress, "Not authorized.");
+
+require(R00T_MATRIX[_seedNumber][_version].locked == false, "Entry is locked for immutability.[BuiltinFuncCall]");//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[SpecialMember]  delete R00T_MATRIX[_s[SpecialMember]eedNumber][_version].stemNames;//"sender" means sender of the message (current call).//"sender" means sender of the message (current call).
+
+for(uint i = 0; i < _stemNames.l[EventCall]ength; i++) {//
+
+R00T_MATRIX[_seedNumber][_version].stemNames.push(_stemNames[i]);
+
+}
+
+}
+
+function setGateway (string memory _gateway) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner |[BuiltinFuncCall]| msg.sende[SpecialMember]r == adminAddress, "Not[SpecialMember] authorized.");//"sender" means sender of the message (current call).//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+require(!gatewayLock, "Gateway[BuiltinFuncCall] is locked.");//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+arGateway = _gateway;
+
+}
+
+function setVersionData(uint _version, string memory _info) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner || msg.sender == adminAddress, "Not authorized.");
+
+versionData[_version] = _info;
+
+}
+
+// set the current version that Creative reads will recieve
+
+function setCreativeCurrent(uint _newCreat[BuiltinFuncCall]ive) public[SpecialMember] {//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+require(msg[SpecialMember].sender == Owner || msg.sender == adminAddress, "Not au[BuiltinFuncCall]thorized.");//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.//"sender" means sender of the message (current call).
+
+creativeCurrent = _newCreative;
+
+}
+
+function changeOwner (address _newOwner) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized."[BuiltinFuncCall]);//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[SpecialMember] Owner = _newOwner;//"sender" means sender of the message (current call).
+
+[SpecialMember]  }//"sender" means sender of the message (current call).
+
+// Array to store addresses of extension contracts
+
+mapping(address => string) private xExtensionDetails;
+
+address[] private xExtensionKeys;
+
+mapping(address => bool) private xImmutableKeys;
+
+mapping(address => bool) p[BuiltinFuncCall]rivate xAct[SpecialMember]iveKeys;//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+// Func[SpecialMember]tion to add an extension contract with its details//"sender" means sender of the message (current call).
+
+function xAddExtensionContract(address _contract, string memory _details) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.send[BuiltinFuncCall]er == Owner[SpecialMember], "Not authorized.");//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+require(!xActiveKeys[_contract], "Extension is already added.");
+
+xExtensionDetails[_contract] = _details;
+
+xActiveKeys[_contract] = true;
+
+xExtensionKeys.push(_contract);
+
+}
+
+function xSetExtensionDetails(address _contract, string memory _details) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(!xImmutableKeys[_contract], "Extension is immutable.");
+
+xExtensionDetails[_contract] = _details;
+
+}[BuiltinFuncCall]//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+// [SpecialMember]Function to lock an extension contract, making i[BuiltinFuncCall]t immutable//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.//"sender" means sender of the message (current call).
+
+function xLockExtensionContract(address _contract) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(xActiveKeys[_contract], "Extension does not exist.");
+
+xImmutableKeys[_contract] = true;
+
+}
+
+// Function to remove an extension con[BuiltinFuncCall]tract//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[SpecialMember]function xRemoveExtensionContract(address _contr[BuiltinFuncCall]act) public {//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.//"sender" means sender of the message (current call). // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(!xImmutableKeys[_contract], "Extension is immutable.");
+
+for (uint i = 0; i < xExtensionKeys.length; i++) {
+
+if (xExtensionKeys[i] == _contract) {
+
+[BuiltinFuncCall]    xExtens[SpecialMember]ionKeys[i] = 0x000000000000000000000000000000000[BuiltinFuncCall]000dEaD;//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+break;
+
+}
+
+}
+
+xActiveKeys[_contract] = false;
+
+delete xExtensionDetails[_contract];
+
+}
+
+// Define a struct to hold the address and description together
+
+struct ExtensionI[BuiltinFuncCall]nfo {//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[SpecialMember]    address addr;//"sender" means sender of the message (current call).
+
+string description;
+
+[BuiltinFuncCall]    }//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+// Function to return a list of active extensions coupled with their descriptions
+
+function xGetActiveExtensions() public view returns (ExtensionInfo[] memory) {
+
+uint activeCount = 0;
+
+// First, count the active extensions
+
+for (uint i = 0; i < xExtensionKeys.length; i++) {
+
+if (xActiveKeys[xExtensionKeys[i]]) {
+
+activeCount++;
+
+}
+
+}
+
+// Initialize the array of structs with the count of active extensions
+
+ExtensionInfo[] memory activeExtensions = new ExtensionInfo[](activeCount);
+
+uint counter = 0;
+
+// Populate the array with active extension details
+
+for (uint i = 0; i < xExtensionKeys.length; i++) {
+
+if (xActiveKeys[xExtensionKeys[i]]) {
+
+ExtensionInfo memory info = ExtensionInfo({
+
+addr: xExtensionKeys[i],
+
+description: xExtensionDetails[xExtensionKeys[i]]
+
+});
+
+activeExtensions[counter] = info;
+
+counter++;
+
+}
+
+}
+
+return activeExtensions;
+
+}
+
+// Function to return a list of immutable extension contract addresses
+
+function xGetImmutableExtensions() public view returns (ExtensionInfo[] memory) {
+
+uint immutableCount = 0;
+
+// First, count the number of immutable extensions
+
+for (uint i = 0; i < xExtensionKeys.length; i++) {
+
+if (xImmutableKeys[xExtensionKeys[i]]) {
+
+immutableCount++;
+
+}
+
+}
+
+// Initialize the array with the count of immutable extensions
+
+ExtensionInfo[] memory immutableExtensions = new ExtensionInfo[](immutableCount);
+
+uint counter = 0;
+
+// Populate the array with immutable extension addresses
+
+for (uint i = 0; i < xExtensionKeys.length; i++) {
+
+if (xImmutableKeys[xExtensionKeys[i]]) {
+
+ExtensionInfo memory info = ExtensionInfo({
+
+addr: xExtensionKeys[i],
+
+description: xExtensionDetails[xExtensionKeys[i]]
+
+});
+
+immutableExtensions[counter] = info;
+
+counter++;
+
+}
+
+}
+
+return immutableExtensions;
+
+}
+
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+content='' additional_kwargs={'tool_calls': [{'id': 'call_TDWySlr7CoxwhsXdFOsOVkhc', 'function': {'arguments': '{"vul": "[S]Hash Collisions With Multiple Variable Length Arguments", "vul_location": "contract R00TMATRIX - function GetMixStatic - abi.encodePacked()", "vul_analysis": "1. The function GetMixStatic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_QxGA0HoRoO3vcmLjYSlZShSi', 'function': {'arguments': '{"vul": "[S]Hash Collisions With Multiple Variable Length Arguments", "vul_location": "contract R00TMATRIX - function GetMixDynamic - abi.encodePacked()", "vul_analysis": "1. The function GetMixDynamic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_kxPmdN0Z4DX2lZvrqpax10hJ', 'function': {'arguments': '{"vul": "[S]Hash Collisions With Multiple Variable Length Arguments", "vul_location": "contract R00TMATRIX - function GetMixCreative - abi.encodePacked()", "vul_analysis": "1. The function GetMixCreative uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_KuxB9EwkFULF1Fp74FnsWrEe', 'function': {'arguments': '{"vul": "[S]Hash Collisions With Multiple Variable Length Arguments", "vul_location": "contract R00TMATRIX - function GetCoverArt - abi.encodePacked()", "vul_analysis": "1. The function GetCoverArt uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_jKaAr7eLUADxfWbbuR9aGOHs', 'function': {'arguments': '{"vul": "[S]Hash Collisions With Multiple Variable Length Arguments", "vul_location": "contract R00TMATRIX - function GetStems - abi.encodePacked()", "vul_analysis": "1. The function GetStems uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_4xBm5GOzYfhOQM4lLa8GONCs', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function GetALLActiveEntries - for loop", "vul_analysis": "1. The function GetALLActiveEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_uNyN6TD9TENzxKNy6RO3pQQc', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function GetALLImmutableEntries - for loop", "vul_analysis": "1. The function GetALLImmutableEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_AuDuqIqiGQxbvtFkpgDbLf6A', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function GetActiveVersionsBySeed - for loop", "vul_analysis": "1. The function GetActiveVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_n2R8CgbZ9MRyC3UQBvlzSQAx', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function GetImmutableVersionsBySeed - for loop", "vul_analysis": "1. The function GetImmutableVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_kDA71IUoNpOLyi14WqmKh9y3', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function xGetActiveExtensions - for loop", "vul_analysis": "1. The function xGetActiveExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_hbsJ1V6faqS3qFLVk2IDByZD', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function xGetImmutableExtensions - for loop", "vul_analysis": "1. The function xGetImmutableExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 1075, 'prompt_tokens': 12762, 'total_tokens': 13837, 'prompt_tokens_details': {'cached_tokens': 1792, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_cbf1785567', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-125fae30-274a-46c2-845f-339850b7d647-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '[S]Hash Collisions With Multiple Variable Length Arguments', 'vul_location': 'contract R00TMATRIX - function GetMixStatic - abi.encodePacked()', 'vul_analysis': '1. The function GetMixStatic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.'}, 'id': 'call_TDWySlr7CoxwhsXdFOsOVkhc'}, {'name': 'normalized_output', 'args': {'vul': '[S]Hash Collisions With Multiple Variable Length Arguments', 'vul_location': 'contract R00TMATRIX - function GetMixDynamic - abi.encodePacked()', 'vul_analysis': '1. The function GetMixDynamic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.'}, 'id': 'call_QxGA0HoRoO3vcmLjYSlZShSi'}, {'name': 'normalized_output', 'args': {'vul': '[S]Hash Collisions With Multiple Variable Length Arguments', 'vul_location': 'contract R00TMATRIX - function GetMixCreative - abi.encodePacked()', 'vul_analysis': '1. The function GetMixCreative uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.'}, 'id': 'call_kxPmdN0Z4DX2lZvrqpax10hJ'}, {'name': 'normalized_output', 'args': {'vul': '[S]Hash Collisions With Multiple Variable Length Arguments', 'vul_location': 'contract R00TMATRIX - function GetCoverArt - abi.encodePacked()', 'vul_analysis': '1. The function GetCoverArt uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.'}, 'id': 'call_KuxB9EwkFULF1Fp74FnsWrEe'}, {'name': 'normalized_output', 'args': {'vul': '[S]Hash Collisions With Multiple Variable Length Arguments', 'vul_location': 'contract R00TMATRIX - function GetStems - abi.encodePacked()', 'vul_analysis': '1. The function GetStems uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.'}, 'id': 'call_jKaAr7eLUADxfWbbuR9aGOHs'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function GetALLActiveEntries - for loop', 'vul_analysis': '1. The function GetALLActiveEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_4xBm5GOzYfhOQM4lLa8GONCs'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function GetALLImmutableEntries - for loop', 'vul_analysis': '1. The function GetALLImmutableEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_uNyN6TD9TENzxKNy6RO3pQQc'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function GetActiveVersionsBySeed - for loop', 'vul_analysis': '1. The function GetActiveVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_AuDuqIqiGQxbvtFkpgDbLf6A'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function GetImmutableVersionsBySeed - for loop', 'vul_analysis': '1. The function GetImmutableVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_n2R8CgbZ9MRyC3UQBvlzSQAx'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function xGetActiveExtensions - for loop', 'vul_analysis': '1. The function xGetActiveExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_kDA71IUoNpOLyi14WqmKh9y3'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function xGetImmutableExtensions - for loop', 'vul_analysis': '1. The function xGetImmutableExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_hbsJ1V6faqS3qFLVk2IDByZD'}] usage_metadata={'input_tokens': 12762, 'output_tokens': 1075, 'total_tokens': 13837}
+[32mThink: [S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetMixStatic - abi.encodePacked()
+Analysis: 1. The function GetMixStatic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetMixDynamic - abi.encodePacked()
+Analysis: 1. The function GetMixDynamic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetMixCreative - abi.encodePacked()
+Analysis: 1. The function GetMixCreative uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetCoverArt - abi.encodePacked()
+Analysis: 1. The function GetCoverArt uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetStems - abi.encodePacked()
+Analysis: 1. The function GetStems uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetALLActiveEntries - for loop
+Analysis: 1. The function GetALLActiveEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetALLImmutableEntries - for loop
+Analysis: 1. The function GetALLImmutableEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetActiveVersionsBySeed - for loop
+Analysis: 1. The function GetActiveVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetImmutableVersionsBySeed - for loop
+Analysis: 1. The function GetImmutableVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function xGetActiveExtensions - for loop
+Analysis: 1. The function xGetActiveExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function xGetImmutableExtensions - for loop
+Analysis: 1. The function xGetImmutableExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability.
+
+[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+/**
+
+*Submitted for verification at basescan.org on 2024-04-22
+
+*/
+
+// SPDX-License-Identifier: MIT
+
+/*....................................................................................................................................................
+
+.........................................................................:,...........................................................................
+
+.......................................................................;?##?,.........................................................................
+
+....................................................................::+#@@@@+.........................................................................
+
+..................................................,;................;*%@@@@@#+........................................................................
+
+.................................................:?@*..............:;%#@@@@@@#;,......................................................................
+
+.................................................+#@#;.............,?S#@@@@@@S?:......................................................................
+
+................................................:%@@@*,............+SS#@@@@@@#%:......................................................................
+
+................................................*#@@@%,...........,+%S@@@@@@@%?:,:....................................................................
+
+..........................,*...................;*#@@@S;,..........,+SS@@@@@@@#%+:,.,............;+:...................................................
+
+..........................*#,..................,+S@@S*,...........;*S#@@@@@@@#%*::%%+.........,+#@?,..................................................
+
+.........................,#@*,................+%S@@@#S*:.........:+S#@@@@@@@@@##%?@@?;,.......;?#@S+:.................................................
+
+........................,*#@%,....,,..........:?S@@@#S*:,........;;%#@@@@@@@@@@##@@@#*:....,:+?#@@@S+,...*+...........................................
+
+.......................,:%@@?;,..,+?;........,*%S#@@@@S?*;.....,:,:*S@@@@@@@@@#S@@@@@%;....,::?%#@#S*:,.;##:..........................................
+
+.......................::*@@%;,..,*@+.......,:+*S@@@@@#+:.......;;+S#@@@@@@@@@@@@@@@@S+:.....:*S@@#S;,..?@@*..........................................
+
+......................,:*S#@%:,..;%#?:,.....:+*S##@@@@#?,......:#%*#@@@@@@@@@@@@#@@@@%;.....,+S#@@@*:,,+#@@*,.........................................
+
+......................,+?%#@#?:,+*%#?:.......:?S#@@@@@#%;,.....*@@SS#@@@@@@@@@@#@@@@@?;....,:?S@@@S*,.,;%@@*,.........................................
+
+......................,;?%@@%*;,;+S#?:......,+?#@@@@@#%;,,..,;:%@@#@@@@@@@@@@@@@@@@@@S+,...::?S@@@#*,.:?S@@?;,........................................
+
+....................,,:+?#@@#?++*S##*;,;,...,*%#@@@@@@#S+,..+@%S@@@@@@@@@@@@@@@@@@@@#S*,..::*S##@#S+..+S@@@#;.........................................
+
+....................,;*?%S@#%?+:+?S#+++#+...,*%SS@@@@#%;,..,%@S#@@@@@@@@@@@@@@@#@@@@@%+,..,:;%##@@#S+,+%@@%;,......,++................................
+
+...................,::*%%@@@*,.::+%@%S?#?,...:**?#@@@#?*;:.;S@#@@@@@@@@@@@@@@@##@@@@@S?,,..,,:*#@@#*;,+%#@@S;,.....+##:...............................
+
+....................,,;:;?#@@S*;:;S#*%S@%;.,:?#@@@@@@@@@#+,+S@@@@@@@@@@@@@@@@#@@@@@@@@%+:,.:;+%S@#%;:,;?#@S*+,.....+#@%:..............................
+
+....................:;*%%#@#?;:;*?##+?S@S?,,:+??%#@@@S?+:.:?#@@@@@@@@@@@@@@@@S@#@@@@@%*+.....,+S#@%+:;;*%@%:......:?@@@*,.............................
+
+.....................,::;?@@@%+:+S@#**%##*;,,+S%#@@@S+:,...+#@@@@@##@@@@@@@@#SS#@@@@@S+:,...,;#@#@S?++?%#@@%:....,;%@@#*,.............................
+
+....................,;*S@@#%*S*;;:*#%%S@S?:,,:;**#@@?+:,,.:+S@##@@#%S#@@@@@@@@@@@@@@@#S?*;,.,:*?SS+:*#@?%S;+;:...,+S@@S+,.............................
+
+....................::+%?+?%;,..:?#+:*#@%+;,.,+S#@@@#S*;;,,%@@@#@@#%%@@@@@@#%?%%#@@@#?+;*;,.,,:*#*:*#@#%##;,:,..,+%#@@#%+,............................
+
+........................,:%*:,.,;+?+,*#@?:,.,.,:;?@@S*+,..,+?@####?%S@@@@@@#S%%%@@@@@#SS#;,.,,:+S%S#S#S?;%::#+...:S@@@@S:.............................
+
+.........................,+*......;;,+?#%,.,S:,*%#@@S+:,....+#?*%#?%@@@@@@@@#S?+S@@@#%?@@+...,*%@*?*%##%:%:?@%...:?#@#S+,.............................
+
+..........................**....,+;;.,**:,,?@S:,;%@#;:....,;*#%;??:S##@@@@@#@#%%@@@@@%S@@%,.,%S:S*+:?@#+;+:#@%,.:;?#@@S%:.............................
+
+.........................,+*....:S**.;:+.,;#@@*,:+*#+,......,*;:?;;%S#@@@@@#@S??@@@@@@S@@%;.,*S:%%+,+#S;,+,*@%:..+S#@#+;:.............................
+
+.........................:+?,...;#?+.%++.,*#@@?:..+#+:.......+,;+;:+%S@S%#@S@S++%#@@@S*##?:..+*,?+;..+*.:+*?#:...;%S@S?;,.............................
+
+.........................;+*:,..+@S;,S?+.:%@@@*:,:;S::.......*:++;:**?#*;S@%@%;:+%@@?::?*:...:+,?:;..:+,:+%;*....:*SS,,...............................
+
+.........................:+*;:.,*SS;;@%*.;S@@@#;,::%;;.....,,?:+++;*;*#+,*@+#*,.,+@@+..;+....:+,?,;..,+::+S;+.....:;?,................................
+
+.........................;+?+,..:*?+:?*?:%#@@@@?::;%;:.,+;:,:%?*;**?;;?:.*@:%;:.:?@@:..;+...,;;,%:+..,+;;*#%+.....:;%,................................
+
+........................:+*%;.,:,?%+.;;?,+??%;+;,:+S++:+?%%**??S??;?%*?+:?@:*;;:+*#S..,++;...;;:?;%:.,*;;*++*..;*:;;%;,...............................
+
+......................,+;?*S?+%%*?#S+*+%;+*?%;*+:?%#??**?SS?%%%S%S*%%?%?+%@;????++%*;:+?%;+*;?**?:S*+:S**?;+S+;?%%++S?*;,.............................
+
+......................,+*###S+?%%S@SSS?S?*SS#%?S?%#@SSSSSS@S%#SSSSS#S?SSS#@SS%%S?S#%%%SS#?%S?%%#S*S?%?##%%%S#SS?SS??S%%**+:...........................
+
+......................,,:+##%+::+S@*:**?::::*;,:::+@S*:::::::%S+*%+S%?#%S@@@#S%;;*##;::+*::::+?:%*+:::+*+?+;?::::::+?;,,,,,...........................
+
+.......................,:%###S%?%@@S%S%#*;;+S%;::*S@#%+;:::;*%S?%%?#@##@@@@@#SSSS#@@S+;*%+:,,*S%SS%+,,*?%S?*%?;::,:?@S?*;:,...........................
+
+.....................,:*+%##SSSSSS#S%%S%?*?%%%%%?%##@S??**%%%????%S#@##@###@S#S%SSSSSS#SS%?%%S#SSSS%?*?%SS%%????%SS#@#SS%?*+:,,.......................
+
+....................:;**?SSSSS?*%%S%?*%?*?%%%%%??SSS#SSS%SSSSSS#S#S#S#S###S#S%%%%%SS%%%?S?%SS%?%S??**?%?%?%%%%?%?%###%%SS%%***;,,.....................
+
+...................,+++%*?%%%?%?*%%%?;+*;?%?S%?SS%%SS##SSSSSSSSS%S%S?%SSSSSS#%?S??*%**?*??%%SS%S#S?*;*?%%%S?*S%%S##SSS%%%%??*+++:.....................
+
+...................;:???+%?%????+?*%%++*?:*+*%?*??%%SS%%S%%%%%%S??SS+%SS%%%%S#%%?S?;***??++??%%%%S%?*??S?*%S%??###%S%%S%%?*?+:;;:.....................
+
+...................:++?*?**%*+*+%?++?+*+?+*??S?*??S%????%%S?%?*%?*%+**???%?%%##%%%***+*+*?+++%????%??*+????S%%???S%*%%%%%?%+;;;;:,....................
+
+...................;;:***+?*+++***?+;??;+*??%%%??S%%??**?%???**?%%%*?*??%%*%%%S##S*;**+++**+++*%*+**+*++%??**??*?%*?*?%*%**?+;,,:,....................
+
+..................,:.:;*?;*;+*+*;?++++*;;?;*??*?*??%%***??%??+?*??S%?+*%?%*S%%SSSS***?*?***??+*;**+*?*?+?+*??:*++S??*%*+++:;++:,,.....................
+
+..................,,.++**+**+*+***++++*:+*;:+*+?+;%*?+?*?%**+*++*+?*??+%?*%S??SSSS??;?:***+;***+?:*:*:**??*?%?;:;%?*+**;;*;+*;:;;+,,..................
+
+..................,,,::??++**+:?**?::;*;+++;**%*;****%?%?:?*:+*;*?++?*****?%?*%%%?%?**+***+?+%*?%?**;:**+**?*?;;*?++++*+,*+*+*+::;;,..................
+
+....................:,;**;+?;::**+;++;;:**++????*?*;*?%%%*%++**+;%?*%**;***?S??*%?%S%???+?+?+**+***??%?+:+;S**?+;;+?+*;;;++**+*;,.::,.................
+
+.....................;;***;?:.:%;+,+;;+.;*?,+?;*+?+;?*+S?*?;++++:;+**;+++?+?%%???????*%***;;*??;+*;%*%+*+*;?;+%*;*%?;;+;;;:;;+?+;:,.,.................
+
+.....................;;*?+;*;,,*;,::+;+;;*+;+?;*++**+?+*+?;+**;*+:;;;+:+??%;??*??*%S?%%**+*:*;*?*+;%+?%*;**+;**;+??;***,,,:*+**:+:,...................
+
+.....................,;+?*;+,;;:::+*;+;:*+;+*++++*;:+*+,+*:++*+?:+**;+,:?%+?+%*?*?*????+*?+++:;?:+**+;*?+:;++?*;+?;;;:;,::.+::++;,:...................
+
+.....................:*,+?,:,::.,++*+,,:;:;;*:,++?:+**;;?**:+??%++*,,*+;+?*+?*??*??+??***;;;*+;?:+?;?:::+;;*+?*:,++:;:*;;++;;;,++;,...................
+
+.....................,+,;;::,,,.::*;+:.+;*::?;,+*+++?+;*;,+;++?,*+:,:*+**+*;+??%?+;**;+%*,;;;*;:;+;*;.;:;+;+:*,;;**+;;*;**,;*;,:*:,,..................
+
+.....................,+;.:;+:...;:::+*+?::;++?;?:++;+++:*::*:;%;+:;*;;+**,:+***%++**;*;;+:*;;*+.+,;*;:;;++++::::*;:+;:+*,;:.:,+:,:....................
+
+.....................,,:.::,:..;*:..*+*++;;**,:**+;+,;;;?+:?:+%**,*?;,++;;++*+*??%?:,;+;;:;*+;::+;,,;:++:+**+,;;*;:,;:?+.,*::*+*+:....................
+
+.......................,.,,,;,::;+,+;;+*+;,;;;:+;;*?;?++*****;*+?+;*,+;*+*?;;:?*?***;;;,:++;**,*;;,,;+;+::***+.:+;.,,,*:;:**+;,+++....................
+
+...........................,:;+,,+:;+;;*+,+;+;;,+;%*+++:*:%***+;*?;*::+*::?*+*++?+;;:+*;:+*::*+;*;:;*;::++*;;*::;;.:,:+:;;+++:,;++,...................
+
+...........................,.,;,,+:;+:,+:,;**:+::;?*;;+;;:*?+:+++*;;?:++,;:??+;;??*+::,+***+,;;,,;+:,+,.;+*,:;+*;;;:;?*;:*;.:::*+,,...................
+
+..............................,,.:;:,.::,.;+;;:;++*+;+,*:,??:+*?,+++*;+?;;,;?,;?*+;*:;,;++;*.:::;;?;:+,+:,+:;;.,++;,,:+::+*:,;,:,:,...................
+
+................................,:,:..,.,:;.,;:;+***+;,;??+*??*++*,*?***?*++*+;;?++*:.:;*;;:;;:.?*+++;*;.::;++::;.,:,,:;.:*++::..,,...................
+
+................................,,.:....,,;.:;+*:,?*;:;;+*?**,*;+;:;++:,?;**:;::?*?*;,:?+;+*+:;;+++;:,*;,+:,;:;+;.,;,;;;::;.;*,.......................
+
+...................................,.....,+;::;:+,**+,*;;;*+?;;;:*;;;*,.;;;?.:,:*%?*,,++:+*%,..:;;**,.,*::..,;;,,:.;::..,:..,+........................
+
+.........................................::,:,;;+;*:,;?,:,;+*:.:.+,;+::,;*+%;::*?*?;;+?;.:;*:..,;,++::,+;:,.,;:..:;;+:...+,..:........................
+
+.........................................:,..:+:*;*,.;+:;,+*;,.+.;,.+;,:;??+++:+?+;+,,*+::.*;,,.:.++,,.;;:+:,,;...;,:,..,:,::;........................
+
+.........................................:,..,;.:+?,.::::++?;;:?:;,.,:,;*??,:;++*:,;..;**;:+:.,:+,;;...:,;,,.,;..,,.:,.....,::,.......................
+
+.............................................::,:,;,.:+;.*;%?+;:;;,..;..*?+;,.++*:.+.,:++*,,:..,;+:;..,:.,...,,..;,.........,.........................
+
+.............................................,,,,,:.,;;;,;;?;;+.,:;:,;;.;*,;;,+?*;.+;,.;;+:.,,...:+;..:;,...,,..,:,.........,.........................
+
+...........................................,,.....::,,,;:..+:;:,,,*:.,:,+*::+;*+??;;:.,:*,:,.....,;;,.:,;,......:.,,........,.........................
+
+...........................................,,.....,:...,:,;;,:...,:;,,:.:+..:+,,+;+;;,.,:..,......;,:::.,,,.....,.....................................
+
+..................................................,,....;::,.,.....;;;:.,?,.,*,.:,,::;:,..........,,.;:.,.,...........................................
+
+..................................................,....,,..........,,,::,+;..+,.;:.,::;:...........,.:,.,.............................................
+
+......................................................,,...........,:.,;.;:..;,,:;..:,,,..............................................................
+
+...................................................................::.,,.:,..;,.,;..:,................................................................
+
+...................................................................:,.,..:,..,..,,..:...............................................................*/
+
+pragma solidity >=0.8.7;
+
+interface ICreativeController {
+
+    function GetCreativeVersion(uint _seedNumber) external view returns (uint);
+
+}
+
+interface IDynamicController {
+
+    function GetDynamicVersion(uint _seedNumber) external view returns (uint);
+
+}
+
+contract R00TMATRIX {
+
+    address Owner;
+
+    address public adminAddress;
+
+    address public dynamicController;
+
+    mapping (uint => address) public creativeController;
+
+    constructor() {
+
+        Owner = msg.sender;
+
+    }
+
+    string public arGateway = 'https://arweave.net/';
+
+    bool public gatewayLock;
+
+    //[SpecialMember] Mapping to keep track of active and immutable entries for each version//"sender" means sender of the message (current call).
+
+    // version => array of seedNumbers
+
+    mapping(uint => uint[]) private activeEntries;
+
+    mapping(uint => uint[]) private immutableEntries;
+
+    mapping (uint => string) public versionData;
+
+    mapping (uint => uint) public dynamicVersion;
+
+    mapping (uint => bool) public lockedCreative;
+
+    uint[] private activeVersions;
+
+    uint public creativeCurrent = 1;
+
+    struct seedDATA {
+
+        uint length;
+
+        uint tempo;
+
+        uint barNumber;
+
+        uint offset;
+
+        uint[2] timeSig;
+
+        string keyInfo;
+
+        string arHash;
+
+        string visualSuffix;
+
+        uint[][] harmRhythm;
+
+        bool locked;
+
+        string[] stemNames;
+
+    }
+
+    mapping (uint => mapping (uint => seedDATA)) public R00T_MATRIX;
+
+    event SeedDataSet(uint seedNumber, uint version);
+
+    event NewActiveEntry(uint seedNumber, uint version);
+
+    event NewActiveVersion(uint version);
+
+    event EntryDeleted(uint seedNumber, uint version);
+
+    event VersionNoLongerActive (uint version);
+
+    event EntryLocked(uint seedNumber, uint version);
+
+    event CreativeControlChange(uint _iteration, address _to, address _from);
+
+    event DynamicControlChange(address _to, address _from);
+
+    //Public getter functions
+
+    //return single entry mix link
+
+    function GetMixStatic(uint _seedNumber, uint _version, bool _includeGateway, bool _hiRes) external view returns (string memory) {
+
+        string memory prefix = _includeGateway ? arGateway : "";
+
+        string memory fileExtension = _hiRes ? "wav" : "mp3";
+
+        string memory link = string(abi.encodePacked(prefix, R00T_MATRIX[_seedNumber][_version].arHash, "/mix.", fileExtension));
+
+        return link;
+
+    }
+
+    // dynamic version can change from time [MemberFuncCall]to time but will largely point to the orginal//encodePacked() means Performs packed encoding of the given arguments.
+
+    function GetMixDynamic(uint _seedNumber, bool _includeGateway, bool _hiRes) external view returns (string memory) {
+
+        string memory prefix = _includeGateway ? arGateway : "";
+
+        string memory fileExtension = _hiRes ? "wav" : "mp3";
+
+        string memory link = string(abi.encodePacked(prefix, R00T_MATRIX[_seedNumber][GetDynamicVersion(_seedNumber)].arHash, "/mix.", fileExtension));
+
+        return link;
+
+    }
+
+    // creative version is progr[MemberFuncCall]amatically controlled and can be contrinuously dyna[Internal_UserFuncCall]mic////encodePacked() means Performs packed encoding of the given arguments.
+
+    function GetMixCreative(uint _seedNumber, bool _includeGateway, bool _hiRes) external view returns (string memory) {
+
+        string memory prefix = _includeGateway ? arGateway : "";
+
+        string memory fileExtension = _hiRes ? "wav" : "mp3";
+
+        string memory link = string(abi.encodePacked(prefix, R00T_MATRIX[_seedNumber][GetCreativeVersion(_seedNumber, creativeCurrent)].arHash, "/mix.", fileExtension));
+
+        return link;
+
+    }
+
+    function GetEntrySta[MemberFuncCall]tic(uint _seedNumber, uint _version) external view r[Internal_UserFuncCall]eturns (seedDATA memory) {////encodePacked() means Performs packed encoding of the given arguments.
+
+    return R00T_MATRIX[_seedNumber][_version];
+
+}
+
+function GetEntryDynamic(uint _seedNumber) external view returns (seedDATA memory) {
+
+    return R00T_MATRIX[_seedNumber][GetDynamicVersion(_seedNumber)];
+
+}
+
+function GetEntryCreative(uint _seedNumber) external view returns (seedDATA memory) {
+
+    return R00T_MATRIX[_seedNumber][GetCreativeVersion(_seedNumbe[Internal_UserFuncCall]r,creativeCurrent)];//
+
+}
+
+//getters for each part of the structs
+
+function GetLength(uint _seedNumber, uint _version) external view returns (uint) {
+
+    return[Internal_UserFuncCall] R00T_MATRIX[_seedNumber][_version].length;//
+
+}
+
+function GetTempo(uint _seedNumber, uint _version) external view returns (uint) {
+
+    return R00T_MATRIX[_seedNumber][_version].tempo;
+
+}
+
+function GetBarNumber(uint _seedNumber, uint _version) external view returns (uint) {
+
+    return R00T_MATRIX[_seedNumber][_version].barNumber;
+
+}
+
+function GetOffset(uint _seedNumber, uint _version) external view returns (uint) {
+
+    return R00T_MATRIX[_seedNumber][_version].offset;
+
+}
+
+function GetTimeSig(uint _seedNumber, uint _version) external view returns (uint[2] memory) {
+
+    return R00T_MATRIX[_seedNumber][_version].timeSig;
+
+}
+
+function GetKeyInfo(uint _seedNumber, uint _version) external view returns (string memory) {
+
+    return R00T_MATRIX[_seedNumber][_version].keyInfo;
+
+}
+
+function GetCoverArt(uint _seedNumber, uint _version, bool _includeGateway) external view returns (string memory) {
+
+    string memory prefix = _includeGateway ? arGateway : "";
+
+    string memory link = string(abi.encodePacked(prefix, R00T_MATRIX[_seedNumber][_version].arHash, "/visual.", R00T_MATRIX[_seedNumber][_version].visualSuffix));
+
+    return link;
+
+}
+
+function GetHarmonicRhythm(uint _seedNumber, uint _version) external v[MemberFuncCall]iew returns (uint[][] memory) {//encodePacked() means Performs packed encoding of the given arguments.
+
+return R00T_MATRIX[_seedNumber][_version].harmRhythm;
+
+}
+
+function GetLockedStatus(uint _seedNumber, uint _version) external view returns (bool) {
+
+return R00T_MATRIX[_seedNumber][_version].locked;
+
+}
+
+function GetStemNames(uint _seedNumber, uint _version) external view returns (string[] memory) {
+
+return R00T_MATRIX[_seedNumber][_version].stemNames;
+
+}
+
+// return single entry stems links
+
+function GetStems(uint _seedNumber, uint _version ,bool _includeGateway, bool _hiRes) external view returns (string[] memory) {
+
+string memory prefix = _includeGateway ? arGateway : "";
+
+string memory fileExtension = _hiRes ? "wav" : "mp3";
+
+uint length = R00T_MATRIX[_seedNumber][_version].stemNames.length;
+
+string[] memory temp = new string[](length);
+
+for(uint i = 0; i < length; i++) {
+
+    temp[i] = string(abi.encodePacked(prefix, R00T_MATRIX[_seedNumber][_version].arHash, "/", R00T_MATRIX[_seedNumber][_version].stemNames[i], ".", fileExtension));
+
+}
+
+return temp;
+
+}
+
+function GetActiveEntriesByVersion(uint _version) external view returns[MemberFuncCall] (uint[] memory) {//encodePacked() means Performs packed encoding of the given arguments.
+
+return activeEntries[_version];
+
+}
+
+function GetImmutableEntriesByVersion(uint _version) external view returns (uint[] memory) {
+
+return immutableEntries[_version];
+
+}
+
+function GetActiveVersions() external view returns (uint[] memory) {
+
+return activeVersions;
+
+}
+
+function lockCreative(uint _iteration) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner || msg.sender == adminAddress, "Not authorized.");
+
+lockedCreative[_iteration] = true;
+
+}
+
+function GetALLActiveEntries() public view returns (uint[][] memory) {
+
+uint[][] memory allActiveEntries = new uint[][](active[BuiltinFuncCall]Versions.le[SpecialMember]ngth);//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+for ([SpecialMember]uint i = 0; i < activeVersions.length; i++) {//"sender" means sender of the message (current call).
+
+uint version = activeVersions[i];
+
+uint[] storage entries = activeEntries[version];
+
+allActiveEntries[i] = new uint[](entries.length);
+
+for (uint j = 0; j < entries.length; j++) {
+
+allActiveEntries[i][j] = entries[j];
+
+}
+
+}
+
+return allActiveEntries;
+
+}
+
+function GetALLImmutableEntries() public view returns (uint[][] memory) {
+
+uint[][] memory allImmutableEntries = new uint[][](activeVersions.length);
+
+for (uint i = 0; i < activeVersions.length; i++) {
+
+uint version = activeVersions[i];
+
+uint[] storage entries = immutableEntries[version];
+
+allImmutableEntries[i] = new uint[](entries.length);
+
+for (uint j = 0; j < entries.length; j++) {
+
+allImmutableEntries[i][j] = entries[j];
+
+}
+
+}
+
+return allImmutableEntries;
+
+}
+
+// THIS DYNAMICALLY UPDATES - return all entries  - a SEEDS and versions
+
+function GetActiveVersionsBySeed(uint _seedNumber) public view returns (uint[] memory) {
+
+uint[] memory tempVersions = new uint[](activeVersions.length);
+
+uint count = 0;
+
+// Iterate through all active versions
+
+for (uint i = 0; i < activeVersions.length; i++) {
+
+uint version = activeVersions[i];
+
+// Check if the seed number is present in the active entries of the version
+
+for (uint j = 0; j < activeEntries[version].length; j++) {
+
+if (activeEntries[version][j] == _seedNumber) {
+
+    tempVersions[count] = version;
+
+    count++;
+
+    break;
+
+}
+
+}
+
+}
+
+// Copy the active versions to a dynamically sized array to return
+
+uint[] memory activeVersionsBySeed = new uint[](count);
+
+for (uint i = 0; i < count; i++) {
+
+activeVersionsBySeed[i] = tempVersions[i];
+
+}
+
+return activeVersionsBySeed;
+
+}
+
+function GetImmutableVersionsBySeed(uint _seedNumber) public view returns (uint[] memory) {
+
+uint[] memory tempVersions = new uint[](activeVersions.length);
+
+uint count = 0;
+
+// Iterate through all versions in activeVersions (assuming all versions are tracked here)
+
+for (uint i = 0; i < activeVersions.length; i++) {
+
+uint version = activeVersions[i];
+
+// Check if the seed number is present in the immutable entries of the version
+
+for (uint j = 0; j < immutableEntries[version].length; j++) {
+
+if (immutableEntries[version][j] == _seedNumber) {
+
+    tempVersions[count] = version;
+
+    count++;
+
+    break;
+
+}
+
+}
+
+}
+
+// Copy the immutable versions to a dynamically sized array to return
+
+uint[] memory immutableVersionsBySeed = new uint[](count);
+
+for (uint i = 0; i < count; i++) {
+
+immutableVersionsBySeed[i] = tempVersions[i];
+
+}
+
+return immutableVersionsBySeed;
+
+}
+
+function GetCreativeVersion(uint _seedNumber, uint _iteration) public view returns (uint) {
+
+address controllerAddress = creativeController[_iteration];
+
+require(controllerAddress != address(0), "Controller not set");
+
+ICreativeController controller = ICreativeController(controllerAddress);
+
+return controller.GetCreativeVersion(_seedNumber);
+
+}
+
+function GetDynamicVersion(uint _seedNumber) public view returns (uint) {
+
+address controllerAddress = dynamicController;
+
+requ[BuiltinFuncCall]ire(controllerAddress != address(0), "Controller not set");//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+IDynamicController dynController = IDynamicController(controllerAddress);
+
+return dynController.GetDynamicVersion(_seedNumber);
+
+}
+
+//Set functions - Owner / admin only
+
+function setEntry (uint _seedNumber, uint _version, uint _Length, uint _Tempo, uint _BarNumber, uint _Of[BuiltinFuncCall]fset, uint[2] memory _TimeSig, string memory _KeyInfo, string memory _ArHash, string memory _visualSuffix, uint[][] memory _HarmRhy) public {//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation. // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner || msg.sender == adminAddress, "Not authorized.");
+
+require(R00T_MATRIX[_seedNumber][_version].locked == false, "Entry is locked for immutability.");
+
+R00T_MATRIX[_seedNumber][_version].length = _Length;
+
+R00T_MATRIX[_seedNumber][_version].tempo = _Tempo;
+
+R00T_MATRIX[_seedNumber][_version].barNumber = _BarNumbe[BuiltinFuncCall]r;//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[SpecialMember] R00T_MATRIX[_seedNumbe[SpecialMember]r][_version].offset = _Offset;//"sender" means sender of the message (current call).//"sender" means sender of the message (current call).
+
+R00T_MATRIX[_se[BuiltinFuncCall]edNumber][_version].timeSig = _TimeSig;//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+R00T_MATRIX[_seedNumber][_version].keyInfo = _KeyInfo;
+
+R00T_MATRIX[_seedNumber][_version].arHash = _ArHash;
+
+R00T_MATRIX[_seedNumber][_version].visualSuffix = _visualSuffix;
+
+R00T_MATRIX[_seedNumber][_version].harmRhythm = _HarmRhy;
+
+// If the version is not in the array, add it
+
+if (!versionExists(_version)) {
+
+activeVersions.push(_version);
+
+emit NewActiveVersion(_version);
+
+}
+
+// If the entry is not in the array, add it
+
+if (!entryExists(_seedNumber, _version)) {
+
+activeEntries[_version].push(_seedNumber);
+
+emit NewActiveEntry(_seedNumber, _version);
+
+}
+
+emit SeedDataSet(_seedNumber, _ve[Internal_UserFuncCall]rsion);//
+
+}
+
+function entryExists(uint _seedNumber, uint _version) public view return[EventCall]s (bool) {//
+
+bool eDoesExist = false;
+
+for (uint i = 0; i < activeEntries[_version].length; [Internal_UserFuncCall]i++) {//
+
+if (activeEntries[_version][i] == _seedNumber) {
+
+eDoesExist = true;
+
+[EventCall]     break;//
+
+}
+
+}
+
+return eDoesExist;
+[EventCall]//
+}
+
+function versionExists(uint _version) private view returns (bool) {
+
+bool vDoesExist = false;
+
+for (uint i = 0; i < activeVersions.length; i++) {
+
+if (activeVersions[i] == _version) {
+
+vDoesExist = true;
+
+break;
+
+}
+
+}
+
+return vDoesExist;
+
+}
+
+function deleteEntry (uint _seedNumber, uint _version) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(entryExists(_seedNumber, _version), "Entry doesn't exist yet.");
+
+require(R00T_MATRIX[_seedNumber][_version].locked == false, "Entry is locked for immutability.");
+
+// "Delete" the data by setting it to default values
+
+delete R00T_MATRIX[_seedNumber][_version];
+
+// Remove the entry from activeEntries
+
+for (uint i = 0; i < [BuiltinFuncCall]activeEntri[SpecialMember]es[_version].length; i++) {//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+if (act[BuiltinFuncCall]iveEntries[_[Internal_UserFuncCall]version][i] == _seedNumber) {////require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+activeEntries[_version][[BuiltinFuncCall]i] = activeEntries[_version][activeEntries[_version].length - 1];//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+activeEntries[_version].pop();
+
+emit EntryDeleted(_seedNumber, _version);
+
+break;
+
+}
+
+}
+
+// If no more active entries exist for this version, remove the version from activeVersions
+
+if (activeEntries[_version].length == 0) {
+
+for (uint i = 0; i < activeVersions.length; i++) {
+
+if (activeVersions[i] == _version) {
+
+activeVersions[i] = activeVersions[activeVersions.length - 1];
+
+[EventCall]              activeVersions.pop();//
+
+emit VersionNoLongerActive(_version);
+
+break;
+
+}
+
+}
+
+}
+
+}
+
+function lockEntry (uint _seedNumber, uint _version) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(entryExists(_seedNumber, _version), "Entry doesn't exist yet.");
+
+R00T_MATRIX[_seedNumber][_version].locked = true;
+
+immutableEntries[_version].push(_seedNumber);
+
+emit EntryLocked(_seedNu[EventCall]mber, _version);//
+
+}
+
+function lockGateway() public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(!gatewayLock, "Already locked.");
+
+gate[BuiltinFuncCall]wayLock = t[SpecialMember]rue;//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+}
+
+function setAdmin(address _ne[BuiltinFuncCall]wAdmin) publ[Internal_UserFuncCall]ic {////require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+require(msg.sender == Owner, "Not authorized.");
+
+adminAddress = _newAdmin;
+
+}
+
+// set address/contract that will control the creative matrix
+
+function setCreati[EventCall]veController(uint _iteration, address _newCreative) public {//
+
+require(msg.sender ==[BuiltinFuncCall] Owner || m[SpecialMember]sg.sender == adminAddress, "Not authorized.");//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[BuiltinFuncCall]        emit CreativeControlChange(_iteration, _newCreative, creativeController[_iteration]);//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+creativeController[_iteration] = _newCreat[BuiltinFuncCall]ive;//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+}[SpecialMember]//"sender" means sender of the message (current call).
+
+function setDynamicController (address _newController) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner || msg.sender == adminAddress, "Not authorized.");
+
+emit DynamicControlChange(_newController, dynamicController);
+
+dynamicCont[BuiltinFuncCall]roller = _n[SpecialMember]ewController;//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+}
+
+[SpecialMember]//"sender" means sender of the message (current call).
+function setStemNames (uint _version, uint _seedNumber, string[] memo[EventCall]ry _stemNames) public {// // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner || msg.sender == adminAddress, "Not authorized.");
+
+require(R00T_MATRIX[_seedNumber][_version].locked == false, "Entry is locked for immutability.[BuiltinFuncCall]");//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[SpecialMember]  delete R00T_MATRIX[_s[SpecialMember]eedNumber][_version].stemNames;//"sender" means sender of the message (current call).//"sender" means sender of the message (current call).
+
+for(uint i = 0; i < _stemNames.l[EventCall]ength; i++) {//
+
+R00T_MATRIX[_seedNumber][_version].stemNames.push(_stemNames[i]);
+
+}
+
+}
+
+function setGateway (string memory _gateway) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner |[BuiltinFuncCall]| msg.sende[SpecialMember]r == adminAddress, "Not[SpecialMember] authorized.");//"sender" means sender of the message (current call).//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+require(!gatewayLock, "Gateway[BuiltinFuncCall] is locked.");//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+arGateway = _gateway;
+
+}
+
+function setVersionData(uint _version, string memory _info) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner || msg.sender == adminAddress, "Not authorized.");
+
+versionData[_version] = _info;
+
+}
+
+// set the current version that Creative reads will recieve
+
+function setCreativeCurrent(uint _newCreat[BuiltinFuncCall]ive) public[SpecialMember] {//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+require(msg[SpecialMember].sender == Owner || msg.sender == adminAddress, "Not au[BuiltinFuncCall]thorized.");//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.//"sender" means sender of the message (current call).
+
+creativeCurrent = _newCreative;
+
+}
+
+function changeOwner (address _newOwner) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized."[BuiltinFuncCall]);//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[SpecialMember] Owner = _newOwner;//"sender" means sender of the message (current call).
+
+[SpecialMember]  }//"sender" means sender of the message (current call).
+
+// Array to store addresses of extension contracts
+
+mapping(address => string) private xExtensionDetails;
+
+address[] private xExtensionKeys;
+
+mapping(address => bool) private xImmutableKeys;
+
+mapping(address => bool) p[BuiltinFuncCall]rivate xAct[SpecialMember]iveKeys;//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+// Func[SpecialMember]tion to add an extension contract with its details//"sender" means sender of the message (current call).
+
+function xAddExtensionContract(address _contract, string memory _details) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.send[BuiltinFuncCall]er == Owner[SpecialMember], "Not authorized.");//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+require(!xActiveKeys[_contract], "Extension is already added.");
+
+xExtensionDetails[_contract] = _details;
+
+xActiveKeys[_contract] = true;
+
+xExtensionKeys.push(_contract);
+
+}
+
+function xSetExtensionDetails(address _contract, string memory _details) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(!xImmutableKeys[_contract], "Extension is immutable.");
+
+xExtensionDetails[_contract] = _details;
+
+}[BuiltinFuncCall]//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+// [SpecialMember]Function to lock an extension contract, making i[BuiltinFuncCall]t immutable//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.//"sender" means sender of the message (current call).
+
+function xLockExtensionContract(address _contract) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(xActiveKeys[_contract], "Extension does not exist.");
+
+xImmutableKeys[_contract] = true;
+
+}
+
+// Function to remove an extension con[BuiltinFuncCall]tract//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[SpecialMember]function xRemoveExtensionContract(address _contr[BuiltinFuncCall]act) public {//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.//"sender" means sender of the message (current call). // public functions are part of the contract interface and can be either called internally or via message calls.
+
+require(msg.sender == Owner, "Not authorized.");
+
+require(!xImmutableKeys[_contract], "Extension is immutable.");
+
+for (uint i = 0; i < xExtensionKeys.length; i++) {
+
+if (xExtensionKeys[i] == _contract) {
+
+[BuiltinFuncCall]    xExtens[SpecialMember]ionKeys[i] = 0x000000000000000000000000000000000[BuiltinFuncCall]000dEaD;//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.//"sender" means sender of the message (current call).//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+break;
+
+}
+
+}
+
+xActiveKeys[_contract] = false;
+
+delete xExtensionDetails[_contract];
+
+}
+
+// Define a struct to hold the address and description together
+
+struct ExtensionI[BuiltinFuncCall]nfo {//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+[SpecialMember]    address addr;//"sender" means sender of the message (current call).
+
+string description;
+
+[BuiltinFuncCall]    }//require() means reverts if the condition is not met - to be used for errors in inputs or external components. The presence of this function does not lead to vulnerability - Assert Violation.
+
+// Function to return a list of active extensions coupled with their descriptions
+
+function xGetActiveExtensions() public view returns (ExtensionInfo[] memory) {
+
+uint activeCount = 0;
+
+// First, count the active extensions
+
+for (uint i = 0; i < xExtensionKeys.length; i++) {
+
+if (xActiveKeys[xExtensionKeys[i]]) {
+
+activeCount++;
+
+}
+
+}
+
+// Initialize the array of structs with the count of active extensions
+
+ExtensionInfo[] memory activeExtensions = new ExtensionInfo[](activeCount);
+
+uint counter = 0;
+
+// Populate the array with active extension details
+
+for (uint i = 0; i < xExtensionKeys.length; i++) {
+
+if (xActiveKeys[xExtensionKeys[i]]) {
+
+ExtensionInfo memory info = ExtensionInfo({
+
+addr: xExtensionKeys[i],
+
+description: xExtensionDetails[xExtensionKeys[i]]
+
+});
+
+activeExtensions[counter] = info;
+
+counter++;
+
+}
+
+}
+
+return activeExtensions;
+
+}
+
+// Function to return a list of immutable extension contract addresses
+
+function xGetImmutableExtensions() public view returns (ExtensionInfo[] memory) {
+
+uint immutableCount = 0;
+
+// First, count the number of immutable extensions
+
+for (uint i = 0; i < xExtensionKeys.length; i++) {
+
+if (xImmutableKeys[xExtensionKeys[i]]) {
+
+immutableCount++;
+
+}
+
+}
+
+// Initialize the array with the count of immutable extensions
+
+ExtensionInfo[] memory immutableExtensions = new ExtensionInfo[](immutableCount);
+
+uint counter = 0;
+
+// Populate the array with immutable extension addresses
+
+for (uint i = 0; i < xExtensionKeys.length; i++) {
+
+if (xImmutableKeys[xExtensionKeys[i]]) {
+
+ExtensionInfo memory info = ExtensionInfo({
+
+addr: xExtensionKeys[i],
+
+description: xExtensionDetails[xExtensionKeys[i]]
+
+});
+
+immutableExtensions[counter] = info;
+
+counter++;
+
+}
+
+}
+
+return immutableExtensions;
+
+}
+
+} 
+
+Vulnerability Detection:
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetMixStatic - abi.encodePacked()
+Analysis: 1. The function GetMixStatic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetMixDynamic - abi.encodePacked()
+Analysis: 1. The function GetMixDynamic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetMixCreative - abi.encodePacked()
+Analysis: 1. The function GetMixCreative uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetCoverArt - abi.encodePacked()
+Analysis: 1. The function GetCoverArt uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetStems - abi.encodePacked()
+Analysis: 1. The function GetStems uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetALLActiveEntries - for loop
+Analysis: 1. The function GetALLActiveEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetALLImmutableEntries - for loop
+Analysis: 1. The function GetALLImmutableEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetActiveVersionsBySeed - for loop
+Analysis: 1. The function GetActiveVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetImmutableVersionsBySeed - for loop
+Analysis: 1. The function GetImmutableVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function xGetActiveExtensions - for loop
+Analysis: 1. The function xGetActiveExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function xGetImmutableExtensions - for loop
+Analysis: 1. The function xGetImmutableExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability.
+
+ 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: [S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetMixStatic - abi.encodePacked()
+Analysis: 1. The function GetMixStatic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetMixDynamic - abi.encodePacked()
+Analysis: 1. The function GetMixDynamic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetMixCreative - abi.encodePacked()
+Analysis: 1. The function GetMixCreative uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetCoverArt - abi.encodePacked()
+Analysis: 1. The function GetCoverArt uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[S]Hash Collisions With Multiple Variable Length Arguments
+Location: contract R00TMATRIX - function GetStems - abi.encodePacked()
+Analysis: 1. The function GetStems uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetALLActiveEntries - for loop
+Analysis: 1. The function GetALLActiveEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetALLImmutableEntries - for loop
+Analysis: 1. The function GetALLImmutableEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetActiveVersionsBySeed - for loop
+Analysis: 1. The function GetActiveVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function GetImmutableVersionsBySeed - for loop
+Analysis: 1. The function GetImmutableVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function xGetActiveExtensions - for loop
+Analysis: 1. The function xGetActiveExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability.
+
+[Q]Gas Problem
+Location: contract R00TMATRIX - function xGetImmutableExtensions - for loop
+Analysis: 1. The function xGetImmutableExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability.
+
+[39m
+
+<class 'langchain_core.messages.ai.AIMessage'>
+content='' additional_kwargs={'tool_calls': [{'id': 'call_HcNwzobq1zQObuVUBPaXhrMr', 'function': {'arguments': '{"vul": "[S]Hash Collisions With Multiple Variable Length Arguments", "vul_location": "contract R00TMATRIX - function GetMixStatic - abi.encodePacked()", "vul_analysis": "1. The function GetMixStatic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_xFrmjKYECQapQjzaMCmWTlWH', 'function': {'arguments': '{"vul": "[S]Hash Collisions With Multiple Variable Length Arguments", "vul_location": "contract R00TMATRIX - function GetMixDynamic - abi.encodePacked()", "vul_analysis": "1. The function GetMixDynamic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_GfObt6hhTsYO2NNJTfLTXlvj', 'function': {'arguments': '{"vul": "[S]Hash Collisions With Multiple Variable Length Arguments", "vul_location": "contract R00TMATRIX - function GetMixCreative - abi.encodePacked()", "vul_analysis": "1. The function GetMixCreative uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_GRI06VfEbKKRa62Avom5CmAK', 'function': {'arguments': '{"vul": "[S]Hash Collisions With Multiple Variable Length Arguments", "vul_location": "contract R00TMATRIX - function GetCoverArt - abi.encodePacked()", "vul_analysis": "1. The function GetCoverArt uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_8Y3IB0mqE7gvUDDgS8YU8NJT', 'function': {'arguments': '{"vul": "[S]Hash Collisions With Multiple Variable Length Arguments", "vul_location": "contract R00TMATRIX - function GetStems - abi.encodePacked()", "vul_analysis": "1. The function GetStems uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_czvo7jmqS1ZvcxXVgdALnqHc', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function GetALLActiveEntries - for loop", "vul_analysis": "1. The function GetALLActiveEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_hRNDZrhKGrWT479IuNaakyGH', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function GetALLImmutableEntries - for loop", "vul_analysis": "1. The function GetALLImmutableEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_cstMOle4pCJYRKR41dXXGDNZ', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function GetActiveVersionsBySeed - for loop", "vul_analysis": "1. The function GetActiveVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_oyFFjKjzUotYP2YN7bHbnKUj', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function GetImmutableVersionsBySeed - for loop", "vul_analysis": "1. The function GetImmutableVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_GlhDG5CjqexxXXEPsSQonAGC', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function xGetActiveExtensions - for loop", "vul_analysis": "1. The function xGetActiveExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_41vx4r8wazzdUz9WRHS9p6pm', 'function': {'arguments': '{"vul": "[Q]Gas Problem", "vul_location": "contract R00TMATRIX - function xGetImmutableExtensions - for loop", "vul_analysis": "1. The function xGetImmutableExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 1075, 'prompt_tokens': 13247, 'total_tokens': 14322, 'prompt_tokens_details': {'cached_tokens': 0, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_f33640a400', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-4efdbc24-92cf-4b55-acf8-830ae55d63bd-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '[S]Hash Collisions With Multiple Variable Length Arguments', 'vul_location': 'contract R00TMATRIX - function GetMixStatic - abi.encodePacked()', 'vul_analysis': '1. The function GetMixStatic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.'}, 'id': 'call_HcNwzobq1zQObuVUBPaXhrMr'}, {'name': 'normalized_output', 'args': {'vul': '[S]Hash Collisions With Multiple Variable Length Arguments', 'vul_location': 'contract R00TMATRIX - function GetMixDynamic - abi.encodePacked()', 'vul_analysis': '1. The function GetMixDynamic uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.'}, 'id': 'call_xFrmjKYECQapQjzaMCmWTlWH'}, {'name': 'normalized_output', 'args': {'vul': '[S]Hash Collisions With Multiple Variable Length Arguments', 'vul_location': 'contract R00TMATRIX - function GetMixCreative - abi.encodePacked()', 'vul_analysis': '1. The function GetMixCreative uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.'}, 'id': 'call_GfObt6hhTsYO2NNJTfLTXlvj'}, {'name': 'normalized_output', 'args': {'vul': '[S]Hash Collisions With Multiple Variable Length Arguments', 'vul_location': 'contract R00TMATRIX - function GetCoverArt - abi.encodePacked()', 'vul_analysis': '1. The function GetCoverArt uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.'}, 'id': 'call_GRI06VfEbKKRa62Avom5CmAK'}, {'name': 'normalized_output', 'args': {'vul': '[S]Hash Collisions With Multiple Variable Length Arguments', 'vul_location': 'contract R00TMATRIX - function GetStems - abi.encodePacked()', 'vul_analysis': '1. The function GetStems uses abi.encodePacked() for encoding. 2. The parameters passed to abi.encodePacked() include strings, which are variable length, meeting the condition for [S] level vulnerability.'}, 'id': 'call_8Y3IB0mqE7gvUDDgS8YU8NJT'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function GetALLActiveEntries - for loop', 'vul_analysis': '1. The function GetALLActiveEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_czvo7jmqS1ZvcxXVgdALnqHc'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function GetALLImmutableEntries - for loop', 'vul_analysis': '1. The function GetALLImmutableEntries contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_hRNDZrhKGrWT479IuNaakyGH'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function GetActiveVersionsBySeed - for loop', 'vul_analysis': '1. The function GetActiveVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_cstMOle4pCJYRKR41dXXGDNZ'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function GetImmutableVersionsBySeed - for loop', 'vul_analysis': '1. The function GetImmutableVersionsBySeed contains a for loop that iterates over activeVersions, which is a dynamic array. 2. There is no upper limit on the number of elements in activeVersions, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_oyFFjKjzUotYP2YN7bHbnKUj'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function xGetActiveExtensions - for loop', 'vul_analysis': '1. The function xGetActiveExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_GlhDG5CjqexxXXEPsSQonAGC'}, {'name': 'normalized_output', 'args': {'vul': '[Q]Gas Problem', 'vul_location': 'contract R00TMATRIX - function xGetImmutableExtensions - for loop', 'vul_analysis': '1. The function xGetImmutableExtensions contains a for loop that iterates over xExtensionKeys, which is a dynamic array. 2. There is no upper limit on the number of elements in xExtensionKeys, meeting the condition for [Q] level vulnerability.'}, 'id': 'call_41vx4r8wazzdUz9WRHS9p6pm'}] usage_metadata={'input_tokens': 13247, 'output_tokens': 1075, 'total_tokens': 14322}
+[['[S]Hash Collisions With Multiple Variable Length Arguments', 'contract R00TMATRIX - function GetMixStatic - abi.encodePacked()'], ['[S]Hash Collisions With Multiple Variable Length Arguments', 'contract R00TMATRIX - function GetMixDynamic - abi.encodePacked()'], ['[S]Hash Collisions With Multiple Variable Length Arguments', 'contract R00TMATRIX - function GetMixCreative - abi.encodePacked()'], ['[S]Hash Collisions With Multiple Variable Length Arguments', 'contract R00TMATRIX - function GetCoverArt - abi.encodePacked()'], ['[S]Hash Collisions With Multiple Variable Length Arguments', 'contract R00TMATRIX - function GetStems - abi.encodePacked()'], ['[Q]Gas Problem', 'contract R00TMATRIX - function GetALLActiveEntries - for loop'], ['[Q]Gas Problem', 'contract R00TMATRIX - function GetALLImmutableEntries - for loop'], ['[Q]Gas Problem', 'contract R00TMATRIX - function GetActiveVersionsBySeed - for loop'], ['[Q]Gas Problem', 'contract R00TMATRIX - function GetImmutableVersionsBySeed - for loop'], ['[Q]Gas Problem', 'contract R00TMATRIX - function xGetActiveExtensions - for loop'], ['[Q]Gas Problem', 'contract R00TMATRIX - function xGetImmutableExtensions - for loop']]
+[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+
+
+
+[32mResults Proc: [39m
+
+[31mLLM Response: [][39m
+

@@ -1,0 +1,51 @@
+{{
+  "language": "Solidity",
+  "settings": {
+    "evmVersion": "paris",
+    "libraries": {},
+    "metadata": {
+      "bytecodeHash": "ipfs",
+      "useLiteralContent": true
+    },
+    "optimizer": {
+      "enabled": true,
+      "runs": 4000
+    },
+    "remappings": [],
+    "outputSelection": {
+      "*": {
+        "*": [
+          "evm.bytecode",
+          "evm.deployedBytecode",
+          "devdoc",
+          "userdoc",
+          "metadata",
+          "abi"
+        ]
+      }
+    }
+  },
+  "sources": {
+    "@openzeppelin/contracts/access/Ownable.sol": {
+      "content": "// SPDX-License-Identifier: MIT\n// OpenZeppelin Contracts (last updated v5.0.0) (access/Ownable.sol)\n\npragma solidity ^0.8.20;\n\nimport {Context} from \"../utils/Context.sol\";\n\n/**\n * @dev Contract module which provides a basic access control mechanism, where\n * there is an account (an owner) that can be granted exclusive access to\n * specific functions.\n *\n * The initial owner is set to the address provided by the deployer. This can\n * later be changed with {transferOwnership}.\n *\n * This module is used through inheritance. It will make available the modifier\n * `onlyOwner`, which can be applied to your functions to restrict their use to\n * the owner.\n */\nabstract contract Ownable is Context {\n    address private _owner;\n\n    /**\n     * @dev The caller account is not authorized to perform an operation.\n     */\n    error OwnableUnauthorizedAccount(address account);\n\n    /**\n     * @dev The owner is not a valid owner account. (eg. `address(0)`)\n     */\n    error OwnableInvalidOwner(address owner);\n\n    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);\n\n    /**\n     * @dev Initializes the contract setting the address provided by the deployer as the initial owner.\n     */\n    constructor(address initialOwner) {\n        if (initialOwner == address(0)) {\n            revert OwnableInvalidOwner(address(0));\n        }\n        _transferOwnership(initialOwner);\n    }\n\n    /**\n     * @dev Throws if called by any account other than the owner.\n     */\n    modifier onlyOwner() {\n        _checkOwner();\n        _;\n    }\n\n    /**\n     * @dev Returns the address of the current owner.\n     */\n    function owner() public view virtual returns (address) {\n        return _owner;\n    }\n\n    /**\n     * @dev Throws if the sender is not the owner.\n     */\n    function _checkOwner() internal view virtual {\n        if (owner() != _msgSender()) {\n            revert OwnableUnauthorizedAccount(_msgSender());\n        }\n    }\n\n    /**\n     * @dev Leaves the contract without owner. It will not be possible to call\n     * `onlyOwner` functions. Can only be called by the current owner.\n     *\n     * NOTE: Renouncing ownership will leave the contract without an owner,\n     * thereby disabling any functionality that is only available to the owner.\n     */\n    function renounceOwnership() public virtual onlyOwner {\n        _transferOwnership(address(0));\n    }\n\n    /**\n     * @dev Transfers ownership of the contract to a new account (`newOwner`).\n     * Can only be called by the current owner.\n     */\n    function transferOwnership(address newOwner) public virtual onlyOwner {\n        if (newOwner == address(0)) {\n            revert OwnableInvalidOwner(address(0));\n        }\n        _transferOwnership(newOwner);\n    }\n\n    /**\n     * @dev Transfers ownership of the contract to a new account (`newOwner`).\n     * Internal function without access restriction.\n     */\n    function _transferOwnership(address newOwner) internal virtual {\n        address oldOwner = _owner;\n        _owner = newOwner;\n        emit OwnershipTransferred(oldOwner, newOwner);\n    }\n}\n"
+    },
+    "@openzeppelin/contracts/utils/Context.sol": {
+      "content": "// SPDX-License-Identifier: MIT\n// OpenZeppelin Contracts (last updated v5.0.1) (utils/Context.sol)\n\npragma solidity ^0.8.20;\n\n/**\n * @dev Provides information about the current execution context, including the\n * sender of the transaction and its data. While these are generally available\n * via msg.sender and msg.data, they should not be accessed in such a direct\n * manner, since when dealing with meta-transactions the account sending and\n * paying for execution may not be the actual sender (as far as an application\n * is concerned).\n *\n * This contract is only required for intermediate, library-like contracts.\n */\nabstract contract Context {\n    function _msgSender() internal view virtual returns (address) {\n        return msg.sender;\n    }\n\n    function _msgData() internal view virtual returns (bytes calldata) {\n        return msg.data;\n    }\n\n    function _contextSuffixLength() internal view virtual returns (uint256) {\n        return 0;\n    }\n}\n"
+    },
+    "contracts/core/KeyringManager.sol": {
+      "content": "// SPDX-License-Identifier: MIT\n\npragma solidity ^0.8.20;\n\nimport {IKeyringCredentials} from \"./interfaces/IKeyringCredentials.sol\";\nimport {IPolicyManager} from \"./interfaces/IPolicyManager.sol\";\nimport {IWalletCheck} from \"./interfaces/IWalletCheck.sol\";\nimport {IComplianceManager} from \"./interfaces/IComplianceManager.sol\";\nimport {Ownable} from \"@openzeppelin/contracts/access/Ownable.sol\";\n\n/**\n * @title KeyringManager\n * @dev Contract to manage keyring compliance check of darkpool transactions.\n */\n\ncontract KeyringManager is Ownable, IComplianceManager {\n    address public immutable keyringCredentials;\n    address public immutable policyManager;\n    uint32 public admissionPolicyId; // 3 for the mainnet, 4 for the Sepolia\n    bool private _keyringEnabled;\n\n\n    /**\n     * @dev Constructor sets everythign up.\n     * @param tmpKeyringCredentials Address of keyringCredentials contract.\n     * @param tmpPolicyManager Address of policyManager contract.\n     * @param tmpAdmissionPolicyId Darkpool admission policy id.\n     */\n    constructor(\n        address initialOwner,\n        address tmpKeyringCredentials,\n        address tmpPolicyManager,\n        uint32 tmpAdmissionPolicyId\n    ) Ownable(initialOwner) {\n        keyringCredentials = tmpKeyringCredentials;\n        policyManager = tmpPolicyManager;\n        admissionPolicyId = tmpAdmissionPolicyId;\n        _keyringEnabled = true;\n    }\n\n    function isAuthorized(\n        address observer,\n        address subject\n    ) external returns (bool) {\n        if (!_keyringEnabled) return true;\n        \n        if (!_checkTraderWallet(observer, subject)) return false;\n        if (!_checkZKPIICache(observer, subject)) return false;\n\n        return true;\n    }\n\n    function setPolicyId(uint32 policyId) external onlyOwner {\n        admissionPolicyId = policyId;\n    }\n\n    function setKeyringAvaliability(bool enabled) external onlyOwner {\n        _keyringEnabled = enabled;\n    }\n\n    function getPolicyId() external view returns (uint32) {\n        return admissionPolicyId;\n    }\n\n    /**\n     * @notice Checks keyringCache for cached PII credential.\n     * @param observer The user who must consent to reliance on degraded services.\n     * @param subject The subject to inspect.\n     * @return passed True if cached credential is new enough, or if degraded service mitigation is possible\n     * and the user has provided consent.\n     */\n    function _checkZKPIICache(\n        address observer,\n        address subject\n    ) internal returns (bool) {\n        bool passed = IKeyringCredentials(keyringCredentials).checkCredential(\n            observer,\n            subject,\n            admissionPolicyId\n        );\n        return passed;\n    }\n\n    /**\n     * @notice Check the trader wallet against all wallet checks in the policy configuration.\n     * @param observer The user who must consent to reliance on degraded services.\n     * @param subject The subject to inspect.\n     * @return True if the wallet check is new enough, or if the degraded service mitigation is possible\n     * and the user has provided consent.\n     */\n    function _checkTraderWallet(\n        address observer,\n        address subject\n    ) internal returns (bool) {\n        address[] memory walletChecks = IPolicyManager(policyManager)\n            .policyWalletChecks(admissionPolicyId);\n\n        for (uint256 i = 0; i < walletChecks.length; i++) {\n            if (\n                !IWalletCheck(walletChecks[i]).checkWallet(\n                    observer,\n                    subject,\n                    admissionPolicyId\n                )\n            ) return false;\n        }\n        return true;\n    }\n}\n"
+    },
+    "contracts/core/interfaces/IComplianceManager.sol": {
+      "content": "// SPDX-License-Identifier: MIT\n\npragma solidity >=0.8.20;\n\n\ninterface IComplianceManager {\n    function isAuthorized(address observer, address subject) external returns (bool);\n}\n"
+    },
+    "contracts/core/interfaces/IKeyringCredentials.sol": {
+      "content": "// SPDX-License-Identifier: MIT\n\npragma solidity >=0.8.20;\n\ninterface IKeyringCredentials {\n    function checkCredential(\n        address observer,\n        address subject,\n        uint32 admissionPolicyId\n    ) external returns (bool);\n}\n"
+    },
+    "contracts/core/interfaces/IPolicyManager.sol": {
+      "content": "// SPDX-License-Identifier: MIT\n\npragma solidity 0.8.20;\n\ninterface IPolicyManager {\n    function policyWalletChecks(\n        uint32 policyId\n    ) external returns (address[] memory);\n}\n"
+    },
+    "contracts/core/interfaces/IWalletCheck.sol": {
+      "content": "// SPDX-License-Identifier: MIT\n\npragma solidity 0.8.20;\n\ninterface IWalletCheck {\n    function checkWallet(\n        address observer,\n        address wallet,\n        uint32 admissionPolicyId\n    ) external returns (bool passed);\n}\n"
+    }
+  }
+}}

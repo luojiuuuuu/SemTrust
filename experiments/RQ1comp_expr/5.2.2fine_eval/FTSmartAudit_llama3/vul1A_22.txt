@@ -1,0 +1,10 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Reentrancy**:  The `transfer` function is vulnerable to reentrancy attacks. It calls `delegatecall` to an external contract (`DataBase`) before transferring Ether to the recipient. If `DataBase` is a malicious contract, it can call back into `Router` before the Ether is transferred, potentially draining the contract's funds. This can be mitigated by using the Checks-Effects-Interactions pattern. 
+2. **Unchecked Return Values**:  The `delegatecall` in the `transfer` function does not check the return value. If the `DataBase` contract returns a value that is not `true`, it will not revert the transaction, potentially leading to unexpected behavior. 
+3. **Front-running**:  The `Set` function can be called by anyone to change the `Owner`, `DataBase`, or `Limit` variables. This can be exploited by a malicious actor to front-run legitimate transactions. 
+4. **Unprotected Functions**:  The `Set` function is the only function that checks the `msg.sender` against the `Owner`. All other functions are publicly accessible, which means anyone can call them. This can lead to unexpected behavior and potential attacks. 
+5. **Use of `sha3`**:  The `sha3` function is used to generate a bytes4 hash for the `AddToDB(address)` function. This is not necessary and can be replaced with a more efficient and secure method, such as using a function selector. 
+6. **Use of `delegatecall`**:  The `delegatecall` is used to call an external contract (`DataBase`) without checking its balance or state. This can lead to unexpected behavior and potential attacks. 
+7. **Lack of Access Control**:  The `transfer` function does not check if the caller is the `Owner` before allowing the transfer. This means anyone can call the function to transfer Ether. 
+8. **Use of `msg.value`**:  The `transfer` function uses `msg.value` to check if the transaction value is greater than the `Limit`. This can be exploited by a malicious actor to drain the contract's funds by sending a transaction with a value greater than the `Limit`. 
+9. **Lack of Input Validation**:  The `Set` function

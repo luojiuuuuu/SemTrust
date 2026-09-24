@@ -1,0 +1,3872 @@
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/security/ReentrancyGuard.sol
+
+// OpenZeppelin Contracts v4.4.1 (security/ReentrancyGuard.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev Contract module that helps prevent reentrant calls to a function.
+
+*
+
+* Inheriting from `ReentrancyGuard` will make the {nonReentrant} modifier
+
+* available, which can be applied to functions to make sure there are no nested
+
+* (reentrant) calls to them.
+
+*
+
+* Note that because there is a single `nonReentrant` guard, functions marked as
+
+* `nonReentrant` may not call one another. This can be worked around by making
+
+* those functions `private`, and then adding `external` `nonReentrant` entry
+
+* points to them.
+
+*
+
+* TIP: If you would like to learn more about reentrancy and alternative ways
+
+* to protect against it, check out our blog post
+
+* https://blog.openzeppelin.com/reentrancy-after-istanbul/[Reentrancy After Istanbul].
+
+*/
+
+abstract contract ReentrancyGuard {
+
+    // Booleans are more expensive than uint256 or any type that takes up a full
+
+    // word because each write operation emits an extra SLOAD to first read the
+
+    // slot's contents, replace the bits taken up by the boolean, and then write
+
+    // back. This is the compiler's defense against contract upgrades and
+
+    // pointer aliasing, and it cannot be disabled.
+
+    // The values being non-zero value makes deployment a bit more expensive,
+
+    // but in exchange the refund on every call to nonReentrant will be lower in
+
+    // amount. Since refunds are capped to a percentage of the total
+
+    // transaction's gas, it is best to keep them low in cases like this one, to
+
+    // increase the likelihood of the full refund coming into effect.
+
+    uint256 private constant _NOT_ENTERED = 1;
+
+    uint256 private constant _ENTERED = 2;
+
+    uint256 private _status;
+
+    constructor() {
+
+        _status = _NOT_ENTERED;
+
+    }
+
+    /**
+
+    * @dev Prevents a contract from calling itself, directly or indirectly.
+
+    * Calling a `nonReentrant` function from another `nonReentrant`
+
+    * function is not supported. It is possible to prevent this from happening
+
+    * by making the `nonReentrant` function external, and making it call a
+
+    * `private` function that does the actual work.
+
+    */
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/utils/Context.sol
+
+// OpenZeppelin Contracts v4.4.1 (utils/Context.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev Provides information about the current execution context, including the
+
+* sender of the transaction and its data. While these are generally available
+
+* via msg.sender and msg.data, they should not be accessed in such a direct
+
+* manner, since when dealing with meta-transactions the account sending and
+
+* paying for execution may not be the actual sender (as far as an application
+
+* is concerned).
+
+*
+
+* This contract is only required for intermediate, library-like contracts.
+
+*/
+
+abstract contract Context {
+
+    function _msgSender() internal view virtual returns (address) {
+
+        return msg.sender;
+
+    }
+
+    function _msgData() internal view virtual returns (bytes calldata) {
+
+        return msg.data;
+
+    }
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/access/Ownable.sol
+
+// OpenZeppelin Contracts v4.4.1 (access/Ownable.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev Contract module which provides a basic access control mechanism, where
+
+* there is an account (an owner) that can be granted exclusive access to
+
+* specific functions.
+
+*
+
+* By default, the owner account will be the one that deploys the contract. This
+
+* can later be changed with {transferOwnership}.
+
+*
+
+* This module is used through inheritance. It will make available the modifier
+
+* `onlyOwner`, which can be applied to your functions to restrict their use to
+
+* the owner.
+
+*/
+
+abstract contract Ownable is Context {
+
+    address private _owner;
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+    /**
+
+    * @dev Initializes the contract setting the deployer as the initial owner.
+
+    */
+
+    constructor() {
+
+        _transferOwnership(_msgSender());
+
+    }
+
+    /**
+
+    * @dev Returns the address of the current owner.
+
+    */
+
+    function owner() public view virtual returns (address) {
+
+        return _owner;
+
+    }
+
+    /**
+
+    * @dev Throws if called by any account other than the owner.
+
+    */
+
+    /**
+
+    * @dev Leaves the contract without owner. It will not be possible to call
+
+    * `onlyOwner` functions anymore. Can only be called by the current owner.
+
+    *
+
+    * NOTE: Renouncing ownership will leave the contract without an owner,
+
+    * thereby removing any functionality that is only available to the owner.
+
+    */
+
+    function renounceOwnership()) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+        _transferOwnership(address(0));
+    }
+
+    /**
+
+    * @dev Transfers ownership of the contract to a new account (`newOwner`).
+
+    * Can only be called by the current owner.
+
+    */
+
+    function transferOwnership(address newOwner)) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+        require(newOwner != address(0), "Ownable: new owner is the zero address");
+
+        _transferOwnership(newOwner);
+    }
+
+    /**
+
+    * @dev Transfers ownership of the contract to a new account (`newOwner`).
+
+    * Internal function without access restriction.
+
+    */
+
+    function _transferOwnership(address newOwner)) internal virtual { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        address oldOwner = _owner;
+
+        _owner = newOwner;
+
+        emit OwnershipTransferred(oldOwner, newOwner);
+    }
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/utils/Address.sol
+
+// OpenZeppelin Contracts v4.4.1 (utils/Address.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev Collection of functions related to the address type
+
+*/
+
+library Address {
+
+    /**
+
+    * @dev Returns true if `account` is a contract.
+
+    *
+
+    * [IMPORTANT]
+
+    * ====
+
+    * It is unsafe to assume that an address for which this function returns
+
+    * false is an externally-owned account (EOA) and not a contract.
+
+    *
+
+    * Among others, `isContract` will return false for the following
+
+    * types of addresses:
+
+    *
+
+    *  - an externally-owned account
+
+    *  - a contract in construction
+
+    *  - an address where a contract will be created
+
+    *  - an address where a contract lived, but was destroyed
+
+    * ====
+
+    */
+
+    function isContract(address account) internal view returns (bool) {
+
+        // This method relies on extcodesize, which returns 0 for contracts in
+
+        // construction, since the code is only stored at the end of the
+
+        // constructor execution.
+
+        uint256 size;
+
+        assembly {
+
+            size := extcodesize(account)
+
+        }
+
+        return size > 0;
+
+    }
+
+    /**
+
+    * @dev Replacement for Solidity's `transfer`: sends `amount` wei to
+
+    * `recipient`, forwarding all available gas and reverting on errors.
+
+    *
+
+    * https://eips.ethereum.org/EIPS/eip-1884[EIP1884] increases the gas cost
+
+    * of certain opcodes, possibly making contracts go over the 2300 gas limit
+
+    * imposed by `transfer`, making them unable to receive funds via
+
+    * `transfer`. {sendValue} removes this limitation.
+
+    *
+
+    * https://diligence.consensys.net/posts/2019/09/stop-using-soliditys-transfer-now/[Learn more].
+
+    *
+
+    * IMPORTANT: because control is transferred to `recipient`, care must be
+
+    * taken to not create reentrancy vulnerabilities. Consider using
+
+    * {ReentrancyGuard} or the
+
+    * https://solidity.readthedocs.io/en/v0.5.11/security-considerations.html#use-the-checks-effects-interactions-pattern[checks-effects-interactions pattern].
+
+    */
+
+    function sendValue(address payable recipient, uint256 amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        require(address(this).balance >= amount, "Address: insufficient balance");
+
+        (bool success, ) = recipient.call{value: amount
+    }("");
+
+    require(success, "Address: unable to send value, recipient may have reverted");
+
+}
+
+/**
+
+* @dev Performs a Solidity function call using a low level `call`. A
+
+* plain `call` is an unsafe replacement for a function call: use this
+
+* function instead.
+
+*
+
+* If `target` reverts with a revert reason, it is bubbled up by this
+
+* function (like regular Solidity function calls).
+
+*
+
+* Returns the raw returned data. To convert to the expected return value,
+
+* use https://solidity.readthedocs.io/en/latest/units-and-global-variables.html?highlight=abi.decode#abi-encoding-and-decoding-functions[`abi.decode`].
+
+*
+
+* Requirements:
+
+*
+
+* - `target` must be a contract.
+
+* - calling `target` with `data` must not revert.
+
+*
+
+* _Available since v3.1._
+
+*/
+
+function functionCall(address target, bytes memory data) internal returns (bytes memory) {
+
+    return functionCall(target, data, "Address: low-level call failed");
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-}[`functionCall`], but with
+
+* `errorMessage` as a fallback revert reason when `target` reverts.
+
+*
+
+* _Available since v3.1._
+
+*/
+
+function functionCall(
+
+address target,
+
+bytes memory data,
+
+string memory errorMessage
+
+) internal returns (bytes memory) {
+
+    return functionCallWithValue(target, data, 0, errorMessage);
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-}[`functionCall`],
+
+* but also transferring `value` wei to `target`.
+
+*
+
+* Requirements:
+
+*
+
+* - the calling contract must have an ETH balance of at least `value`.
+
+* - the called Solidity function must be `payable`.
+
+*
+
+* _Available since v3.1._
+
+*/
+
+function functionCallWithValue(
+
+address target,
+
+bytes memory data,
+
+uint256 value
+
+) internal returns (bytes memory) {
+
+    return functionCallWithValue(target, data, value, "Address: low-level call with value failed");
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCallWithValue-address-bytes-uint256-}[`functionCallWithValue`], but
+
+* with `errorMessage` as a fallback revert reason when `target` reverts.
+
+*
+
+* _Available since v3.1._
+
+*/
+
+function functionCallWithValue(
+
+address target,
+
+bytes memory data,
+
+uint256 value,
+
+string memory errorMessage
+
+) internal returns (bytes memory) {
+
+    require(address(this).balance >= value, "Address: insufficient balance for call");
+
+    require(isContract(target), "Address: call to non-contract");
+
+    (bool success, bytes memory returndata) = target.call{value: value}(data);
+
+    return verifyCallResult(success, returndata, errorMessage);
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-}[`functionCall`],
+
+* but performing a static call.
+
+*
+
+* _Available since v3.3._
+
+*/
+
+function functionStaticCall(address target, bytes memory data) internal view returns (bytes memory) {
+
+    return functionStaticCall(target, data, "Address: low-level static call failed");
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-string-}[`functionCall`],
+
+* but performing a static call.
+
+*
+
+* _Available since v3.3._
+
+*/
+
+function functionStaticCall(
+
+address target,
+
+bytes memory data,
+
+string memory errorMessage
+
+) internal view returns (bytes memory) {
+
+    require(isContract(target), "Address: static call to non-contract");
+
+    (bool success, bytes memory returndata) = target.staticcall(data);
+
+    return verifyCallResult(success, returndata, errorMessage);
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-}[`functionCall`],
+
+* but performing a delegate call.
+
+*
+
+* _Available since v3.4._
+
+*/
+
+function functionDelegateCall(address target, bytes memory data) internal returns (bytes memory) {
+
+    return functionDelegateCall(target, data, "Address: low-level delegate call failed");
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-string-}[`functionCall`],
+
+* but performing a delegate call.
+
+*
+
+* _Available since v3.4._
+
+*/
+
+function functionDelegateCall(
+
+address target,
+
+bytes memory data,
+
+string memory errorMessage
+
+) internal returns (bytes memory) {
+
+    require(isContract(target), "Address: delegate call to non-contract");
+
+    (bool success, bytes memory returndata) = target.delegatecall(data);
+
+    return verifyCallResult(success, returndata, errorMessage);
+
+}
+
+/**
+
+* @dev Tool to verifies that a low level call was successful, and revert if it wasn't, either by bubbling the
+
+* revert reason using the provided one.
+
+*
+
+* _Available since v4.3._
+
+*/
+
+function verifyCallResult(
+
+bool success,
+
+bytes memory returndata,
+
+string memory errorMessage
+
+) internal pure returns (bytes memory) {
+
+    if (success) {
+
+        return returndata;
+
+    } else {
+
+        // Look for revert reason and bubble it up if present
+
+        if (returndata.length > 0) {
+
+            // The easiest way to bubble the revert reason is using memory via assembly
+
+            assembly {
+
+                let returndata_size := mload(returndata)
+
+                revert(add(32, returndata), returndata_size)
+
+            }
+
+        } else {
+
+            revert(errorMessage);
+
+        }
+
+    }
+
+}
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/proxy/utils/Initializable.sol
+
+// OpenZeppelin Contracts v4.4.1 (proxy/utils/Initializable.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev This is a base contract to aid in writing upgradeable contracts, or any kind of contract that will be deployed
+
+* behind a proxy. Since a proxied contract can't have a constructor, it's common to move constructor logic to an
+
+* external initializer function, usually called `initialize`. It then becomes necessary to protect this initializer
+
+* function so it can only be called once. The {initializer} modifier provided by this contract will have this effect.
+
+*
+
+* TIP: To avoid leaving the proxy in an uninitialized state, the initializer function should be called as early as
+
+* possible by providing the encoded function call as the `_data` argument to {ERC1967Proxy-constructor}.
+
+*
+
+* CAUTION: When used with inheritance, manual care must be taken to not invoke a parent initializer twice, or to ensure
+
+* that all initializers are idempotent. This is not verified automatically as constructors are by Solidity.
+
+*
+
+* [CAUTION]
+
+* ====
+
+* Avoid leaving a contract uninitialized.
+
+*
+
+* An uninitialized contract can be taken over by an attacker. This applies to both a proxy and its implementation
+
+* contract, which may impact the proxy. To initialize the implementation contract, you can either invoke the
+
+* initializer manually, or you can include a constructor to automatically mark it as initialized when it is deployed:
+
+*
+
+* [.hljs-theme-light.nopadding]
+
+* ```
+
+* /// @custom:oz-upgrades-unsafe-allow constructor
+
+* constructor() initializer {}
+
+* ```
+
+* ====
+
+*/
+
+abstract contract Initializable {
+
+/**
+
+* @dev Indicates that the contract has been initialized.
+
+*/
+
+bool private _initialized;
+
+/**
+
+* @dev Indicates that the contract is in the process of being initialized.
+
+*/
+
+bool private _initializing;
+
+/**
+
+* @dev Modifier to protect an initializer function from being invoked twice.
+
+*/
+
+_;
+
+if (isTopLevelCall) {
+
+    _initializing = false;
+
+}
+
+}
+
+/**
+
+* @dev Modifier to protect an initialization function so that it can only be invoked by functions with the
+
+* {initializer} modifier, directly or indirectly.
+
+*/
+
+function _isConstructor() private view returns (bool) {
+
+return !Address.isContract(address(this));
+
+}
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/token/ERC20/IERC20.sol
+
+// OpenZeppelin Contracts v4.4.1 (token/ERC20/IERC20.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev Interface of the ERC20 standard as defined in the EIP.
+
+*/
+
+interface IERC20 {
+
+/**
+
+* @dev Returns the amount of tokens in existence.
+
+*/
+
+function totalSupply() external view returns (uint256);
+
+/**
+
+* @dev Returns the amount of tokens owned by `account`.
+
+*/
+
+function balanceOf(address account) external view returns (uint256);
+
+/**
+
+* @dev Moves `amount` tokens from the caller's account to `recipient`.
+
+*
+
+* Returns a boolean value indicating whether the operation succeeded.
+
+*
+
+* Emits a {Transfer} event.
+
+*/
+
+function transfer(address recipient, uint256 amount) external returns (bool);
+
+/**
+
+* @dev Returns the remaining number of tokens that `spender` will be
+
+* allowed to spend on behalf of `owner` through {transferFrom}. This is
+
+* zero by default.
+
+*
+
+* This value changes when {approve} or {transferFrom} are called.
+
+*/
+
+function allowance(address owner, address spender) external view returns (uint256);
+
+/**
+
+* @dev Sets `amount` as the allowance of `spender` over the caller's tokens.
+
+*
+
+* Returns a boolean value indicating whether the operation succeeded.
+
+*
+
+* IMPORTANT: Beware that changing an allowance with this method brings the risk
+
+* that someone may use both the old and the new allowance by unfortunate
+
+* transaction ordering. One possible solution to mitigate this race
+
+* condition is to first reduce the spender's allowance to 0 and set the
+
+* desired value afterwards:
+
+* https://github.com/ethereum/EIPs/issues/20#issuecomment-263524729
+
+*
+
+* Emits an {Approval} event.
+
+*/
+
+function approve(address spender, uint256 amount) external returns (bool);
+
+/**
+
+* @dev Moves `amount` tokens from `sender` to `recipient` using the
+
+* allowance mechanism. `amount` is then deducted from the caller's
+
+* allowance.
+
+*
+
+* Returns a boolean value indicating whether the operation succeeded.
+
+*
+
+* Emits a {Transfer} event.
+
+*/
+
+function transferFrom(
+
+address sender,
+
+address recipient,
+
+uint256 amount
+
+) external returns (bool);
+
+/**
+
+* @dev Emitted when `value` tokens are moved from one account (`from`) to
+
+* another (`to`).
+
+*
+
+* Note that `value` may be zero.
+
+*/
+
+event Transfer(address indexed from, address indexed to, uint256 value);
+
+/**
+
+* @dev Emitted when the allowance of a `spender` for an `owner` is set by
+
+* a call to {approve}. `value` is the new allowance.
+
+*/
+
+event Approval(address indexed owner, address indexed spender, uint256 value);
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/token/ERC20/utils/SafeERC20.sol
+
+// OpenZeppelin Contracts v4.4.1 (token/ERC20/utils/SafeERC20.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @title SafeERC20
+
+* @dev Wrappers around ERC20 operations that throw on failure (when the token
+
+* contract returns false). Tokens that return no value (and instead revert or
+
+* throw on failure) are also supported, non-reverting calls are assumed to be
+
+* successful.
+
+* To use this library you can add a `using SafeERC20 for IERC20;` statement to your contract,
+
+* which allows you to call the safe operations as `token.safeTransfer(...)`, etc.
+
+*/
+
+library SafeERC20 {
+
+using Address for address;
+
+function safeTransfer(
+
+IERC20 token,
+
+address to,
+
+uint256 value
+
+) internal {
+
+_callOptionalReturn(token, abi.encodeWithSelector(token.transfer.selector, to, value));
+
+}
+
+function safeTransferFrom(
+
+IERC20 token,
+
+address from,
+
+address to,
+
+uint256 value
+
+) internal {
+
+_callOptionalReturn(token, abi.encodeWithSelector(token.transferFrom.selector, from, to, value));
+
+}
+
+/**
+
+* @dev Deprecated. This function has issues similar to the ones found in
+
+* {IERC20-approve}, and its usage is discouraged.
+
+*
+
+* Whenever possible, use {safeIncreaseAllowance} and
+
+* {safeDecreaseAllowance} instead.
+
+*/
+
+function safeApprove(
+
+IERC20 token,
+
+address spender,
+
+uint256 value
+
+) internal {
+
+// safeApprove should only be called when setting an initial allowance,
+
+// or when resetting it to zero. To increase and decrease it, use
+
+// 'safeIncreaseAllowance' and 'safeDecreaseAllowance'
+
+require(
+
+(value == 0) || (token.allowance(address(this), spender) == 0),
+
+"SafeERC20: approve from non-zero to non-zero allowance"
+
+);
+
+_callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, value));
+
+}
+
+function safeIncreaseAllowance(
+
+IERC20 token,
+
+address spender,
+
+uint256 value
+
+) internal {
+
+uint256 newAllowance = token.allowance(address(this), spender) + value;
+
+_callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, newAllowance));
+
+}
+
+function safeDecreaseAllowance(
+
+IERC20 token,
+
+address spender,
+
+uint256 value
+
+) internal {
+
+unchecked {
+
+    uint256 oldAllowance = token.allowance(address(this), spender);
+
+    require(oldAllowance >= value, "SafeERC20: decreased allowance below zero");
+
+    uint256 newAllowance = oldAllowance - value;
+
+    _callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, newAllowance));
+
+}
+
+}
+
+/**
+
+* @dev Imitates a Solidity high-level call (i.e. a regular function call to a contract), relaxing the requirement
+
+* on the return value: the return value is optional (but if data is returned, it must not be false).
+
+* @param token The token targeted by the call.
+
+* @param data The call data (encoded using abi.encode or one of its variants).
+
+*/
+
+function _callOptionalReturn(IERC20 token, bytes memory data)) private { // private functions are like internal ones but they are not visible in derived contracts.
+// We need to perform a low level call here, to bypass Solidity's return data size checking mechanism, since
+
+// we're implementing it ourselves. We use {Address.functionCall
+} to perform this call, which verifies that
+
+// the target address contains contract code and also asserts for success in the low-level call.
+
+bytes memory returndata = address(token).functionCall(data, "SafeERC20: low-level call failed");
+
+if (returndata.length > 0) {
+
+// Return data is optional
+
+require(abi.decode(returndata, (bool)), "SafeERC20: ERC20 operation did not succeed");
+
+}
+
+}
+
+}
+
+// File: ImgnaiPool.sol
+
+pragma solidity ^0.8.4;
+
+contract ImgnaiPool is Ownable, Initializable, ReentrancyGuard {
+
+using SafeERC20 for IERC20;
+
+// Info of each user.
+
+struct UserInfo {
+
+uint256 amount;             // How many tokens the user has provided.
+
+uint256 blockStaked;        // What block the user staked in on.
+
+uint256 rewardDebt;         // Reward debt, tokens staked out to user
+
+uint256 lockedDebt;         // Locked debt, reward tokens owed to user but awaiting lockup time to pass.
+
+}
+
+// Info of each pool.
+
+struct PoolInfo {
+
+uint256 lastRewardBlock;  // last block number that Rewards distribution occured.
+
+uint256 accRewardTokenPerShare; // Accumulated Rewards per share, times 1e30. See below.
+
+}
+
+// In the event that further config is required, deposits can start disabled.
+
+bool public depositsEnabled = true;
+
+// The stake token
+
+IERC20 public STAKE_TOKEN;
+
+// The reward token (WETH)
+
+IERC20 public REWARD_TOKEN;
+
+// Bonus yield token (IMGNAI)
+
+IERC20 public BONUS_TOKEN;
+
+// Block time in seconds (Default: Ethereum, 12s per block)
+
+uint256 constant public BLOCK_TIME_SECONDS = 12;
+
+// Reward tokens created per block.
+
+uint256 public rewardPerBlock;
+
+// Total reward & bonus tokens deposited (to determine the ratio of bonus tokens to share per harvest)
+
+uint256 public totalRewardTokensDeposited;
+
+uint256 public totalBonusTokensDeposited;
+
+// Keep track of number of tokens staked in case the contract earns reflect fees
+
+uint256 public totalStaked;
+
+// Lockup time (if applicable) in blocks.
+
+uint256 public harvestLockupBlocks;
+
+// Max lockup blocks for vesting
+
+uint256 private maxHarvestLockupBlocks = (60 * 60 * 24 * 31) / BLOCK_TIME_SECONDS;
+
+// Info of each pool.
+
+PoolInfo public poolInfo;
+
+// Info of each user that stakes LP tokens.
+
+mapping (address => UserInfo) public userInfo;
+
+// The block number when Reward mining starts.
+
+uint256 public startBlock;
+
+// The block number when mining ends.
+
+uint256 public endBlock;
+
+// Denotes if an owner-level rewards withdrawal has been requested
+
+bool public rewardsWithdrawalRequested = false;
+
+// Denotes which block rewards can be withdrawn at owner-level
+
+uint256 public rewardsWithdrawalBlock;
+
+// Blocks required to wait until owner-level request to withdraw rewards. Default: 4 Hours
+
+uint256 public blocksRequiredForWithdrawalRequest = (60 * 60 * 72) / BLOCK_TIME_SECONDS;
+
+event Deposit(address indexed user, uint256 amount);
+
+event DepositRewards(uint256 amount, uint256 _bonusAmount);
+
+event Withdraw(address indexed user, uint256 amount);
+
+event EmergencyWithdraw(address indexed user, uint256 amount);
+
+event LogUpdatePool(uint256 endBlock, uint256 rewardPerBlock);
+
+event EmergencyRewardWithdraw(address indexed user, uint256 amount);
+
+event EmergencySweepWithdraw(address indexed user, IERC20 indexed token, uint256 amount);
+
+event StartBlockUpdated(uint256 newStartBlock);
+
+event HarvestLockupBlocksSet(uint256 blocks);
+
+event RewardsWithdrawalRequested(uint256 unlockBlock);
+
+event RewardsWithdrawn();
+
+event DepositsEnabled();
+
+/// @dev Modifier which prevents execution if emissions have already begun.
+
+function initialize(
+
+IERC20 _stakeToken,
+
+IERC20 _rewardToken,
+
+IERC20 _bonusToken,
+
+uint256 _rewardPerBlock,
+
+uint256 _startBlock,
+
+uint256 _endBlock,
+
+bool _depositsEnabled
+
+) external initializer onlyOwner
+
+{
+
+require(_endBlock > _startBlock, 'End block must be greater than start block!');
+
+require(_startBlock > block.number, 'Start block must be greater than current block!');
+
+require(_rewardToken != _bonusToken, 'Reward token and bonus token cannot be the same!');
+
+STAKE_TOKEN = _stakeToken;
+
+REWARD_TOKEN = _rewardToken;
+
+BONUS_TOKEN = _bonusToken;
+
+rewardPerBlock = _rewardPerBlock;
+
+startBlock = _startBlock;
+
+endBlock = _endBlock;
+
+depositsEnabled = _depositsEnabled;
+
+// staking pool
+
+poolInfo = PoolInfo({
+
+lastRewardBlock: startBlock,
+
+accRewardTokenPerShare: 0
+
+});
+
+}
+
+/// Return reward multiplier over the given _from to _to block.
+
+/// @param _from Starting block
+
+/// @param _to Ending block
+
+function getMultiplier(uint256 _from, uint256 _to) public view returns (uint256) {
+
+if (_to <= endBlock) {
+
+return _to - _from;
+
+} else if (_from >= endBlock) {
+
+return 0;
+
+} else {
+
+return endBlock - _from;
+
+}
+
+}
+
+/// Determines if a user can withdraw following any minimum staking period
+
+/// @param _stakedInBlock Block which the user staked in on
+
+/// @return True if minimum staking period has passed, otherwise false
+
+function canWithdrawWithoutLockup(uint256 _stakedInBlock)) public view { // public functions are part of the contract interface and can be either called internally or via message calls. // modifier "view" disallows modification of state.
+if (_stakedInBlock < startBlock) {
+
+_stakedInBlock = startBlock; // Lockup time should only count from when emissions have begun.
+}
+
+uint256 noPenaltyBlock = harvestLockupBlocks + _stakedInBlock;
+
+if (noPenaltyBlock > endBlock) {
+
+noPenaltyBlock = endBlock;
+
+}
+
+if (block.number > noPenaltyBlock) {
+
+return true;
+
+}
+
+return false;
+
+}
+
+/// View pending rewards
+
+/// @param _user Wallet ID of staked user
+
+/// @return Pending rewards
+
+function pendingReward(address _user) external view returns (uint256) {
+
+UserInfo storage user = userInfo[_user];
+
+uint256 accRewardTokenPerShare = poolInfo.accRewardTokenPerShare;
+
+if (block.number > poolInfo.lastRewardBlock && totalStaked != 0) {
+
+uint256 multiplier = getMultiplier(poolInfo.lastRewardBlock, block.number);
+
+uint256 tokenReward = multiplier * rewardPerBlock;
+
+accRewardTokenPerShare = accRewardTokenPerShare + (tokenReward * 1e30 / totalStaked);
+
+}
+
+return (user.amount * accRewardTokenPerShare / 1e30 - user.rewardDebt) + user.lockedDebt;
+
+}
+
+/// View pending bonus rewards based off reward & bonus token deposits
+
+/// @param _pendingReward user's outstanding pending reward
+
+/// @return Pending bonus rewards
+
+function pendingBonus(uint256 _pendingReward) public view returns (uint256) {
+
+if (totalBonusTokensDeposited > 0 && totalRewardTokensDeposited > 0) {
+
+return totalBonusTokensDeposited * _pendingReward / totalRewardTokensDeposited;
+
+}
+
+return 0;
+
+}
+
+/// Update reward variables of the given pool to be up-to-date.
+
+function updatePool()) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (block.number <= poolInfo.lastRewardBlock) {
+
+return;
+}
+
+if (totalStaked == 0) {
+
+poolInfo.lastRewardBlock = block.number;
+
+return;
+
+}
+
+uint256 multiplier = getMultiplier(poolInfo.lastRewardBlock, block.number);
+
+uint256 tokenReward = multiplier * rewardPerBlock;
+
+poolInfo.accRewardTokenPerShare = poolInfo.accRewardTokenPerShare + (tokenReward * 1e30 / totalStaked);
+
+poolInfo.lastRewardBlock = block.number;
+
+}
+
+/// Deposit staking token into the contract to earn rewards.
+
+/// @dev Since this contract needs to be supplied with rewards we are
+
+///  sending the balance of the contract if the pending rewards are higher
+
+/// @param _amount The amount of staking tokens to deposit
+
+function deposit(uint256 _amount)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+// On the first call to nonReentrant, _notEntered will be true
+
+require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+// Any calls to nonReentrant after this point will fail
+
+_status = _ENTERED;
+
+require(depositsEnabled, 'Deposits have not yet been enabled.');
+
+UserInfo storage user = userInfo[msg.sender];
+
+uint256 finalDepositAmount = 0;
+
+updatePool();
+
+if (user.amount > 0) {
+
+uint256 pending = user.amount * poolInfo.accRewardTokenPerShare / 1e30 - user.rewardDebt;
+
+if(pending > 0) {
+
+    uint256 currentRewardBalance = rewardBalance();
+
+    if(currentRewardBalance > 0 && canWithdrawWithoutLockup(user.blockStaked)) {
+
+        if (user.lockedDebt > 0) {
+
+            pending = pending + user.lockedDebt;
+
+            user.lockedDebt = 0;
+
+            // By storing the original value once again, a refund is triggered (see
+
+            // https://eips.ethereum.org/EIPS/eip-2200)
+
+            _status = _NOT_ENTERED;
+        }
+
+        if(pending > currentRewardBalance) {
+
+            safeTransferReward(msg.sender, currentRewardBalance);
+
+        } else {
+
+            safeTransferReward(msg.sender, pending);
+
+        }
+
+        uint256 bonus = pendingBonus(pending);
+
+        if (bonus > 0) {
+
+            uint256 currentBonusBalance = bonusBalance();
+
+            if (bonus > currentBonusBalance) {
+
+                safeTransferBonus(msg.sender, currentBonusBalance);
+
+            } else {
+
+                safeTransferBonus(msg.sender, bonus);
+
+            }
+
+        }
+
+    } else {
+
+        user.lockedDebt = user.lockedDebt + pending;
+
+    }
+
+}
+
+}
+
+if (_amount > 0) {
+
+uint256 preStakeBalance = STAKE_TOKEN.balanceOf(address(this));
+
+STAKE_TOKEN.safeTransferFrom(msg.sender, address(this), _amount);
+
+finalDepositAmount = STAKE_TOKEN.balanceOf(address(this)) - preStakeBalance;
+
+user.blockStaked = block.number;
+
+user.amount = user.amount + finalDepositAmount;
+
+totalStaked = totalStaked + finalDepositAmount;
+
+}
+
+user.rewardDebt = user.amount * poolInfo.accRewardTokenPerShare / 1e30;
+
+emit Deposit(msg.sender, finalDepositAmount);
+
+}
+
+/// Withdraw rewards and/or staked tokens. Pass a 0 amount to withdraw only rewards
+
+/// @param _amount The amount of staking tokens to withdraw
+
+function withdraw(uint256 _amount)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+// On the first call to nonReentrant, _notEntered will be true
+
+require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+// Any calls to nonReentrant after this point will fail
+
+_status = _ENTERED;
+
+UserInfo storage user = userInfo[msg.sender];
+
+require(user.amount >= _amount, "Error: insufficient output amount");
+
+require(canWithdrawWithoutLockup(user.blockStaked), "The minimum timespan for withdrawals has not yet passed.");
+
+updatePool();
+
+uint256 pending = user.amount * poolInfo.accRewardTokenPerShare / 1e30 - user.rewardDebt;
+
+if (user.lockedDebt > 0) {
+
+pending = pending + user.lockedDebt;
+
+user.lockedDebt = 0;
+
+// By storing the original value once again, a refund is triggered (see
+
+// https://eips.ethereum.org/EIPS/eip-2200)
+
+_status = _NOT_ENTERED;
+}
+
+if(pending > 0) {
+
+uint256 currentRewardBalance = rewardBalance();
+
+if(currentRewardBalance > 0) {
+
+    if(pending > currentRewardBalance) {
+
+        safeTransferReward(msg.sender, currentRewardBalance);
+
+    } else {
+
+        safeTransferReward(msg.sender, pending);
+
+    }
+
+    uint256 bonus = pendingBonus(pending);
+
+    if (bonus > 0) {
+
+        uint256 currentBonusBalance = bonusBalance();
+
+        if (bonus > currentBonusBalance) {
+
+            safeTransferBonus(msg.sender, currentBonusBalance);
+
+        } else {
+
+            safeTransferBonus(msg.sender, bonus);
+
+        }
+
+    }
+
+}
+
+}
+
+if(_amount > 0) {
+
+totalStaked -= _amount;
+
+user.amount -= _amount;
+
+STAKE_TOKEN.safeTransfer(msg.sender, _amount);
+
+}
+
+user.rewardDebt = user.amount * poolInfo.accRewardTokenPerShare / 1e30;
+
+emit Withdraw(msg.sender, _amount);
+
+}
+
+/// Obtain the reward balance of this contract
+
+/// @return balance of rewards token
+
+function rewardBalance() public view returns (uint256) {
+
+uint256 balance = REWARD_TOKEN.balanceOf(address(this));
+
+if (STAKE_TOKEN == REWARD_TOKEN)
+
+return balance - totalStaked;
+
+return balance;
+
+}
+
+/// Obtain the reward balance of this contract
+
+/// @return balance of bonus token
+
+function bonusBalance() public view returns (uint256) {
+
+uint256 balance = BONUS_TOKEN.balanceOf(address(this));
+
+if (STAKE_TOKEN == BONUS_TOKEN)
+
+return balance - totalStaked;
+
+return balance;
+
+}
+
+/// Deposit Rewards into contract, must be called prior to emissions starting.
+
+/// @param _amount Amount of tokens to deposit
+
+/// @param _bonusAmount Amount of bonus tokens to deposit
+
+function depositRewards(uint256 _amount, uint256 _bonusAmount)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(_amount > 0, 'Deposit value must be greater than 0.');
+
+REWARD_TOKEN.safeTransferFrom(msg.sender, address(this), _amount);
+
+if (_bonusAmount > 0) {
+
+BONUS_TOKEN.safeTransferFrom(msg.sender, address(this), _bonusAmount);
+}
+
+totalRewardTokensDeposited += _amount;
+
+totalBonusTokensDeposited += _bonusAmount;
+
+emit DepositRewards(_amount, _bonusAmount);
+
+}
+
+/// @param _to address to send reward token to
+
+/// @param _amount value of reward token to transfer
+
+function safeTransferReward(address _to, uint256 _amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+REWARD_TOKEN.safeTransfer(_to, _amount);
+}
+
+/// @param _to address to send bonus token to
+
+/// @param _amount value of bonus token to transfer
+
+function safeTransferBonus(address _to, uint256 _amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+BONUS_TOKEN.safeTransfer(_to, _amount);
+}
+
+/* Admin Functions */
+
+/// @param _rewardPerBlock The amount of reward tokens to be given per block
+
+function setRewardPerBlock(uint256 _rewardPerBlock)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+updatePool();
+
+rewardPerBlock = _rewardPerBlock;
+
+emit LogUpdatePool(endBlock, rewardPerBlock);
+}
+
+/// @param  _endBlock The block when rewards will end
+
+function setEndBlock(uint256 _endBlock)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(_endBlock > endBlock, 'New end block must be greater than the current.');
+
+endBlock = _endBlock;
+
+emit LogUpdatePool(endBlock, rewardPerBlock);
+}
+
+/// @param _startBlock The block when rewards will start
+
+function setStartBlock(uint256 _startBlock)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(startBlock > block.number, 'This action can only be executed before emissions have begun!');
+
+startBlock = _startBlock;
+
+poolInfo.lastRewardBlock = _startBlock;
+
+emit StartBlockUpdated(_startBlock);
+}
+
+/// @param _harvestLockupBlocks Amount of blocks that must pass before a user can un-stake
+
+function setHarvestLockupBlocks(uint256 _harvestLockupBlocks)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(startBlock > block.number, 'This action can only be executed before emissions have begun!');
+
+require(_harvestLockupBlocks <= maxHarvestLockupBlocks, 'Cannot exceed max harvest lockup blocks!');
+
+harvestLockupBlocks = _harvestLockupBlocks;
+
+emit HarvestLockupBlocksSet(harvestLockupBlocks);
+}
+
+/// @dev Enable deposits for staking
+
+function enableDeposits()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(rewardsWithdrawalBlock == 0, "Rewards withdrawal has been requested, deposits cannot be enabled.");
+
+depositsEnabled = true;
+
+emit DepositsEnabled();
+}
+
+/* Emergency Functions */
+
+// Withdraw without caring about rewards. EMERGENCY ONLY.
+
+function emergencyWithdraw()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+// On the first call to nonReentrant, _notEntered will be true
+
+require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+// Any calls to nonReentrant after this point will fail
+
+_status = _ENTERED;
+
+UserInfo storage user = userInfo[msg.sender];
+
+totalStaked = totalStaked - user.amount;
+
+uint256 _amount = user.amount;
+
+user.amount = 0;
+
+user.rewardDebt = 0;
+
+user.lockedDebt = 0;
+
+STAKE_TOKEN.safeTransfer(msg.sender, _amount);
+
+emit EmergencyWithdraw(msg.sender, _amount);
+
+// By storing the original value once again, a refund is triggered (see
+
+// https://eips.ethereum.org/EIPS/eip-2200)
+
+_status = _NOT_ENTERED;
+}
+
+/// @dev Request removal of rewards balance, in the event a redeploy or otherwise is required.
+
+/// This should only be called in the case of an emergency, with the intention of disabling the pool.
+
+function requestRewardsWithdrawal()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+rewardsWithdrawalBlock = block.number + blocksRequiredForWithdrawalRequest;
+
+harvestLockupBlocks = 0;
+
+depositsEnabled = false;
+
+rewardsWithdrawalRequested = true;
+
+emit RewardsWithdrawalRequested(rewardsWithdrawalBlock);
+}
+
+/// @dev Withdraw rewards
+
+function rewardsWithdrawal()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(rewardsWithdrawalRequested, 'Rewards withdrawal not yet requested!');
+
+require(block.number > rewardsWithdrawalBlock, 'Not yet reached the rewards withdrawal block!');
+
+depositsEnabled = false;
+
+uint256 currentRewardBalance = rewardBalance();
+
+uint256 currentBonusBalance = bonusBalance();
+
+if(currentRewardBalance > 0) {
+
+safeTransferReward(msg.sender, currentRewardBalance);
+}
+
+if(currentBonusBalance > 0) {
+
+safeTransferBonus(msg.sender, currentBonusBalance);
+
+}
+
+totalRewardTokensDeposited = 0;
+
+totalBonusTokensDeposited = 0;
+
+rewardsWithdrawalRequested = false;
+
+emit RewardsWithdrawn();
+
+}
+
+/// @notice A public function to sweep accidental ERC20 transfers to this contract.
+
+///   Tokens are sent to owner
+
+/// @param token The address of the ERC20 token to sweep
+
+function sweepToken(IERC20 token)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(address(token) != address(STAKE_TOKEN), "Stake Token cannot be sweeped!");
+
+require(address(token) != address(REWARD_TOKEN), "Reward Token cannot be sweeped!");
+
+require(address(token) != address(BONUS_TOKEN), "Bonus Token cannot be sweeped!");
+
+uint256 balance = token.balanceOf(address(this));
+
+token.safeTransfer(msg.sender, balance);
+
+emit EmergencySweepWithdraw(msg.sender, token, balance);
+}
+
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+content='' additional_kwargs={'tool_calls': [{'id': 'call_N0blNgF0slKBWCceSCdSZJmh', 'function': {'arguments': '{"vul": "[Base]Exception Handling", "vul_location": "contract ImgnaiPool - function functionCall - target.call{value: value}(data)", "vul_analysis": "1. The functionCall function uses a low-level call() function for external calls, which is not protected by require(), assert(), or conditional statements, meeting the Base level for Exception Handling."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_pebS2uXkrnXAYpvh7LwURe0o', 'function': {'arguments': '{"vul": "[Base]Reentrancy Attacks", "vul_location": "contract ImgnaiPool - function deposit - _status = _ENTERED", "vul_analysis": "1. The deposit function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_CCZSP0VpC8LECPEOKT5ZtkMB', 'function': {'arguments': '{"vul": "[Base]Reentrancy Attacks", "vul_location": "contract ImgnaiPool - function withdraw - _status = _ENTERED", "vul_analysis": "1. The withdraw function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_sqadkqIqkFPNVwneocgQ9oQc', 'function': {'arguments': '{"vul": "[Base]Reentrancy Attacks", "vul_location": "contract ImgnaiPool - function emergencyWithdraw - _status = _ENTERED", "vul_analysis": "1. The emergencyWithdraw function contains an external call to STAKE_TOKEN.safeTransfer, which is an external call. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 410, 'prompt_tokens': 11379, 'total_tokens': 11789, 'prompt_tokens_details': {'cached_tokens': 1792, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_cbf1785567', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-382e4e6a-0e5c-48f9-bca9-9bda85b63fdb-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '[Base]Exception Handling', 'vul_location': 'contract ImgnaiPool - function functionCall - target.call{value: value}(data)', 'vul_analysis': '1. The functionCall function uses a low-level call() function for external calls, which is not protected by require(), assert(), or conditional statements, meeting the Base level for Exception Handling.'}, 'id': 'call_N0blNgF0slKBWCceSCdSZJmh'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Reentrancy Attacks', 'vul_location': 'contract ImgnaiPool - function deposit - _status = _ENTERED', 'vul_analysis': '1. The deposit function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.'}, 'id': 'call_pebS2uXkrnXAYpvh7LwURe0o'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Reentrancy Attacks', 'vul_location': 'contract ImgnaiPool - function withdraw - _status = _ENTERED', 'vul_analysis': '1. The withdraw function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.'}, 'id': 'call_CCZSP0VpC8LECPEOKT5ZtkMB'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Reentrancy Attacks', 'vul_location': 'contract ImgnaiPool - function emergencyWithdraw - _status = _ENTERED', 'vul_analysis': '1. The emergencyWithdraw function contains an external call to STAKE_TOKEN.safeTransfer, which is an external call. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.'}, 'id': 'call_sqadkqIqkFPNVwneocgQ9oQc'}] usage_metadata={'input_tokens': 11379, 'output_tokens': 410, 'total_tokens': 11789}
+[32mThink: [Base]Exception Handling
+Location: contract ImgnaiPool - function functionCall - target.call{value: value}(data)
+Analysis: 1. The functionCall function uses a low-level call() function for external calls, which is not protected by require(), assert(), or conditional statements, meeting the Base level for Exception Handling.
+
+[Base]Reentrancy Attacks
+Location: contract ImgnaiPool - function deposit - _status = _ENTERED
+Analysis: 1. The deposit function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.
+
+[Base]Reentrancy Attacks
+Location: contract ImgnaiPool - function withdraw - _status = _ENTERED
+Analysis: 1. The withdraw function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.
+
+[Base]Reentrancy Attacks
+Location: contract ImgnaiPool - function emergencyWithdraw - _status = _ENTERED
+Analysis: 1. The emergencyWithdraw function contains an external call to STAKE_TOKEN.safeTransfer, which is an external call. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.
+
+[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/security/ReentrancyGuard.sol
+
+// OpenZeppelin Contracts v4.4.1 (security/ReentrancyGuard.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev Contract module that helps prevent reentrant calls to a function.
+
+*
+
+* Inheriting from `ReentrancyGuard` will make the {nonReentrant} modifier
+
+* available, which can be applied to functions to make sure there are no nested
+
+* (reentrant) calls to them.
+
+*
+
+* Note that because there is a single `nonReentrant` guard, functions marked as
+
+* `nonReentrant` may not call one another. This can be worked around by making
+
+* those functions `private`, and then adding `external` `nonReentrant` entry
+
+* points to them.
+
+*
+
+* TIP: If you would like to learn more about reentrancy and alternative ways
+
+* to protect against it, check out our blog post
+
+* https://blog.openzeppelin.com/reentrancy-after-istanbul/[Reentrancy After Istanbul].
+
+*/
+
+abstract contract ReentrancyGuard {
+
+    // Booleans are more expensive than uint256 or any type that takes up a full
+
+    // word because each write operation emits an extra SLOAD to first read the
+
+    // slot's contents, replace the bits taken up by the boolean, and then write
+
+    // back. This is the compiler's defense against contract upgrades and
+
+    // pointer aliasing, and it cannot be disabled.
+
+    // The values being non-zero value makes deployment a bit more expensive,
+
+    // but in exchange the refund on every call to nonReentrant will be lower in
+
+    // amount. Since refunds are capped to a percentage of the total
+
+    // transaction's gas, it is best to keep them low in cases like this one, to
+
+    // increase the likelihood of the full refund coming into effect.
+
+    uint256 private constant _NOT_ENTERED = 1;
+
+    uint256 private constant _ENTERED = 2;
+
+    uint256 private _status;
+
+    constructor() {
+
+        _status = _NOT_ENTERED;
+
+    }
+
+    /**
+
+    * @dev Prevents a contract from calling itself, directly or indirectly.
+
+    * Calling a `nonReentrant` function from another `nonReentrant`
+
+    * function is not supported. It is possible to prevent this from happening
+
+    * by making the `nonReentrant` function external, and making it call a
+
+    * `private` function that does the actual work.
+
+    */
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/utils/Context.sol
+
+// OpenZeppelin Contracts v4.4.1 (utils/Context.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev Provides information about the current execution context, including the
+
+* sender of the transaction and its data. While these are generally available
+
+* via msg.sender and msg.data, they should not be accessed in such a direct
+
+* manner, since when dealing with meta-transactions the account sending and
+
+* paying for execution may not be the actual sender (as far as an application
+
+* is concerned).
+
+*
+
+* This contract is only required for intermediate, library-like contracts.
+
+*/
+
+abstract contract Context {
+
+    function _msgSender() internal view virtual returns (address) {
+
+        return msg.sender;
+
+    }
+
+    function _msgData() internal view virtual returns (bytes calldata) {
+
+        return msg.data;
+
+    }
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/access/Ownable.sol
+
+// OpenZeppelin Contracts v4.4.1 (access/Ownable.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev Contract module which provides a basic access control mechanism, where
+
+* there is an account (an owner) that can be granted exclusive access to
+
+* specific functions.
+
+*
+
+* By default, the owner account will be the one that deploys the contract. This
+
+* can later be changed with {transferOwnership}.
+
+*
+
+* This module is used through inheritance. It will make available the modifier
+
+* `onlyOwner`, which can be applied to your functions to restrict their use to
+
+* the owner.
+
+*/
+
+abstract contract Ownable is Context {
+
+    address private _owner;
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+    /**
+
+    * @dev Initializes the contract setting the deployer as the initial owner.
+
+    */
+
+    constructor() {
+
+        _transferOwnership(_msgSender());
+
+    }
+
+    /**
+
+    * @dev Returns the address of the current owner.
+
+    */
+
+    function owner() public view virtual returns (address) {
+
+        return _owner;
+
+    }
+
+    /**
+
+    * @dev Throws if called by any account other than the owner.
+
+    */
+
+    /**
+
+    * @dev Leaves the contract without owner. It will not be possible to call
+
+    * `onlyOwner` functions anymore. Can only be called by the current owner.
+
+    *
+
+    * NOTE: Renouncing ownership will leave the contract without an owner,
+
+    * thereby removing any functionality that is only available to the owner.
+
+    */
+
+    function renounceOwnership()) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+        _transferOwnership(address(0));
+    }
+
+    /**
+
+    * @dev Transfers ownership of the contract to a new account (`newOwner`).
+
+    * Can only be called by the current owner.
+
+    */
+
+    function transferOwnership(address newOwner)) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+        require(newOwner != address(0), "Ownable: new owner is the zero address");
+
+        _transferOwnership(newOwner);
+    }
+
+    /**
+
+    * @dev Transfers ownership of the contract to a new account (`newOwner`).
+
+    * Internal function without access restriction.
+
+    */
+
+    function _transferOwnership(address newOwner)) internal virtual { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        address oldOwner = _owner;
+
+        _owner = newOwner;
+
+        emit OwnershipTransferred(oldOwner, newOwner);
+    }
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/utils/Address.sol
+
+// OpenZeppelin Contracts v4.4.1 (utils/Address.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev Collection of functions related to the address type
+
+*/
+
+library Address {
+
+    /**
+
+    * @dev Returns true if `account` is a contract.
+
+    *
+
+    * [IMPORTANT]
+
+    * ====
+
+    * It is unsafe to assume that an address for which this function returns
+
+    * false is an externally-owned account (EOA) and not a contract.
+
+    *
+
+    * Among others, `isContract` will return false for the following
+
+    * types of addresses:
+
+    *
+
+    *  - an externally-owned account
+
+    *  - a contract in construction
+
+    *  - an address where a contract will be created
+
+    *  - an address where a contract lived, but was destroyed
+
+    * ====
+
+    */
+
+    function isContract(address account) internal view returns (bool) {
+
+        // This method relies on extcodesize, which returns 0 for contracts in
+
+        // construction, since the code is only stored at the end of the
+
+        // constructor execution.
+
+        uint256 size;
+
+        assembly {
+
+            size := extcodesize(account)
+
+        }
+
+        return size > 0;
+
+    }
+
+    /**
+
+    * @dev Replacement for Solidity's `transfer`: sends `amount` wei to
+
+    * `recipient`, forwarding all available gas and reverting on errors.
+
+    *
+
+    * https://eips.ethereum.org/EIPS/eip-1884[EIP1884] increases the gas cost
+
+    * of certain opcodes, possibly making contracts go over the 2300 gas limit
+
+    * imposed by `transfer`, making them unable to receive funds via
+
+    * `transfer`. {sendValue} removes this limitation.
+
+    *
+
+    * https://diligence.consensys.net/posts/2019/09/stop-using-soliditys-transfer-now/[Learn more].
+
+    *
+
+    * IMPORTANT: because control is transferred to `recipient`, care must be
+
+    * taken to not create reentrancy vulnerabilities. Consider using
+
+    * {ReentrancyGuard} or the
+
+    * https://solidity.readthedocs.io/en/v0.5.11/security-considerations.html#use-the-checks-effects-interactions-pattern[checks-effects-interactions pattern].
+
+    */
+
+    function sendValue(address payable recipient, uint256 amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        require(address(this).balance >= amount, "Address: insufficient balance");
+
+        (bool success, ) = recipient.call{value: amount
+    }("");
+
+    require(success, "Address: unable to send value, recipient may have reverted");
+
+}
+
+/**
+
+* @dev Performs a Solidity function call using a low level `call`. A
+
+* plain `call` is an unsafe replacement for a function call: use this
+
+* function instead.
+
+*
+
+* If `target` reverts with a revert reason, it is bubbled up by this
+
+* function (like regular Solidity function calls).
+
+*
+
+* Returns the raw returned data. To convert to the expected return value,
+
+* use https://solidity.readthedocs.io/en/latest/units-and-global-variables.html?highlight=abi.decode#abi-encoding-and-decoding-functions[`abi.decode`].
+
+*
+
+* Requirements:
+
+*
+
+* - `target` must be a contract.
+
+* - calling `target` with `data` must not revert.
+
+*
+
+* _Available since v3.1._
+
+*/
+
+function functionCall(address target, bytes memory data) internal returns (bytes memory) {
+
+    return functionCall(target, data, "Address: low-level call failed");
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-}[`functionCall`], but with
+
+* `errorMessage` as a fallback revert reason when `target` reverts.
+
+*
+
+* _Available since v3.1._
+
+*/
+
+function functionCall(
+
+address target,
+
+bytes memory data,
+
+string memory errorMessage
+
+) internal returns (bytes memory) {
+
+    return functionCallWithValue(target, data, 0, errorMessage);
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-}[`functionCall`],
+
+* but also transferring `value` wei to `target`.
+
+*
+
+* Requirements:
+
+*
+
+* - the calling contract must have an ETH balance of at least `value`.
+
+* - the called Solidity function must be `payable`.
+
+*
+
+* _Available since v3.1._
+
+*/
+
+function functionCallWithValue(
+
+address target,
+
+bytes memory data,
+
+uint256 value
+
+) internal returns (bytes memory) {
+
+    return functionCallWithValue(target, data, value, "Address: low-level call with value failed");
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCallWithValue-address-bytes-uint256-}[`functionCallWithValue`], but
+
+* with `errorMessage` as a fallback revert reason when `target` reverts.
+
+*
+
+* _Available since v3.1._
+
+*/
+
+function functionCallWithValue(
+
+address target,
+
+bytes memory data,
+
+uint256 value,
+
+string memory errorMessage
+
+) internal returns (bytes memory) {
+
+    require(address(this).balance >= value, "Address: insufficient balance for call");
+
+    require(isContract(target), "Address: call to non-contract");
+
+    (bool success, bytes memory returndata) = target.call{value: value}(data);
+
+    return verifyCallResult(success, returndata, errorMessage);
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-}[`functionCall`],
+
+* but performing a static call.
+
+*
+
+* _Available since v3.3._
+
+*/
+
+function functionStaticCall(address target, bytes memory data) internal view returns (bytes memory) {
+
+    return functionStaticCall(target, data, "Address: low-level static call failed");
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-string-}[`functionCall`],
+
+* but performing a static call.
+
+*
+
+* _Available since v3.3._
+
+*/
+
+function functionStaticCall(
+
+address target,
+
+bytes memory data,
+
+string memory errorMessage
+
+) internal view returns (bytes memory) {
+
+    require(isContract(target), "Address: static call to non-contract");
+
+    (bool success, bytes memory returndata) = target.staticcall(data);
+
+    return verifyCallResult(success, returndata, errorMessage);
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-}[`functionCall`],
+
+* but performing a delegate call.
+
+*
+
+* _Available since v3.4._
+
+*/
+
+function functionDelegateCall(address target, bytes memory data) internal returns (bytes memory) {
+
+    return functionDelegateCall(target, data, "Address: low-level delegate call failed");
+
+}
+
+/**
+
+* @dev Same as {xref-Address-functionCall-address-bytes-string-}[`functionCall`],
+
+* but performing a delegate call.
+
+*
+
+* _Available since v3.4._
+
+*/
+
+function functionDelegateCall(
+
+address target,
+
+bytes memory data,
+
+string memory errorMessage
+
+) internal returns (bytes memory) {
+
+    require(isContract(target), "Address: delegate call to non-contract");
+
+    (bool success, bytes memory returndata) = target.delegatecall(data);
+
+    return verifyCallResult(success, returndata, errorMessage);
+
+}
+
+/**
+
+* @dev Tool to verifies that a low level call was successful, and revert if it wasn't, either by bubbling the
+
+* revert reason using the provided one.
+
+*
+
+* _Available since v4.3._
+
+*/
+
+function verifyCallResult(
+
+bool success,
+
+bytes memory returndata,
+
+string memory errorMessage
+
+) internal pure returns (bytes memory) {
+
+    if (success) {
+
+        return returndata;
+
+    } else {
+
+        // Look for revert reason and bubble it up if present
+
+        if (returndata.length > 0) {
+
+            // The easiest way to bubble the revert reason is using memory via assembly
+
+            assembly {
+
+                let returndata_size := mload(returndata)
+
+                revert(add(32, returndata), returndata_size)
+
+            }
+
+        } else {
+
+            revert(errorMessage);
+
+        }
+
+    }
+
+}
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/proxy/utils/Initializable.sol
+
+// OpenZeppelin Contracts v4.4.1 (proxy/utils/Initializable.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev This is a base contract to aid in writing upgradeable contracts, or any kind of contract that will be deployed
+
+* behind a proxy. Since a proxied contract can't have a constructor, it's common to move constructor logic to an
+
+* external initializer function, usually called `initialize`. It then becomes necessary to protect this initializer
+
+* function so it can only be called once. The {initializer} modifier provided by this contract will have this effect.
+
+*
+
+* TIP: To avoid leaving the proxy in an uninitialized state, the initializer function should be called as early as
+
+* possible by providing the encoded function call as the `_data` argument to {ERC1967Proxy-constructor}.
+
+*
+
+* CAUTION: When used with inheritance, manual care must be taken to not invoke a parent initializer twice, or to ensure
+
+* that all initializers are idempotent. This is not verified automatically as constructors are by Solidity.
+
+*
+
+* [CAUTION]
+
+* ====
+
+* Avoid leaving a contract uninitialized.
+
+*
+
+* An uninitialized contract can be taken over by an attacker. This applies to both a proxy and its implementation
+
+* contract, which may impact the proxy. To initialize the implementation contract, you can either invoke the
+
+* initializer manually, or you can include a constructor to automatically mark it as initialized when it is deployed:
+
+*
+
+* [.hljs-theme-light.nopadding]
+
+* ```
+
+* /// @custom:oz-upgrades-unsafe-allow constructor
+
+* constructor() initializer {}
+
+* ```
+
+* ====
+
+*/
+
+abstract contract Initializable {
+
+/**
+
+* @dev Indicates that the contract has been initialized.
+
+*/
+
+bool private _initialized;
+
+/**
+
+* @dev Indicates that the contract is in the process of being initialized.
+
+*/
+
+bool private _initializing;
+
+/**
+
+* @dev Modifier to protect an initializer function from being invoked twice.
+
+*/
+
+_;
+
+if (isTopLevelCall) {
+
+    _initializing = false;
+
+}
+
+}
+
+/**
+
+* @dev Modifier to protect an initialization function so that it can only be invoked by functions with the
+
+* {initializer} modifier, directly or indirectly.
+
+*/
+
+function _isConstructor() private view returns (bool) {
+
+return !Address.isContract(address(this));
+
+}
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/token/ERC20/IERC20.sol
+
+// OpenZeppelin Contracts v4.4.1 (token/ERC20/IERC20.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @dev Interface of the ERC20 standard as defined in the EIP.
+
+*/
+
+interface IERC20 {
+
+/**
+
+* @dev Returns the amount of tokens in existence.
+
+*/
+
+function totalSupply() external view returns (uint256);
+
+/**
+
+* @dev Returns the amount of tokens owned by `account`.
+
+*/
+
+function balanceOf(address account) external view returns (uint256);
+
+/**
+
+* @dev Moves `amount` tokens from the caller's account to `recipient`.
+
+*
+
+* Returns a boolean value indicating whether the operation succeeded.
+
+*
+
+* Emits a {Transfer} event.
+
+*/
+
+function transfer(address recipient, uint256 amount) external returns (bool);
+
+/**
+
+* @dev Returns the remaining number of tokens that `spender` will be
+
+* allowed to spend on behalf of `owner` through {transferFrom}. This is
+
+* zero by default.
+
+*
+
+* This value changes when {approve} or {transferFrom} are called.
+
+*/
+
+function allowance(address owner, address spender) external view returns (uint256);
+
+/**
+
+* @dev Sets `amount` as the allowance of `spender` over the caller's tokens.
+
+*
+
+* Returns a boolean value indicating whether the operation succeeded.
+
+*
+
+* IMPORTANT: Beware that changing an allowance with this method brings the risk
+
+* that someone may use both the old and the new allowance by unfortunate
+
+* transaction ordering. One possible solution to mitigate this race
+
+* condition is to first reduce the spender's allowance to 0 and set the
+
+* desired value afterwards:
+
+* https://github.com/ethereum/EIPs/issues/20#issuecomment-263524729
+
+*
+
+* Emits an {Approval} event.
+
+*/
+
+function approve(address spender, uint256 amount) external returns (bool);
+
+/**
+
+* @dev Moves `amount` tokens from `sender` to `recipient` using the
+
+* allowance mechanism. `amount` is then deducted from the caller's
+
+* allowance.
+
+*
+
+* Returns a boolean value indicating whether the operation succeeded.
+
+*
+
+* Emits a {Transfer} event.
+
+*/
+
+function transferFrom(
+
+address sender,
+
+address recipient,
+
+uint256 amount
+
+) external returns (bool);
+
+/**
+
+* @dev Emitted when `value` tokens are moved from one account (`from`) to
+
+* another (`to`).
+
+*
+
+* Note that `value` may be zero.
+
+*/
+
+event Transfer(address indexed from, address indexed to, uint256 value);
+
+/**
+
+* @dev Emitted when the allowance of a `spender` for an `owner` is set by
+
+* a call to {approve}. `value` is the new allowance.
+
+*/
+
+event Approval(address indexed owner, address indexed spender, uint256 value);
+
+}
+
+// File: https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v4.4.1/contracts/token/ERC20/utils/SafeERC20.sol
+
+// OpenZeppelin Contracts v4.4.1 (token/ERC20/utils/SafeERC20.sol)
+
+pragma solidity ^0.8.0;
+
+/**
+
+* @title SafeERC20
+
+* @dev Wrappers around ERC20 operations that throw on failure (when the token
+
+* contract returns false). Tokens that return no value (and instead revert or
+
+* throw on failure) are also supported, non-reverting calls are assumed to be
+
+* successful.
+
+* To use this library you can add a `using SafeERC20 for IERC20;` statement to your contract,
+
+* which allows you to call the safe operations as `token.safeTransfer(...)`, etc.
+
+*/
+
+library SafeERC20 {
+
+using Address for address;
+
+function safeTransfer(
+
+IERC20 token,
+
+address to,
+
+uint256 value
+
+) internal {
+
+_callOptionalReturn(token, abi.encodeWithSelector(token.transfer.selector, to, value));
+
+}
+
+function safeTransferFrom(
+
+IERC20 token,
+
+address from,
+
+address to,
+
+uint256 value
+
+) internal {
+
+_callOptionalReturn(token, abi.encodeWithSelector(token.transferFrom.selector, from, to, value));
+
+}
+
+/**
+
+* @dev Deprecated. This function has issues similar to the ones found in
+
+* {IERC20-approve}, and its usage is discouraged.
+
+*
+
+* Whenever possible, use {safeIncreaseAllowance} and
+
+* {safeDecreaseAllowance} instead.
+
+*/
+
+function safeApprove(
+
+IERC20 token,
+
+address spender,
+
+uint256 value
+
+) internal {
+
+// safeApprove should only be called when setting an initial allowance,
+
+// or when resetting it to zero. To increase and decrease it, use
+
+// 'safeIncreaseAllowance' and 'safeDecreaseAllowance'
+
+require(
+
+(value == 0) || (token.allowance(address(this), spender) == 0),
+
+"SafeERC20: approve from non-zero to non-zero allowance"
+
+);
+
+_callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, value));
+
+}
+
+function safeIncreaseAllowance(
+
+IERC20 token,
+
+address spender,
+
+uint256 value
+
+) internal {
+
+uint256 newAllowance = token.allowance(address(this), spender) + value;
+
+_callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, newAllowance));
+
+}
+
+function safeDecreaseAllowance(
+
+IERC20 token,
+
+address spender,
+
+uint256 value
+
+) internal {
+
+unchecked {
+
+    uint256 oldAllowance = token.allowance(address(this), spender);
+
+    require(oldAllowance >= value, "SafeERC20: decreased allowance below zero");
+
+    uint256 newAllowance = oldAllowance - value;
+
+    _callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, newAllowance));
+
+}
+
+}
+
+/**
+
+* @dev Imitates a Solidity high-level call (i.e. a regular function call to a contract), relaxing the requirement
+
+* on the return value: the return value is optional (but if data is returned, it must not be false).
+
+* @param token The token targeted by the call.
+
+* @param data The call data (encoded using abi.encode or one of its variants).
+
+*/
+
+function _callOptionalReturn(IERC20 token, bytes memory data)) private { // private functions are like internal ones but they are not visible in derived contracts.
+// We need to perform a low level call here, to bypass Solidity's return data size checking mechanism, since
+
+// we're implementing it ourselves. We use {Address.functionCall
+} to perform this call, which verifies that
+
+// the target address contains contract code and also asserts for success in the low-level call.
+
+bytes memory returndata = address(token).functionCall(data, "SafeERC20: low-level call failed");
+
+if (returndata.length > 0) {
+
+// Return data is optional
+
+require(abi.decode(returndata, (bool)), "SafeERC20: ERC20 operation did not succeed");
+
+}
+
+}
+
+}
+
+// File: ImgnaiPool.sol
+
+pragma solidity ^0.8.4;
+
+contract ImgnaiPool is Ownable, Initializable, ReentrancyGuard {
+
+using SafeERC20 for IERC20;
+
+// Info of each user.
+
+struct UserInfo {
+
+uint256 amount;             // How many tokens the user has provided.
+
+uint256 blockStaked;        // What block the user staked in on.
+
+uint256 rewardDebt;         // Reward debt, tokens staked out to user
+
+uint256 lockedDebt;         // Locked debt, reward tokens owed to user but awaiting lockup time to pass.
+
+}
+
+// Info of each pool.
+
+struct PoolInfo {
+
+uint256 lastRewardBlock;  // last block number that Rewards distribution occured.
+
+uint256 accRewardTokenPerShare; // Accumulated Rewards per share, times 1e30. See below.
+
+}
+
+// In the event that further config is required, deposits can start disabled.
+
+bool public depositsEnabled = true;
+
+// The stake token
+
+IERC20 public STAKE_TOKEN;
+
+// The reward token (WETH)
+
+IERC20 public REWARD_TOKEN;
+
+// Bonus yield token (IMGNAI)
+
+IERC20 public BONUS_TOKEN;
+
+// Block time in seconds (Default: Ethereum, 12s per block)
+
+uint256 constant public BLOCK_TIME_SECONDS = 12;
+
+// Reward tokens created per block.
+
+uint256 public rewardPerBlock;
+
+// Total reward & bonus tokens deposited (to determine the ratio of bonus tokens to share per harvest)
+
+uint256 public totalRewardTokensDeposited;
+
+uint256 public totalBonusTokensDeposited;
+
+// Keep track of number of tokens staked in case the contract earns reflect fees
+
+uint256 public totalStaked;
+
+// Lockup time (if applicable) in blocks.
+
+uint256 public harvestLockupBlocks;
+
+// Max lockup blocks for vesting
+
+uint256 private maxHarvestLockupBlocks = (60 * 60 * 24 * 31) / BLOCK_TIME_SECONDS;
+
+// Info of each pool.
+
+PoolInfo public poolInfo;
+
+// Info of each user that stakes LP tokens.
+
+mapping (address => UserInfo) public userInfo;
+
+// The block number when Reward mining starts.
+
+uint256 public startBlock;
+
+// The block number when mining ends.
+
+uint256 public endBlock;
+
+// Denotes if an owner-level rewards withdrawal has been requested
+
+bool public rewardsWithdrawalRequested = false;
+
+// Denotes which block rewards can be withdrawn at owner-level
+
+uint256 public rewardsWithdrawalBlock;
+
+// Blocks required to wait until owner-level request to withdraw rewards. Default: 4 Hours
+
+uint256 public blocksRequiredForWithdrawalRequest = (60 * 60 * 72) / BLOCK_TIME_SECONDS;
+
+event Deposit(address indexed user, uint256 amount);
+
+event DepositRewards(uint256 amount, uint256 _bonusAmount);
+
+event Withdraw(address indexed user, uint256 amount);
+
+event EmergencyWithdraw(address indexed user, uint256 amount);
+
+event LogUpdatePool(uint256 endBlock, uint256 rewardPerBlock);
+
+event EmergencyRewardWithdraw(address indexed user, uint256 amount);
+
+event EmergencySweepWithdraw(address indexed user, IERC20 indexed token, uint256 amount);
+
+event StartBlockUpdated(uint256 newStartBlock);
+
+event HarvestLockupBlocksSet(uint256 blocks);
+
+event RewardsWithdrawalRequested(uint256 unlockBlock);
+
+event RewardsWithdrawn();
+
+event DepositsEnabled();
+
+/// @dev Modifier which prevents execution if emissions have already begun.
+
+function initialize(
+
+IERC20 _stakeToken,
+
+IERC20 _rewardToken,
+
+IERC20 _bonusToken,
+
+uint256 _rewardPerBlock,
+
+uint256 _startBlock,
+
+uint256 _endBlock,
+
+bool _depositsEnabled
+
+) external initializer onlyOwner
+
+{
+
+require(_endBlock > _startBlock, 'End block must be greater than start block!');
+
+require(_startBlock > block.number, 'Start block must be greater than current block!');
+
+require(_rewardToken != _bonusToken, 'Reward token and bonus token cannot be the same!');
+
+STAKE_TOKEN = _stakeToken;
+
+REWARD_TOKEN = _rewardToken;
+
+BONUS_TOKEN = _bonusToken;
+
+rewardPerBlock = _rewardPerBlock;
+
+startBlock = _startBlock;
+
+endBlock = _endBlock;
+
+depositsEnabled = _depositsEnabled;
+
+// staking pool
+
+poolInfo = PoolInfo({
+
+lastRewardBlock: startBlock,
+
+accRewardTokenPerShare: 0
+
+});
+
+}
+
+/// Return reward multiplier over the given _from to _to block.
+
+/// @param _from Starting block
+
+/// @param _to Ending block
+
+function getMultiplier(uint256 _from, uint256 _to) public view returns (uint256) {
+
+if (_to <= endBlock) {
+
+return _to - _from;
+
+} else if (_from >= endBlock) {
+
+return 0;
+
+} else {
+
+return endBlock - _from;
+
+}
+
+}
+
+/// Determines if a user can withdraw following any minimum staking period
+
+/// @param _stakedInBlock Block which the user staked in on
+
+/// @return True if minimum staking period has passed, otherwise false
+
+function canWithdrawWithoutLockup(uint256 _stakedInBlock)) public view { // public functions are part of the contract interface and can be either called internally or via message calls. // modifier "view" disallows modification of state.
+if (_stakedInBlock < startBlock) {
+
+_stakedInBlock = startBlock; // Lockup time should only count from when emissions have begun.
+}
+
+uint256 noPenaltyBlock = harvestLockupBlocks + _stakedInBlock;
+
+if (noPenaltyBlock > endBlock) {
+
+noPenaltyBlock = endBlock;
+
+}
+
+if (block.number > noPenaltyBlock) {
+
+return true;
+
+}
+
+return false;
+
+}
+
+/// View pending rewards
+
+/// @param _user Wallet ID of staked user
+
+/// @return Pending rewards
+
+function pendingReward(address _user) external view returns (uint256) {
+
+UserInfo storage user = userInfo[_user];
+
+uint256 accRewardTokenPerShare = poolInfo.accRewardTokenPerShare;
+
+if (block.number > poolInfo.lastRewardBlock && totalStaked != 0) {
+
+uint256 multiplier = getMultiplier(poolInfo.lastRewardBlock, block.number);
+
+uint256 tokenReward = multiplier * rewardPerBlock;
+
+accRewardTokenPerShare = accRewardTokenPerShare + (tokenReward * 1e30 / totalStaked);
+
+}
+
+return (user.amount * accRewardTokenPerShare / 1e30 - user.rewardDebt) + user.lockedDebt;
+
+}
+
+/// View pending bonus rewards based off reward & bonus token deposits
+
+/// @param _pendingReward user's outstanding pending reward
+
+/// @return Pending bonus rewards
+
+function pendingBonus(uint256 _pendingReward) public view returns (uint256) {
+
+if (totalBonusTokensDeposited > 0 && totalRewardTokensDeposited > 0) {
+
+return totalBonusTokensDeposited * _pendingReward / totalRewardTokensDeposited;
+
+}
+
+return 0;
+
+}
+
+/// Update reward variables of the given pool to be up-to-date.
+
+function updatePool()) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (block.number <= poolInfo.lastRewardBlock) {
+
+return;
+}
+
+if (totalStaked == 0) {
+
+poolInfo.lastRewardBlock = block.number;
+
+return;
+
+}
+
+uint256 multiplier = getMultiplier(poolInfo.lastRewardBlock, block.number);
+
+uint256 tokenReward = multiplier * rewardPerBlock;
+
+poolInfo.accRewardTokenPerShare = poolInfo.accRewardTokenPerShare + (tokenReward * 1e30 / totalStaked);
+
+poolInfo.lastRewardBlock = block.number;
+
+}
+
+/// Deposit staking token into the contract to earn rewards.
+
+/// @dev Since this contract needs to be supplied with rewards we are
+
+///  sending the balance of the contract if the pending rewards are higher
+
+/// @param _amount The amount of staking tokens to deposit
+
+function deposit(uint256 _amount)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+// On the first call to nonReentrant, _notEntered will be true
+
+require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+// Any calls to nonReentrant after this point will fail
+
+_status = _ENTERED;
+
+require(depositsEnabled, 'Deposits have not yet been enabled.');
+
+UserInfo storage user = userInfo[msg.sender];
+
+uint256 finalDepositAmount = 0;
+
+updatePool();
+
+if (user.amount > 0) {
+
+uint256 pending = user.amount * poolInfo.accRewardTokenPerShare / 1e30 - user.rewardDebt;
+
+if(pending > 0) {
+
+    uint256 currentRewardBalance = rewardBalance();
+
+    if(currentRewardBalance > 0 && canWithdrawWithoutLockup(user.blockStaked)) {
+
+        if (user.lockedDebt > 0) {
+
+            pending = pending + user.lockedDebt;
+
+            user.lockedDebt = 0;
+
+            // By storing the original value once again, a refund is triggered (see
+
+            // https://eips.ethereum.org/EIPS/eip-2200)
+
+            _status = _NOT_ENTERED;
+        }
+
+        if(pending > currentRewardBalance) {
+
+            safeTransferReward(msg.sender, currentRewardBalance);
+
+        } else {
+
+            safeTransferReward(msg.sender, pending);
+
+        }
+
+        uint256 bonus = pendingBonus(pending);
+
+        if (bonus > 0) {
+
+            uint256 currentBonusBalance = bonusBalance();
+
+            if (bonus > currentBonusBalance) {
+
+                safeTransferBonus(msg.sender, currentBonusBalance);
+
+            } else {
+
+                safeTransferBonus(msg.sender, bonus);
+
+            }
+
+        }
+
+    } else {
+
+        user.lockedDebt = user.lockedDebt + pending;
+
+    }
+
+}
+
+}
+
+if (_amount > 0) {
+
+uint256 preStakeBalance = STAKE_TOKEN.balanceOf(address(this));
+
+STAKE_TOKEN.safeTransferFrom(msg.sender, address(this), _amount);
+
+finalDepositAmount = STAKE_TOKEN.balanceOf(address(this)) - preStakeBalance;
+
+user.blockStaked = block.number;
+
+user.amount = user.amount + finalDepositAmount;
+
+totalStaked = totalStaked + finalDepositAmount;
+
+}
+
+user.rewardDebt = user.amount * poolInfo.accRewardTokenPerShare / 1e30;
+
+emit Deposit(msg.sender, finalDepositAmount);
+
+}
+
+/// Withdraw rewards and/or staked tokens. Pass a 0 amount to withdraw only rewards
+
+/// @param _amount The amount of staking tokens to withdraw
+
+function withdraw(uint256 _amount)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+// On the first call to nonReentrant, _notEntered will be true
+
+require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+// Any calls to nonReentrant after this point will fail
+
+_status = _ENTERED;
+
+UserInfo storage user = userInfo[msg.sender];
+
+require(user.amount >= _amount, "Error: insufficient output amount");
+
+require(canWithdrawWithoutLockup(user.blockStaked), "The minimum timespan for withdrawals has not yet passed.");
+
+updatePool();
+
+uint256 pending = user.amount * poolInfo.accRewardTokenPerShare / 1e30 - user.rewardDebt;
+
+if (user.lockedDebt > 0) {
+
+pending = pending + user.lockedDebt;
+
+user.lockedDebt = 0;
+
+// By storing the original value once again, a refund is triggered (see
+
+// https://eips.ethereum.org/EIPS/eip-2200)
+
+_status = _NOT_ENTERED;
+}
+
+if(pending > 0) {
+
+uint256 currentRewardBalance = rewardBalance();
+
+if(currentRewardBalance > 0) {
+
+    if(pending > currentRewardBalance) {
+
+        safeTransferReward(msg.sender, currentRewardBalance);
+
+    } else {
+
+        safeTransferReward(msg.sender, pending);
+
+    }
+
+    uint256 bonus = pendingBonus(pending);
+
+    if (bonus > 0) {
+
+        uint256 currentBonusBalance = bonusBalance();
+
+        if (bonus > currentBonusBalance) {
+
+            safeTransferBonus(msg.sender, currentBonusBalance);
+
+        } else {
+
+            safeTransferBonus(msg.sender, bonus);
+
+        }
+
+    }
+
+}
+
+}
+
+if(_amount > 0) {
+
+totalStaked -= _amount;
+
+user.amount -= _amount;
+
+STAKE_TOKEN.safeTransfer(msg.sender, _amount);
+
+}
+
+user.rewardDebt = user.amount * poolInfo.accRewardTokenPerShare / 1e30;
+
+emit Withdraw(msg.sender, _amount);
+
+}
+
+/// Obtain the reward balance of this contract
+
+/// @return balance of rewards token
+
+function rewardBalance() public view returns (uint256) {
+
+uint256 balance = REWARD_TOKEN.balanceOf(address(this));
+
+if (STAKE_TOKEN == REWARD_TOKEN)
+
+return balance - totalStaked;
+
+return balance;
+
+}
+
+/// Obtain the reward balance of this contract
+
+/// @return balance of bonus token
+
+function bonusBalance() public view returns (uint256) {
+
+uint256 balance = BONUS_TOKEN.balanceOf(address(this));
+
+if (STAKE_TOKEN == BONUS_TOKEN)
+
+return balance - totalStaked;
+
+return balance;
+
+}
+
+/// Deposit Rewards into contract, must be called prior to emissions starting.
+
+/// @param _amount Amount of tokens to deposit
+
+/// @param _bonusAmount Amount of bonus tokens to deposit
+
+function depositRewards(uint256 _amount, uint256 _bonusAmount)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(_amount > 0, 'Deposit value must be greater than 0.');
+
+REWARD_TOKEN.safeTransferFrom(msg.sender, address(this), _amount);
+
+if (_bonusAmount > 0) {
+
+BONUS_TOKEN.safeTransferFrom(msg.sender, address(this), _bonusAmount);
+}
+
+totalRewardTokensDeposited += _amount;
+
+totalBonusTokensDeposited += _bonusAmount;
+
+emit DepositRewards(_amount, _bonusAmount);
+
+}
+
+/// @param _to address to send reward token to
+
+/// @param _amount value of reward token to transfer
+
+function safeTransferReward(address _to, uint256 _amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+REWARD_TOKEN.safeTransfer(_to, _amount);
+}
+
+/// @param _to address to send bonus token to
+
+/// @param _amount value of bonus token to transfer
+
+function safeTransferBonus(address _to, uint256 _amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+BONUS_TOKEN.safeTransfer(_to, _amount);
+}
+
+/* Admin Functions */
+
+/// @param _rewardPerBlock The amount of reward tokens to be given per block
+
+function setRewardPerBlock(uint256 _rewardPerBlock)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+updatePool();
+
+rewardPerBlock = _rewardPerBlock;
+
+emit LogUpdatePool(endBlock, rewardPerBlock);
+}
+
+/// @param  _endBlock The block when rewards will end
+
+function setEndBlock(uint256 _endBlock)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(_endBlock > endBlock, 'New end block must be greater than the current.');
+
+endBlock = _endBlock;
+
+emit LogUpdatePool(endBlock, rewardPerBlock);
+}
+
+/// @param _startBlock The block when rewards will start
+
+function setStartBlock(uint256 _startBlock)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(startBlock > block.number, 'This action can only be executed before emissions have begun!');
+
+startBlock = _startBlock;
+
+poolInfo.lastRewardBlock = _startBlock;
+
+emit StartBlockUpdated(_startBlock);
+}
+
+/// @param _harvestLockupBlocks Amount of blocks that must pass before a user can un-stake
+
+function setHarvestLockupBlocks(uint256 _harvestLockupBlocks)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(startBlock > block.number, 'This action can only be executed before emissions have begun!');
+
+require(_harvestLockupBlocks <= maxHarvestLockupBlocks, 'Cannot exceed max harvest lockup blocks!');
+
+harvestLockupBlocks = _harvestLockupBlocks;
+
+emit HarvestLockupBlocksSet(harvestLockupBlocks);
+}
+
+/// @dev Enable deposits for staking
+
+function enableDeposits()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(rewardsWithdrawalBlock == 0, "Rewards withdrawal has been requested, deposits cannot be enabled.");
+
+depositsEnabled = true;
+
+emit DepositsEnabled();
+}
+
+/* Emergency Functions */
+
+// Withdraw without caring about rewards. EMERGENCY ONLY.
+
+function emergencyWithdraw()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+// On the first call to nonReentrant, _notEntered will be true
+
+require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+
+// Any calls to nonReentrant after this point will fail
+
+_status = _ENTERED;
+
+UserInfo storage user = userInfo[msg.sender];
+
+totalStaked = totalStaked - user.amount;
+
+uint256 _amount = user.amount;
+
+user.amount = 0;
+
+user.rewardDebt = 0;
+
+user.lockedDebt = 0;
+
+STAKE_TOKEN.safeTransfer(msg.sender, _amount);
+
+emit EmergencyWithdraw(msg.sender, _amount);
+
+// By storing the original value once again, a refund is triggered (see
+
+// https://eips.ethereum.org/EIPS/eip-2200)
+
+_status = _NOT_ENTERED;
+}
+
+/// @dev Request removal of rewards balance, in the event a redeploy or otherwise is required.
+
+/// This should only be called in the case of an emergency, with the intention of disabling the pool.
+
+function requestRewardsWithdrawal()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+rewardsWithdrawalBlock = block.number + blocksRequiredForWithdrawalRequest;
+
+harvestLockupBlocks = 0;
+
+depositsEnabled = false;
+
+rewardsWithdrawalRequested = true;
+
+emit RewardsWithdrawalRequested(rewardsWithdrawalBlock);
+}
+
+/// @dev Withdraw rewards
+
+function rewardsWithdrawal()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(rewardsWithdrawalRequested, 'Rewards withdrawal not yet requested!');
+
+require(block.number > rewardsWithdrawalBlock, 'Not yet reached the rewards withdrawal block!');
+
+depositsEnabled = false;
+
+uint256 currentRewardBalance = rewardBalance();
+
+uint256 currentBonusBalance = bonusBalance();
+
+if(currentRewardBalance > 0) {
+
+safeTransferReward(msg.sender, currentRewardBalance);
+}
+
+if(currentBonusBalance > 0) {
+
+safeTransferBonus(msg.sender, currentBonusBalance);
+
+}
+
+totalRewardTokensDeposited = 0;
+
+totalBonusTokensDeposited = 0;
+
+rewardsWithdrawalRequested = false;
+
+emit RewardsWithdrawn();
+
+}
+
+/// @notice A public function to sweep accidental ERC20 transfers to this contract.
+
+///   Tokens are sent to owner
+
+/// @param token The address of the ERC20 token to sweep
+
+function sweepToken(IERC20 token)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+require(owner() == _msgSender(), "Ownable: caller is not the owner");
+
+require(address(token) != address(STAKE_TOKEN), "Stake Token cannot be sweeped!");
+
+require(address(token) != address(REWARD_TOKEN), "Reward Token cannot be sweeped!");
+
+require(address(token) != address(BONUS_TOKEN), "Bonus Token cannot be sweeped!");
+
+uint256 balance = token.balanceOf(address(this));
+
+token.safeTransfer(msg.sender, balance);
+
+emit EmergencySweepWithdraw(msg.sender, token, balance);
+}
+
+} 
+
+Vulnerability Detection:
+[Base]Exception Handling
+Location: contract ImgnaiPool - function functionCall - target.call{value: value}(data)
+Analysis: 1. The functionCall function uses a low-level call() function for external calls, which is not protected by require(), assert(), or conditional statements, meeting the Base level for Exception Handling.
+
+[Base]Reentrancy Attacks
+Location: contract ImgnaiPool - function deposit - _status = _ENTERED
+Analysis: 1. The deposit function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.
+
+[Base]Reentrancy Attacks
+Location: contract ImgnaiPool - function withdraw - _status = _ENTERED
+Analysis: 1. The withdraw function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.
+
+[Base]Reentrancy Attacks
+Location: contract ImgnaiPool - function emergencyWithdraw - _status = _ENTERED
+Analysis: 1. The emergencyWithdraw function contains an external call to STAKE_TOKEN.safeTransfer, which is an external call. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.
+
+ 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: #[Base]Exception Handling
+Location: contract ImgnaiPool - function functionCall - target.call{value: value}(data)
+Analysis: 1. The functionCall function uses a low-level call() function for external calls, which is not protected by require(), assert(), or conditional statements, meeting the Base level for Exception Handling.
+
+#[Base]Reentrancy Attacks
+Location: contract ImgnaiPool - function deposit - _status = _ENTERED
+Analysis: 1. The deposit function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.
+
+#[Base]Reentrancy Attacks
+Location: contract ImgnaiPool - function withdraw - _status = _ENTERED
+Analysis: 1. The withdraw function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.
+
+#[Base]Reentrancy Attacks
+Location: contract ImgnaiPool - function emergencyWithdraw - _status = _ENTERED
+Analysis: 1. The emergencyWithdraw function contains an external call to STAKE_TOKEN.safeTransfer, which is an external call. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.
+
+[39m
+
+<class 'langchain_core.messages.ai.AIMessage'>
+content='' additional_kwargs={'tool_calls': [{'id': 'call_DQrSdLysXI3z1kd4x4SOwHch', 'function': {'arguments': '{"vul": "#[Base]Exception Handling", "vul_location": "contract ImgnaiPool - function functionCall - target.call{value: value}(data)", "vul_analysis": "1. The functionCall function uses a low-level call() function for external calls, which is not protected by require(), assert(), or conditional statements, meeting the Base level for Exception Handling."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_6mVR7yTVkO5frDy7c2apoD26', 'function': {'arguments': '{"vul": "#[Base]Reentrancy Attacks", "vul_location": "contract ImgnaiPool - function deposit - _status = _ENTERED", "vul_analysis": "1. The deposit function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_W4W1NjqQxLWe2d7aYtd06KON', 'function': {'arguments': '{"vul": "#[Base]Reentrancy Attacks", "vul_location": "contract ImgnaiPool - function withdraw - _status = _ENTERED", "vul_analysis": "1. The withdraw function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_R9LR1VN6f6oJROnKFd2bPly2', 'function': {'arguments': '{"vul": "#[Base]Reentrancy Attacks", "vul_location": "contract ImgnaiPool - function emergencyWithdraw - _status = _ENTERED", "vul_analysis": "1. The emergencyWithdraw function contains an external call to STAKE_TOKEN.safeTransfer, which is an external call. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 410, 'prompt_tokens': 11334, 'total_tokens': 11744, 'prompt_tokens_details': {'cached_tokens': 1024, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_f33640a400', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-c48c64b4-30f7-4baf-bcbb-fae06bb8d26f-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '#[Base]Exception Handling', 'vul_location': 'contract ImgnaiPool - function functionCall - target.call{value: value}(data)', 'vul_analysis': '1. The functionCall function uses a low-level call() function for external calls, which is not protected by require(), assert(), or conditional statements, meeting the Base level for Exception Handling.'}, 'id': 'call_DQrSdLysXI3z1kd4x4SOwHch'}, {'name': 'normalized_output', 'args': {'vul': '#[Base]Reentrancy Attacks', 'vul_location': 'contract ImgnaiPool - function deposit - _status = _ENTERED', 'vul_analysis': '1. The deposit function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.'}, 'id': 'call_6mVR7yTVkO5frDy7c2apoD26'}, {'name': 'normalized_output', 'args': {'vul': '#[Base]Reentrancy Attacks', 'vul_location': 'contract ImgnaiPool - function withdraw - _status = _ENTERED', 'vul_analysis': '1. The withdraw function contains an external call to safeTransferReward and safeTransferBonus, which are external calls. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.'}, 'id': 'call_W4W1NjqQxLWe2d7aYtd06KON'}, {'name': 'normalized_output', 'args': {'vul': '#[Base]Reentrancy Attacks', 'vul_location': 'contract ImgnaiPool - function emergencyWithdraw - _status = _ENTERED', 'vul_analysis': '1. The emergencyWithdraw function contains an external call to STAKE_TOKEN.safeTransfer, which is an external call. 2. The function uses a non-reentrant lock (_status) to prevent reentrancy, meeting the Base level for Reentrancy Attacks.'}, 'id': 'call_R9LR1VN6f6oJROnKFd2bPly2'}] usage_metadata={'input_tokens': 11334, 'output_tokens': 410, 'total_tokens': 11744}
+[['#[Base]Exception Handling', 'contract ImgnaiPool - function functionCall - target.call{value: value}(data)'], ['#[Base]Reentrancy Attacks', 'contract ImgnaiPool - function deposit - _status = _ENTERED'], ['#[Base]Reentrancy Attacks', 'contract ImgnaiPool - function withdraw - _status = _ENTERED'], ['#[Base]Reentrancy Attacks', 'contract ImgnaiPool - function emergencyWithdraw - _status = _ENTERED']]
+[0, 0, 0, 0]
+[1, 1, 1, 1]
+
+
+
+[32mResults Proc: [39m
+
+[31mLLM Response: [][39m
+

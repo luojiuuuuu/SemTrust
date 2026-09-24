@@ -1,0 +1,453 @@
+==== Transaction Order Dependence ====
+SWC ID: 114
+Severity: Medium
+Contract: UNESCROW
+Function name: delUEscrow()
+PC address: 697
+Estimated Gas Usage: 12180 - 87312
+The value of the call is dependent on balance or storage write
+This can lead to race conditions. An attacker may be able to run a transaction after our transaction which can change the value of the call
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:25
+
+toPayable(msg.sender).transfer(e)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x1a60290009f900000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: setUEscrow(uint256), txdata: 0x6719ac240008020210200080000000000000000000000000000000000001010800800808, decoded_data: (14148635628975496690027603850764043597018012390722811954579729847047686152,), value: 0x2386f26fc10000
+Caller: [ATTACKER], function: delUEscrow(), txdata: 0x2fe1ff34, value: 0x0
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1231
+Estimated Gas Usage: 15342 - 175107
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:27
+
+w.call.value(1)("")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee99000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef00000000833ffbffb3fffffa0000005194138000000000000122091804981c19, decoded_data: ('0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef', 13822231851882439131678708317643906096728610737793955459761262042137), value: 0x0
+
+==== Unchecked return value from external call. ====
+SWC ID: 104
+Severity: Medium
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1231
+Estimated Gas Usage: 15283 - 175048
+The return value of a message call is not checked.
+External calls return a boolean value. If the callee halts with an exception, 'false' is returned and execution continues in the caller. The caller should check whether an exception happened and react accordingly to avoid unexpected behavior. For example it is often desirable to wrap external calls in require() so the transaction is reverted if the call fails.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:27
+
+w.call.value(1)("")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee9900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', 0), value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee9958585858585858585858585800000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1231
+Estimated Gas Usage: 15283 - 175048
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:27
+
+w.call.value(1)("")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: payUEscrow(address,uint256), txdata: 0xa858ee990000000000000000000000000000000000000000000000000000000000000002346624c6284511fe0281fc80ff800101014ffe10010103ffe080800080048080, decoded_data: ('0x0000000000000000000000000000000000000002', 23700740332116077485901541208971454698857463329778574299244570050666653057152), value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee99999999999999999999999999deadbeefdeadbeefdeadbeefdeadbeefdeadbeef0000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1257
+Estimated Gas Usage: 15342 - 175107
+The arithmetic operator can overflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee9900000000000000000000000000000000000000000000000000000000000000008040000108150000808044000020084000008080084008400000004010000000, decoded_data: ('0x0000000000000000000000000000000000000000', 58009122858614998211454693438204658100010847625381141125825144973394307973120), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1355
+Estimated Gas Usage: 15342 - 175107
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:28
+
+frozen[w]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: payUEscrow(address,uint256), txdata: 0xa858ee99000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef000000000000000080c000000000000000000000000000000000000000000001, decoded_data: ('0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef', 3156940814183731048218194875929636918254602591698220482561), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1435
+Estimated Gas Usage: 15342 - 175107
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:28
+
+frozen[w]=frozen[w].sub(e)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: payUEscrow(address,uint256), txdata: 0xa858ee99000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef000000000000000080c000000000000000000000000000000000000000000001, decoded_data: ('0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef', 3156940814183731048218194875929636918254602591698220482561), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1441
+Estimated Gas Usage: 15342 - 175107
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:29
+
+rot
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: payUEscrow(address,uint256), txdata: 0xa858ee99000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef000000000000000080c000000000000000000000000000000000000000000001, decoded_data: ('0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef', 3156940814183731048218194875929636918254602591698220482561), value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1607
+Estimated Gas Usage: 15342 - 175107
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:29
+
+Out(rot).burn(msg.sender,a)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee9900000000000000000000000000000000000000000000000000000000000000400808060102801002080c0e808140060120800000810182010200842038100040, decoded_data: ('0x0000000000000000000000000000000000000040', 3632679002885692045088242872810643028999333335797649643345932866339510157376), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1607
+Estimated Gas Usage: 15342 - 175107
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:29
+
+Out(rot).burn(msg.sender,a)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: payUEscrow(address,uint256), txdata: 0xa858ee99000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef000000000000000080c000000000000000000000000000000000000000000001, decoded_data: ('0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef', 3156940814183731048218194875929636918254602591698220482561), value: 0x0
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1607
+Estimated Gas Usage: 15283 - 175048
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:29
+
+Out(rot).burn(msg.sender,a)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x801100050448c, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: payUEscrow(address,uint256), txdata: 0xa858ee990000000000000000000000000000800240801080100080100104020200028004400402024404101018208c584088101010400404002000080000000000000000, decoded_data: ('0x0000800240801080100080100104020200028004', 28955103562163656458693075500526053943858013213647944543665626217938493112320), value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee99181818181818181818181818deadbeefdeadbeefdeadbeefdeadbeefdeadbeef0000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1677
+Estimated Gas Usage: 15342 - 175107
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:29
+
+rot
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee9900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006581b00001040220000000, decoded_data: ('0x0000000000000000000000000000000000000000', 122713939684610585909002240), value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1843
+Estimated Gas Usage: 15283 - 175048
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:29
+
+Out(rot).mint(w,a)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x20a080002010060, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: payUEscrow(address,uint256), txdata: 0xa858ee990000000000000000000000000000010001100402100000000000000004028040802010020140010270125154200102180a1040b4890840401008080802404002, decoded_data: ('0x0000010001100402100000000000000004028040', 57952694206724089980479967278293534906185086358398712508789385815973171314690), value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee9999999999999999999999999910010401401020014002004001200001100808400000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1843
+Estimated Gas Usage: 15342 - 175107
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:29
+
+Out(rot).mint(w,a)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee9900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006581b00001040220000000, decoded_data: ('0x0000000000000000000000000000000000000000', 122713939684610585909002240), value: 0x0
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1843
+Estimated Gas Usage: 15283 - 175048
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:29
+
+Out(rot).mint(w,a)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x10000004000a00001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: payUEscrow(address,uint256), txdata: 0xa858ee99000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef4000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef', 28948022309329048855892746252171976963317496166410141009864396001978282409984), value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee99dededededededededededede00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1964
+Estimated Gas Usage: 15342 - 175107
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:30
+
+toPayable(msg.sender).transfer(e)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee9900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006581b00001040220000000, decoded_data: ('0x0000000000000000000000000000000000000000', 122713939684610585909002240), value: 0x0
+
+==== Transaction Order Dependence ====
+SWC ID: 114
+Severity: Medium
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1964
+Estimated Gas Usage: 15342 - 175107
+The value of the call is dependent on balance or storage write
+This can lead to race conditions. An attacker may be able to run a transaction after our transaction which can change the value of the call
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:30
+
+toPayable(msg.sender).transfer(e)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee9900000000000000000000000000100010000000100000010002000202000440000000000000000000000000000000000000000000000000000000000000000200, decoded_data: ('0x0010001000000010000001000200020200044000', 512), value: 0x0
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: UNESCROW
+Function name: payUEscrow(address,uint256)
+PC address: 1964
+Estimated Gas Usage: 15342 - 175107
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_27.sol:30
+
+toPayable(msg.sender).transfer(e)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x10040002047fffff, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: payUEscrow(address,uint256), txdata: 0xa858ee99000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef0000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef', 0), value: 0x0
+Caller: [ATTACKER], function: payUEscrow(address,uint256), txdata: 0xa858ee9958585858585858585858585800000000000000000000000000000000000000008001100202040280202002042001040108048020400204808080020804200180, value: 0x0
+
+

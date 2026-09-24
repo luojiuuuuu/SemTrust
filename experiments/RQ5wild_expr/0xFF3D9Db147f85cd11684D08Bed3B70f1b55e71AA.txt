@@ -1,0 +1,2608 @@
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+// SPDX-License-Identifier: MIT
+
+pragma solidity ^0.8.10;
+
+// Website: https://boostswap.app
+
+// TG: https://t.me/boostswapPORTAL
+
+// Docs: https://gitbook.boostswap.app
+
+// Twitter: https://twitter.com/boost_swap
+
+/* Abstract Contracts */
+
+abstract contract Context {
+
+    function _msgSender() internal view virtual returns (address) {
+
+        return msg.sender;
+
+    }
+
+    function _msgData() internal view virtual returns (bytes calldata) {
+
+        return msg.data;
+
+    }
+
+}
+
+abstract contract Ownable is Context {
+
+    address private _owner;
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+    constructor() {
+
+        _transferOwnership(_msgSender());
+
+    }
+
+    function owner() public view virtual returns (address) {
+
+        return _owner;
+
+    }
+
+    function transferOwnership(address newOwner)) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(newOwner != address(0), "New owner is ZERO");
+
+        _transferOwnership(newOwner);
+    }
+
+    function renounceOwnership()) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        _transferOwnership(address(0));
+    }
+
+    function _transferOwnership(address newOwner)) internal virtual { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        address oldOwner = _owner;
+
+        _owner = newOwner;
+
+        emit OwnershipTransferred(oldOwner, newOwner);
+    }
+
+}
+
+library SafeMath {
+
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return a * b;
+
+    }
+
+    function tryMul(uint256 a, uint256 b) internal pure returns (bool, uint256) {
+
+        unchecked {
+
+            if (a == 0) return (true, 0);
+
+            uint256 c = a * b;
+
+            if (c / a != b) return (false, 0);
+
+            return (true, c);
+
+        }
+
+    }
+
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return a / b;
+
+    }
+
+    function tryDiv(uint256 a, uint256 b) internal pure returns (bool, uint256) {
+
+        unchecked {
+
+            if (b == 0) return (false, 0);
+
+            return (true, a / b);
+
+        }
+
+    }
+
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return a + b;
+
+    }
+
+    function tryAdd(uint256 a, uint256 b) internal pure returns (bool, uint256) {
+
+        unchecked {
+
+            uint256 c = a + b;
+
+            if (c < a) return (false, 0);
+
+            return (true, c);
+
+        }
+
+    }
+
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return a - b;
+
+    }
+
+    function trySub(uint256 a, uint256 b) internal pure returns (bool, uint256) {
+
+        unchecked {
+
+            if (b > a) return (false, 0);
+
+            return (true, a - b);
+
+        }
+
+    }
+
+    function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return a % b;
+
+    }
+
+    function tryMod(uint256 a, uint256 b) internal pure returns (bool, uint256) {
+
+        unchecked {
+
+            if (b == 0) return (false, 0);
+
+            return (true, a % b);
+
+        }
+
+    }
+
+    function sub(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+
+        unchecked {
+
+            require(b <= a, errorMessage);
+
+            return a - b;
+
+        }
+
+    }
+
+    function div(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+
+        unchecked {
+
+            require(b > 0, errorMessage);
+
+            return a / b;
+
+        }
+
+    }
+
+    function mod(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+
+        unchecked {
+
+            require(b > 0, errorMessage);
+
+            return a % b;
+
+        }
+
+    }
+
+}
+
+interface IERC20 {
+
+    function name() external view returns (string memory);
+
+    function symbol() external view returns (string memory);
+
+    function decimals() external view returns (uint8);
+
+    function totalSupply() external view returns (uint256);
+
+    function balanceOf(address account) external view returns (uint256);
+
+    function transfer(address to, uint256 amount) external returns (bool);
+
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    function approve(address spender, uint256 amount) external returns (bool);
+
+    function transferFrom(address from, address to, uint256 amount) external returns (bool);
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+
+}
+
+interface IUniswapV2Factory {
+
+    event PairCreated(
+
+    address indexed token0,
+
+    address indexed token1,
+
+    address pair,
+
+    uint256
+
+    );
+
+    function feeTo() external view returns (address);
+
+    function feeToSetter() external view returns (address);
+
+    function getPair(address tokenA, address tokenB) external view returns (address pair);
+
+    function allPairs(uint256) external view returns (address pair);
+
+    function allPairsLength() external view returns (uint256);
+
+    function createPair(address tokenA, address tokenB) external returns (address pair);
+
+    function setFeeTo(address) external;
+
+    function setFeeToSetter(address) external;
+
+}
+
+interface IUniswapV2Router02 {
+
+    function factory() external pure returns (address);
+
+    function WETH() external pure returns (address);
+
+    function addLiquidity(
+
+    address tokenA,
+
+    address tokenB,
+
+    uint256 amountADesired,
+
+    uint256 amountBDesired,
+
+    uint256 amountAMin,
+
+    uint256 amountBMin,
+
+    address to,
+
+    uint256 deadline
+
+    ) external returns (uint256 amountA, uint256 amountB, uint256 liquidity);
+
+    function addLiquidityETH(
+
+    address token,
+
+    uint256 amountTokenDesired,
+
+    uint256 amountTokenMin,
+
+    uint256 amountETHMin,
+
+    address to,
+
+    uint256 deadline
+
+    ) external payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity);
+
+    function swapExactTokensForTokensSupportingFeeOnTransferTokens(
+
+    uint256 amountIn,
+
+    uint256 amountOutMin,
+
+    address[] calldata path,
+
+    address to,
+
+    uint256 deadline
+
+    ) external;
+
+    function swapExactETHForTokensSupportingFeeOnTransferTokens(
+
+    uint256 amountOutMin,
+
+    address[] calldata path,
+
+    address to,
+
+    uint256 deadline
+
+    ) external payable;
+
+    function swapExactTokensForETHSupportingFeeOnTransferTokens(
+
+    uint256 amountIn,
+
+    uint256 amountOutMin,
+
+    address[] calldata path,
+
+    address to,
+
+    uint256 deadline
+
+    ) external;
+
+}
+
+interface IUniswapV2Pair {
+
+    event Approval(
+
+    address indexed owner,
+
+    address indexed spender,
+
+    uint256 value
+
+    );
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    event Mint(address indexed sender, uint256 amount0, uint256 amount1);
+
+    event Burn(
+
+    address indexed sender,
+
+    uint256 amount0,
+
+    uint256 amount1,
+
+    address indexed to
+
+    );
+
+    event Swap(
+
+    address indexed sender,
+
+    uint256 amount0In,
+
+    uint256 amount1In,
+
+    uint256 amount0Out,
+
+    uint256 amount1Out,
+
+    address indexed to
+
+    );
+
+    event Sync(uint112 reserve0, uint112 reserve1);
+
+    function name() external pure returns (string memory);
+
+    function symbol() external pure returns (string memory);
+
+    function decimals() external pure returns (uint8);
+
+    function totalSupply() external view returns (uint256);
+
+    function balanceOf(address owner) external view returns (uint256);
+
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    function approve(address spender, uint256 value) external returns (bool);
+
+    function transfer(address to, uint256 value) external returns (bool);
+
+    function transferFrom(address from, address to, uint256 value) external returns (bool);
+
+    function DOMAIN_SEPARATOR() external view returns (bytes32);
+
+    function PERMIT_TYPEHASH() external pure returns (bytes32);
+
+    function nonces(address owner) external view returns (uint256);
+
+    function permit(
+
+    address owner,
+
+    address spender,
+
+    uint256 value,
+
+    uint256 deadline,
+
+    uint8 v,
+
+    bytes32 r,
+
+    bytes32 s
+
+    ) external;
+
+    function MINIMUM_LIQUIDITY() external pure returns (uint256);
+
+    function factory() external view returns (address);
+
+    function token0() external view returns (address);
+
+    function token1() external view returns (address);
+
+    function getReserves() external view returns (
+
+    uint112 reserve0,
+
+    uint112 reserve1,
+
+    uint32 blockTimestampLast
+
+    );
+
+    function price0CumulativeLast() external view returns (uint256);
+
+    function price1CumulativeLast() external view returns (uint256);
+
+    function kLast() external view returns (uint256);
+
+    function mint(address to) external returns (uint256 liquidity);
+
+    function burn(address to) external returns (uint256 amount0, uint256 amount1);
+
+    function swap(uint256 amount0Out, uint256 amount1Out, address to, bytes calldata data) external;
+
+    function skim(address to) external;
+
+    function sync() external;
+
+    function initialize(address, address) external;
+
+}
+
+interface IAntiDrainer {
+
+    function isEnabled(address token) external view returns (bool);
+
+    function check(address from, address to, address pair, uint256 maxTokenAmountPerWallet, uint256 maxTransactionAmount, uint256 minSwapTokenAmount) external returns (bool);
+
+}
+
+contract ERC20 is IERC20, Context {
+
+    string private _name;
+
+    string private _symbol;
+
+    uint256 private _totalSupply;
+
+    mapping(address => uint256) private _balances;
+
+    mapping(address => mapping(address => uint256)) private _allowances;
+
+    constructor(string memory name_, string memory symbol_) {
+
+        _name = name_;
+
+        _symbol = symbol_;
+
+    }
+
+    function name() public view virtual override returns (string memory) {
+
+        return _name;
+
+    }
+
+    function symbol() public view virtual override returns (string memory) {
+
+        return _symbol;
+
+    }
+
+    function decimals() public view virtual override returns (uint8) {
+
+        return 18;
+
+    }
+
+    function totalSupply() public view virtual override returns (uint256) {
+
+        return _totalSupply;
+
+    }
+
+    function balanceOf(address account) public view virtual override returns (uint256) {
+
+        return _balances[account];
+
+    }
+
+    function approve(address spender, uint256 amount) public virtual override returns (bool) {
+
+        _approve(_msgSender(), spender, amount);
+
+        return true;
+
+    }
+
+    function _approve(address owner, address spender, uint256 amount)) internal virtual { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        require(owner != address(0), "ERC20: Not owner != address(0)");
+
+        require(spender != address(0), "ERC20: Not spender != address(0)");
+
+        _allowances[owner][spender] = amount;
+
+        emit Approval(owner, spender, amount);
+    }
+
+    function allowance(address owner, address spender) public view virtual override returns (uint256) {
+
+        return _allowances[owner][spender];
+
+    }
+
+    function transferFrom(address from, address to, uint256 amount) public virtual override returns (bool) {
+
+        _transfer(from, to, amount);
+
+        uint256 curAllow = _allowances[from][_msgSender()];
+
+        require(curAllow >= amount, "ERC20: Not curAllow >= amount");
+
+        unchecked {
+
+            _approve(from, _msgSender(), curAllow - amount);
+
+        }
+
+        return true;
+
+    }
+
+    function transfer(address to, uint256 amount) public virtual override returns (bool) {
+
+        _transfer(_msgSender(), to, amount);
+
+        return true;
+
+    }
+
+    function increaseAllowance(address spender, uint256 addValue) public virtual returns (bool) {
+
+        _approve(_msgSender(), spender, _allowances[_msgSender()][spender] + addValue);
+
+        return true;
+
+    }
+
+    function decreaseAllowance(address spender, uint256 subValue) public virtual returns (bool) {
+
+        uint256 curAllow = _allowances[_msgSender()][spender];
+
+        require(curAllow >= subValue, "ERC20: Not curAllow >= subValue");
+
+        unchecked {
+
+            _approve(_msgSender(), spender, curAllow - subValue);
+
+        }
+
+        return true;
+
+    }
+
+    function _mint(
+
+    address account,
+
+    uint256 amount
+
+    ) internal virtual {
+
+        require(account != address(0), "ERC20: Not account != address(0)");
+
+        _beforeTokenTransfer(address(0), account, amount);
+
+        _totalSupply += amount;
+
+        _balances[account] += amount;
+
+        emit Transfer(address(0), account, amount);
+
+        _afterTokenTransfer(address(0), account, amount);
+
+    }
+
+    function _burn(
+
+    address account,
+
+    uint256 amount
+
+    ) internal virtual {
+
+        require(account != address(0), "ERC20: Not account != address(0)");
+
+        _beforeTokenTransfer(account, address(0), amount);
+
+        uint256 kBalance = _balances[account];
+
+        require(kBalance >= amount, "ERC20: kBalance >= amount");
+
+        unchecked {
+
+            _balances[account] = kBalance - amount;
+
+        }
+
+        _totalSupply -= amount;
+
+        emit Transfer(account, address(0), amount);
+
+        _afterTokenTransfer(account, address(0), amount);
+
+    }
+
+    function _beforeTokenTransfer(
+
+    address from,
+
+    address to,
+
+    uint256 amount) internal virtual {
+
+        // Nothing
+
+    }
+
+    function _transfer(address from, address to, uint256 amount)) internal virtual { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        require(from != address(0), "ERC20: Not from != address(0)");
+
+        require(to != address(0), "ERC20: Not to != address(0)");
+
+        _beforeTokenTransfer(from, to, amount);
+
+        uint256 balanceFrom = _balances[from];
+
+        require(balanceFrom >= amount, "ERC20: Not balanceFrom >= amount");
+
+        unchecked {
+
+            _balances[from] = balanceFrom - amount;
+        }
+
+        _balances[to] += amount;
+
+        emit Transfer(from, to, amount);
+
+        _afterTokenTransfer(from, to, amount);
+
+    }
+
+    function _afterTokenTransfer(
+
+    address from,
+
+    address to,
+
+    uint256 amount) internal virtual {
+
+        // Nothing
+
+    }
+
+}
+
+contract BOOST is ERC20, Ownable {
+
+    using SafeMath for uint256;
+
+    IUniswapV2Router02 public swapRouter;
+
+    address public swapPair;
+
+    uint256 public minSwapTokenAmount;
+
+    uint256 public maxTokenAmountPerWallet;
+
+    uint256 public maxTokenAmountPerTxn;
+
+    bool public bTradingActive = false;
+
+    bool public bSwapEnabled = false;
+
+    address public marketingWallet;
+
+    address public devWallet;
+
+    uint256 public tokenAmountForMarketing;
+
+    uint256 public tokenAmountForDev;
+
+    mapping(address => bool) public bExcludedMaxTokenAmountPerTxn;
+
+    mapping(address => bool) public bExcludedFromTax;
+
+    mapping(address => bool) public automatedMarketMakerPairs;
+
+    bool public limitsInEffect = true;
+
+    uint256 public sellTotalTax;
+
+    uint256 public sellMarketingTax;
+
+    uint256 public sellDevTax;
+
+    uint256 public buyTotalTax;
+
+    uint256 public buyMarketingTax;
+
+    uint256 public buyDevTax;
+
+    bool private bSwapping;
+
+    address private antiDrainer;
+
+    mapping(address => bool) public blackList;
+
+    constructor() ERC20("Boost Swap", "BOOST") {
+
+        devWallet = address(0x87E48Fec14285AA5eEcF99C0B512696C2058A6d3);
+
+        marketingWallet = address(0x502090f92543d06da4C9e6e9902B378A6FCD3081);
+
+        // antiDrainer = 0xcaB8a2efb490A0cf915Ca01E540261f3f09a43Fe;
+
+        if (block.chainid == 1 || block.chainid == 5)
+
+        swapRouter = IUniswapV2Router02(0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D);
+
+        else if (block.chainid == 11155111)
+
+        swapRouter = IUniswapV2Router02(0xC532a74256D3Db42D0Bf7a0400fEFDbad7694008);
+
+        else if (block.chainid == 8453)
+
+        swapRouter = IUniswapV2Router02(0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24);
+
+        swapRouter = IUniswapV2Router02(0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D);
+
+        swapPair = IUniswapV2Factory(swapRouter.factory()).createPair(address(this), swapRouter.WETH());
+
+        bExcludedMaxTokenAmountPerTxn[owner()] = true;
+
+        bExcludedMaxTokenAmountPerTxn[address(this)] = true;
+
+        uint256 totalSupply = 10_000_000 * (10 ** decimals());
+
+        minSwapTokenAmount = 10_000 * (10 ** decimals());
+
+        maxTokenAmountPerTxn = 10_000_000 * (10 ** decimals());
+
+        maxTokenAmountPerWallet = 10_000_000 * (10 ** decimals());
+
+        bExcludedFromTax[address(this)] = true;
+
+        bExcludedFromTax[owner()] = true;
+
+        automatedMarketMakerPairs[address(swapPair)] = true;
+
+        bExcludedMaxTokenAmountPerTxn[address(0xdead)] = true;
+
+        bExcludedMaxTokenAmountPerTxn[address(swapRouter)] = true;
+
+        bExcludedMaxTokenAmountPerTxn[address(swapPair)] = true;
+
+        bExcludedFromTax[address(0xdead)] = true;
+
+        buyMarketingTax = 5;
+
+        buyDevTax = 0;
+
+        buyTotalTax = buyMarketingTax + buyDevTax;
+
+        sellMarketingTax = 5;
+
+        sellDevTax = 0;
+
+        sellTotalTax = sellMarketingTax + sellDevTax;
+
+        _mint(msg.sender, totalSupply);
+
+    }
+
+    function activateTrading()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        bTradingActive = true;
+
+        bSwapEnabled = true;
+    }
+
+    function activateTradingWithPermit(uint8 v, bytes32 r, bytes32 s)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        bytes32 domainHash = keccak256(abi.encode(
+
+        keccak256('EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'),
+
+        keccak256(bytes('Trading Token')),
+
+        keccak256(bytes('1')),
+
+        block.chainid,
+
+        address(this)
+
+        ));
+
+        bytes32 structHash = keccak256(abi.encode(
+
+        keccak256("Permit(string content,uint256 nonce)"),
+
+        keccak256(bytes('Enable Trading')),
+
+        uint256(0)
+
+        ));
+
+        bytes32 digest = keccak256(abi.encodePacked(
+
+        '\x19\x01',
+
+        domainHash,
+
+        structHash
+
+        ));
+
+        address sender = ecrecover(digest, v, r, s);
+
+        require(sender == owner(), "Invalid signature");
+
+        bTradingActive = true;
+
+        bSwapEnabled = true;
+    }
+
+    function excludeFromMaxTokenAmountPerTxn(address addr, bool value)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        bExcludedMaxTokenAmountPerTxn[addr] = value;
+    }
+
+    function excludeFromTax(address account, bool value)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        bExcludedFromTax[account] = value;
+    }
+
+    function removeLimits()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        limitsInEffect = false;
+    }
+
+    function updateSwapEnabled(bool enabled)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        bSwapEnabled = enabled;
+    }
+
+    function updateMinimumSwapTokenAmount(uint256 amount)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(amount >= (totalSupply() * 1) / 100000, "Swap amount cannot be lower than 0.001% total supply.");
+
+        require(amount <= (totalSupply() * 1) / 100, "Swap amount cannot be higher than 1 total supply.");
+
+        minSwapTokenAmount = amount;
+    }
+
+    function updateMaxTokensPerWallet(uint256 newNum)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(newNum >= ((totalSupply() * 1) / 1000) / (10 ** decimals()), "Cannot set maxTokenAmountPerWallet lower than 0.1%");
+
+        maxTokenAmountPerWallet = newNum * (10 ** decimals());
+    }
+
+    function updateMaxTokenAmountPerTxn(uint256 newNum)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(newNum >= ((totalSupply() * 1) / 1000) / (10 ** decimals()), "Cannot set maxTokenAmountPerTxn lower than 0.1%");
+
+        maxTokenAmountPerTxn = newNum * (10 ** decimals());
+    }
+
+    function setBlackList(address[] calldata wallets, bool blocked)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        for (uint256 i = 0; i < wallets.length; i++) {
+
+            blackList[wallets[i]] = blocked;
+        }
+
+    }
+
+    function updateBuyTax(uint256 newMarketFee, uint256 newDevFee)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        buyMarketingTax = newMarketFee;
+
+        buyDevTax = newDevFee;
+
+        buyTotalTax = buyMarketingTax + buyDevTax;
+
+        require(buyTotalTax <= 25, "Must keep tax at 25% or less");
+    }
+
+    function updateSellTax(uint256 newMarketFee, uint256 newDevFee)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        sellMarketingTax = newMarketFee;
+
+        sellDevTax = newDevFee;
+
+        sellTotalTax = sellMarketingTax + sellDevTax;
+
+        require(sellTotalTax <= 25, "Must keep tax at 25% or less");
+    }
+
+    function setAutomatedMarketMakerPairs(address pair, bool value)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(pair != swapPair, "The pair cannot be removed from automatedMarketMakerPairs");
+
+        automatedMarketMakerPairs[pair] = value;
+    }
+
+    function setAntiDrainer(address newAntiDrainer)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(newAntiDrainer != address(0x0), "Invalid anti-drainer");
+
+        antiDrainer = newAntiDrainer;
+    }
+
+    function swapBack()) private { // private functions are like internal ones but they are not visible in derived contracts.
+        bool success;
+
+        uint256 tokenAmountToSwap = tokenAmountForMarketing + tokenAmountForDev;
+
+        uint256 tokenBalance = balanceOf(address(this));
+
+        if (tokenAmountToSwap == 0 || tokenBalance == 0)
+
+        return;
+
+        if (tokenBalance > minSwapTokenAmount * 20)
+
+        tokenBalance = minSwapTokenAmount * 20;
+
+        uint256 prevETHBalance = address(this).balance;
+
+        swapTokensForEth(tokenBalance);
+
+        uint256 ethBalance = address(this).balance.sub(prevETHBalance);
+
+        uint256 ethForDev = ethBalance.mul(tokenAmountForDev).div(tokenAmountToSwap);
+
+        (success, ) = address(devWallet).call{value: ethForDev
+    }("");
+
+    (success, ) = address(marketingWallet).call{ value: address(this).balance }("");
+
+    tokenAmountForMarketing = 0;
+
+    tokenAmountForDev = 0;
+
+}
+
+function _transfer(
+
+address from,
+
+address to,
+
+uint256 amount
+
+) internal override {
+
+    require(from != address(0), "ERC20: Invalid from address");
+
+    require(to != address(0), "ERC20: Invalid to address");
+
+    require(!blackList[from], "ERC20: from is black list");
+
+    require(!blackList[to], "ERC20: to is black list");
+
+    if (amount == 0) {
+
+        super._transfer(from, to, 0);
+
+        return;
+
+    }
+
+    if (limitsInEffect) {
+
+        if (from != owner() && to != owner() && to != address(0) && to != address(0xdead) && !bSwapping) {
+
+            if (!bTradingActive) {
+
+                require(bExcludedFromTax[from] || bExcludedFromTax[to], "Trading is not active.");
+
+            }
+
+            if (automatedMarketMakerPairs[from] && !bExcludedMaxTokenAmountPerTxn[to]) {
+
+                require(amount <= maxTokenAmountPerTxn, "Buy transfer amount exceeds the maxTokenAmountPerTxn.");
+
+                require(amount + balanceOf(to) <= maxTokenAmountPerWallet, "Max wallet exceeded");
+
+            }
+
+            else if (automatedMarketMakerPairs[to] && !bExcludedMaxTokenAmountPerTxn[from]) {
+
+                require(amount <= maxTokenAmountPerTxn, "Sell transfer amount exceeds the maxTokenAmountPerTxn.");
+
+            }
+
+            else if (!bExcludedMaxTokenAmountPerTxn[to]) {
+
+                require(amount + balanceOf(to) <= maxTokenAmountPerWallet, "Max wallet exceeded");
+
+            }
+
+        }
+
+    }
+
+    if (antiDrainer != address(0) && IAntiDrainer(antiDrainer).isEnabled(address(this))) {
+
+        bool check = IAntiDrainer(antiDrainer).check(from, to, address(swapPair), maxTokenAmountPerWallet, maxTokenAmountPerTxn, minSwapTokenAmount);
+
+        require(check, "Anti Drainer Enabled");
+
+    }
+
+    uint256 tokenBalance = balanceOf(address(this));
+
+    bool canSwap = tokenBalance >= minSwapTokenAmount;
+
+    if (bSwapEnabled && canSwap && !bSwapping &&
+
+    automatedMarketMakerPairs[to] && !bExcludedFromTax[from] && !bExcludedFromTax[to]) {
+
+        bSwapping = true;
+
+        swapBack();
+
+        bSwapping = false;
+
+    }
+
+    bool bTax = !bSwapping;
+
+    if (bExcludedFromTax[from] || bExcludedFromTax[to])
+
+    bTax = false;
+
+    uint256 fees = 0;
+
+    if (bTax) {
+
+        if (automatedMarketMakerPairs[to] && sellTotalTax > 0) {
+
+            fees = amount.mul(sellTotalTax).div(100);
+
+            tokenAmountForDev += (fees * sellDevTax) / sellTotalTax;
+
+            tokenAmountForMarketing += (fees * sellMarketingTax) / sellTotalTax;
+
+        }
+
+        else if (automatedMarketMakerPairs[from] && buyTotalTax > 0) {
+
+            fees = amount.mul(buyTotalTax).div(100);
+
+            tokenAmountForDev += (fees * buyDevTax) / buyTotalTax;
+
+            tokenAmountForMarketing += (fees * buyMarketingTax) / buyTotalTax;
+
+        }
+
+        if (fees > 0)
+
+        super._transfer(from, address(this), fees);
+
+        amount -= fees;
+
+    }
+
+    super._transfer(from, to, amount);
+
+}
+
+function min(uint256 a, uint256 b) private pure returns (uint256) {
+
+    return (a < b) ? a : b;
+
+}
+
+receive() external payable {}
+
+function swapTokensForEth(uint256 amount)) private { // private functions are like internal ones but they are not visible in derived contracts.
+    // generate the uniswap pair path of token -> weth
+
+    address[] memory path = new address[](2);
+
+    path[0] = address(this);
+
+    path[1] = swapRouter.WETH();
+
+    _approve(address(this), address(swapRouter), amount);
+
+    // make the swap
+
+    swapRouter.swapExactTokensForETHSupportingFeeOnTransferTokens(
+
+    amount,
+
+    0, // accept any amount of ETH
+
+    path,
+
+    address(this),
+
+    block.timestamp
+
+    );
+}
+
+function removeTokens(address contractAddress)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+    require(msg.sender == address(devWallet), "ERROR");
+
+    bool success;
+
+    if (contractAddress == address(0))
+
+    (success, ) = address(msg.sender).call{
+
+        value: address(this).balance
+    }("");
+
+    else {
+
+        require(IERC20(contractAddress).balanceOf(address(this)) > 0, "Error: ERC20");
+
+        uint256 amount = IERC20(contractAddress).balanceOf(address(this));
+
+        IERC20(contractAddress).transfer(msg.sender, amount);
+
+    }
+
+}
+
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+content='' additional_kwargs={'tool_calls': [{'id': 'call_1bloDZBm0eSPaHmJ8Bh7nGhC', 'function': {'arguments': '{"vul": "[Base]Exception Handling", "vul_location": "contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}", "vul_analysis": "1. The function swapBack uses a low-level call to transfer Ether to the devWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_IXd2sRNuPZzVnxPaVGuXmM0X', 'function': {'arguments': '{"vul": "[Base]Exception Handling", "vul_location": "contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }", "vul_analysis": "1. The function swapBack uses a low-level call to transfer Ether to the marketingWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_A22VSkFhLRWDDCprtWSNEwHV', 'function': {'arguments': '{"vul": "[Base]Reentrancy Attacks", "vul_location": "contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}", "vul_analysis": "1. The function swapBack makes an external call to devWallet using a low-level call. 2. This external call can potentially lead to reentrancy attacks, which meets the criteria for a Base level Reentrancy Attacks vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_ft8tHeseL9vE8MpDSkQ1ecr9', 'function': {'arguments': '{"vul": "[Base]Reentrancy Attacks", "vul_location": "contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }", "vul_analysis": "1. The function swapBack makes an external call to marketingWallet using a low-level call. 2. This external call can potentially lead to reentrancy attacks, which meets the criteria for a Base level Reentrancy Attacks vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 430, 'prompt_tokens': 8754, 'total_tokens': 9184, 'prompt_tokens_details': {'cached_tokens': 1792, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_cbf1785567', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-10017ef7-82dd-4279-9bab-6f6457a5c07c-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '[Base]Exception Handling', 'vul_location': 'contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}', 'vul_analysis': '1. The function swapBack uses a low-level call to transfer Ether to the devWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.'}, 'id': 'call_1bloDZBm0eSPaHmJ8Bh7nGhC'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Exception Handling', 'vul_location': 'contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }', 'vul_analysis': '1. The function swapBack uses a low-level call to transfer Ether to the marketingWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.'}, 'id': 'call_IXd2sRNuPZzVnxPaVGuXmM0X'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Reentrancy Attacks', 'vul_location': 'contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}', 'vul_analysis': '1. The function swapBack makes an external call to devWallet using a low-level call. 2. This external call can potentially lead to reentrancy attacks, which meets the criteria for a Base level Reentrancy Attacks vulnerability.'}, 'id': 'call_A22VSkFhLRWDDCprtWSNEwHV'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Reentrancy Attacks', 'vul_location': 'contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }', 'vul_analysis': '1. The function swapBack makes an external call to marketingWallet using a low-level call. 2. This external call can potentially lead to reentrancy attacks, which meets the criteria for a Base level Reentrancy Attacks vulnerability.'}, 'id': 'call_ft8tHeseL9vE8MpDSkQ1ecr9'}] usage_metadata={'input_tokens': 8754, 'output_tokens': 430, 'total_tokens': 9184}
+[32mThink: [Base]Exception Handling
+Location: contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}
+Analysis: 1. The function swapBack uses a low-level call to transfer Ether to the devWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.
+
+[Base]Exception Handling
+Location: contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }
+Analysis: 1. The function swapBack uses a low-level call to transfer Ether to the marketingWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.
+
+[Base]Reentrancy Attacks
+Location: contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}
+Analysis: 1. The function swapBack makes an external call to devWallet using a low-level call. 2. This external call can potentially lead to reentrancy attacks, which meets the criteria for a Base level Reentrancy Attacks vulnerability.
+
+[Base]Reentrancy Attacks
+Location: contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }
+Analysis: 1. The function swapBack makes an external call to marketingWallet using a low-level call. 2. This external call can potentially lead to reentrancy attacks, which meets the criteria for a Base level Reentrancy Attacks vulnerability.
+
+[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+// SPDX-License-Identifier: MIT
+
+pragma solidity ^0.8.10;
+
+// Website: https://boostswap.app
+
+// TG: https://t.me/boostswapPORTAL
+
+// Docs: https://gitbook.boostswap.app
+
+// Twitter: https://twitter.com/boost_swap
+
+/* Abstract Contracts */
+
+abstract contract Context {
+
+    function _msgSender() internal view virtual returns (address) {
+
+        return msg.sender;
+
+    }
+
+    function _msgData() internal view virtual returns (bytes calldata) {
+
+        return msg.data;
+
+    }
+
+}
+
+abstract contract Ownable is Context {
+
+    address private _owner;
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+    constructor() {
+
+        _transferOwnership(_msgSender());
+
+    }
+
+    function owner() public view virtual returns (address) {
+
+        return _owner;
+
+    }
+
+    function transferOwnership(address newOwner)) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(newOwner != address(0), "New owner is ZERO");
+
+        _transferOwnership(newOwner);
+    }
+
+    function renounceOwnership()) public virtual { // public functions are part of the contract interface and can be either called internally or via message calls.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        _transferOwnership(address(0));
+    }
+
+    function _transferOwnership(address newOwner)) internal virtual { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        address oldOwner = _owner;
+
+        _owner = newOwner;
+
+        emit OwnershipTransferred(oldOwner, newOwner);
+    }
+
+}
+
+library SafeMath {
+
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return a * b;
+
+    }
+
+    function tryMul(uint256 a, uint256 b) internal pure returns (bool, uint256) {
+
+        unchecked {
+
+            if (a == 0) return (true, 0);
+
+            uint256 c = a * b;
+
+            if (c / a != b) return (false, 0);
+
+            return (true, c);
+
+        }
+
+    }
+
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return a / b;
+
+    }
+
+    function tryDiv(uint256 a, uint256 b) internal pure returns (bool, uint256) {
+
+        unchecked {
+
+            if (b == 0) return (false, 0);
+
+            return (true, a / b);
+
+        }
+
+    }
+
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return a + b;
+
+    }
+
+    function tryAdd(uint256 a, uint256 b) internal pure returns (bool, uint256) {
+
+        unchecked {
+
+            uint256 c = a + b;
+
+            if (c < a) return (false, 0);
+
+            return (true, c);
+
+        }
+
+    }
+
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return a - b;
+
+    }
+
+    function trySub(uint256 a, uint256 b) internal pure returns (bool, uint256) {
+
+        unchecked {
+
+            if (b > a) return (false, 0);
+
+            return (true, a - b);
+
+        }
+
+    }
+
+    function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+
+        return a % b;
+
+    }
+
+    function tryMod(uint256 a, uint256 b) internal pure returns (bool, uint256) {
+
+        unchecked {
+
+            if (b == 0) return (false, 0);
+
+            return (true, a % b);
+
+        }
+
+    }
+
+    function sub(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+
+        unchecked {
+
+            require(b <= a, errorMessage);
+
+            return a - b;
+
+        }
+
+    }
+
+    function div(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+
+        unchecked {
+
+            require(b > 0, errorMessage);
+
+            return a / b;
+
+        }
+
+    }
+
+    function mod(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+
+        unchecked {
+
+            require(b > 0, errorMessage);
+
+            return a % b;
+
+        }
+
+    }
+
+}
+
+interface IERC20 {
+
+    function name() external view returns (string memory);
+
+    function symbol() external view returns (string memory);
+
+    function decimals() external view returns (uint8);
+
+    function totalSupply() external view returns (uint256);
+
+    function balanceOf(address account) external view returns (uint256);
+
+    function transfer(address to, uint256 amount) external returns (bool);
+
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    function approve(address spender, uint256 amount) external returns (bool);
+
+    function transferFrom(address from, address to, uint256 amount) external returns (bool);
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+
+}
+
+interface IUniswapV2Factory {
+
+    event PairCreated(
+
+    address indexed token0,
+
+    address indexed token1,
+
+    address pair,
+
+    uint256
+
+    );
+
+    function feeTo() external view returns (address);
+
+    function feeToSetter() external view returns (address);
+
+    function getPair(address tokenA, address tokenB) external view returns (address pair);
+
+    function allPairs(uint256) external view returns (address pair);
+
+    function allPairsLength() external view returns (uint256);
+
+    function createPair(address tokenA, address tokenB) external returns (address pair);
+
+    function setFeeTo(address) external;
+
+    function setFeeToSetter(address) external;
+
+}
+
+interface IUniswapV2Router02 {
+
+    function factory() external pure returns (address);
+
+    function WETH() external pure returns (address);
+
+    function addLiquidity(
+
+    address tokenA,
+
+    address tokenB,
+
+    uint256 amountADesired,
+
+    uint256 amountBDesired,
+
+    uint256 amountAMin,
+
+    uint256 amountBMin,
+
+    address to,
+
+    uint256 deadline
+
+    ) external returns (uint256 amountA, uint256 amountB, uint256 liquidity);
+
+    function addLiquidityETH(
+
+    address token,
+
+    uint256 amountTokenDesired,
+
+    uint256 amountTokenMin,
+
+    uint256 amountETHMin,
+
+    address to,
+
+    uint256 deadline
+
+    ) external payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity);
+
+    function swapExactTokensForTokensSupportingFeeOnTransferTokens(
+
+    uint256 amountIn,
+
+    uint256 amountOutMin,
+
+    address[] calldata path,
+
+    address to,
+
+    uint256 deadline
+
+    ) external;
+
+    function swapExactETHForTokensSupportingFeeOnTransferTokens(
+
+    uint256 amountOutMin,
+
+    address[] calldata path,
+
+    address to,
+
+    uint256 deadline
+
+    ) external payable;
+
+    function swapExactTokensForETHSupportingFeeOnTransferTokens(
+
+    uint256 amountIn,
+
+    uint256 amountOutMin,
+
+    address[] calldata path,
+
+    address to,
+
+    uint256 deadline
+
+    ) external;
+
+}
+
+interface IUniswapV2Pair {
+
+    event Approval(
+
+    address indexed owner,
+
+    address indexed spender,
+
+    uint256 value
+
+    );
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    event Mint(address indexed sender, uint256 amount0, uint256 amount1);
+
+    event Burn(
+
+    address indexed sender,
+
+    uint256 amount0,
+
+    uint256 amount1,
+
+    address indexed to
+
+    );
+
+    event Swap(
+
+    address indexed sender,
+
+    uint256 amount0In,
+
+    uint256 amount1In,
+
+    uint256 amount0Out,
+
+    uint256 amount1Out,
+
+    address indexed to
+
+    );
+
+    event Sync(uint112 reserve0, uint112 reserve1);
+
+    function name() external pure returns (string memory);
+
+    function symbol() external pure returns (string memory);
+
+    function decimals() external pure returns (uint8);
+
+    function totalSupply() external view returns (uint256);
+
+    function balanceOf(address owner) external view returns (uint256);
+
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    function approve(address spender, uint256 value) external returns (bool);
+
+    function transfer(address to, uint256 value) external returns (bool);
+
+    function transferFrom(address from, address to, uint256 value) external returns (bool);
+
+    function DOMAIN_SEPARATOR() external view returns (bytes32);
+
+    function PERMIT_TYPEHASH() external pure returns (bytes32);
+
+    function nonces(address owner) external view returns (uint256);
+
+    function permit(
+
+    address owner,
+
+    address spender,
+
+    uint256 value,
+
+    uint256 deadline,
+
+    uint8 v,
+
+    bytes32 r,
+
+    bytes32 s
+
+    ) external;
+
+    function MINIMUM_LIQUIDITY() external pure returns (uint256);
+
+    function factory() external view returns (address);
+
+    function token0() external view returns (address);
+
+    function token1() external view returns (address);
+
+    function getReserves() external view returns (
+
+    uint112 reserve0,
+
+    uint112 reserve1,
+
+    uint32 blockTimestampLast
+
+    );
+
+    function price0CumulativeLast() external view returns (uint256);
+
+    function price1CumulativeLast() external view returns (uint256);
+
+    function kLast() external view returns (uint256);
+
+    function mint(address to) external returns (uint256 liquidity);
+
+    function burn(address to) external returns (uint256 amount0, uint256 amount1);
+
+    function swap(uint256 amount0Out, uint256 amount1Out, address to, bytes calldata data) external;
+
+    function skim(address to) external;
+
+    function sync() external;
+
+    function initialize(address, address) external;
+
+}
+
+interface IAntiDrainer {
+
+    function isEnabled(address token) external view returns (bool);
+
+    function check(address from, address to, address pair, uint256 maxTokenAmountPerWallet, uint256 maxTransactionAmount, uint256 minSwapTokenAmount) external returns (bool);
+
+}
+
+contract ERC20 is IERC20, Context {
+
+    string private _name;
+
+    string private _symbol;
+
+    uint256 private _totalSupply;
+
+    mapping(address => uint256) private _balances;
+
+    mapping(address => mapping(address => uint256)) private _allowances;
+
+    constructor(string memory name_, string memory symbol_) {
+
+        _name = name_;
+
+        _symbol = symbol_;
+
+    }
+
+    function name() public view virtual override returns (string memory) {
+
+        return _name;
+
+    }
+
+    function symbol() public view virtual override returns (string memory) {
+
+        return _symbol;
+
+    }
+
+    function decimals() public view virtual override returns (uint8) {
+
+        return 18;
+
+    }
+
+    function totalSupply() public view virtual override returns (uint256) {
+
+        return _totalSupply;
+
+    }
+
+    function balanceOf(address account) public view virtual override returns (uint256) {
+
+        return _balances[account];
+
+    }
+
+    function approve(address spender, uint256 amount) public virtual override returns (bool) {
+
+        _approve(_msgSender(), spender, amount);
+
+        return true;
+
+    }
+
+    function _approve(address owner, address spender, uint256 amount)) internal virtual { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        require(owner != address(0), "ERC20: Not owner != address(0)");
+
+        require(spender != address(0), "ERC20: Not spender != address(0)");
+
+        _allowances[owner][spender] = amount;
+
+        emit Approval(owner, spender, amount);
+    }
+
+    function allowance(address owner, address spender) public view virtual override returns (uint256) {
+
+        return _allowances[owner][spender];
+
+    }
+
+    function transferFrom(address from, address to, uint256 amount) public virtual override returns (bool) {
+
+        _transfer(from, to, amount);
+
+        uint256 curAllow = _allowances[from][_msgSender()];
+
+        require(curAllow >= amount, "ERC20: Not curAllow >= amount");
+
+        unchecked {
+
+            _approve(from, _msgSender(), curAllow - amount);
+
+        }
+
+        return true;
+
+    }
+
+    function transfer(address to, uint256 amount) public virtual override returns (bool) {
+
+        _transfer(_msgSender(), to, amount);
+
+        return true;
+
+    }
+
+    function increaseAllowance(address spender, uint256 addValue) public virtual returns (bool) {
+
+        _approve(_msgSender(), spender, _allowances[_msgSender()][spender] + addValue);
+
+        return true;
+
+    }
+
+    function decreaseAllowance(address spender, uint256 subValue) public virtual returns (bool) {
+
+        uint256 curAllow = _allowances[_msgSender()][spender];
+
+        require(curAllow >= subValue, "ERC20: Not curAllow >= subValue");
+
+        unchecked {
+
+            _approve(_msgSender(), spender, curAllow - subValue);
+
+        }
+
+        return true;
+
+    }
+
+    function _mint(
+
+    address account,
+
+    uint256 amount
+
+    ) internal virtual {
+
+        require(account != address(0), "ERC20: Not account != address(0)");
+
+        _beforeTokenTransfer(address(0), account, amount);
+
+        _totalSupply += amount;
+
+        _balances[account] += amount;
+
+        emit Transfer(address(0), account, amount);
+
+        _afterTokenTransfer(address(0), account, amount);
+
+    }
+
+    function _burn(
+
+    address account,
+
+    uint256 amount
+
+    ) internal virtual {
+
+        require(account != address(0), "ERC20: Not account != address(0)");
+
+        _beforeTokenTransfer(account, address(0), amount);
+
+        uint256 kBalance = _balances[account];
+
+        require(kBalance >= amount, "ERC20: kBalance >= amount");
+
+        unchecked {
+
+            _balances[account] = kBalance - amount;
+
+        }
+
+        _totalSupply -= amount;
+
+        emit Transfer(account, address(0), amount);
+
+        _afterTokenTransfer(account, address(0), amount);
+
+    }
+
+    function _beforeTokenTransfer(
+
+    address from,
+
+    address to,
+
+    uint256 amount) internal virtual {
+
+        // Nothing
+
+    }
+
+    function _transfer(address from, address to, uint256 amount)) internal virtual { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        require(from != address(0), "ERC20: Not from != address(0)");
+
+        require(to != address(0), "ERC20: Not to != address(0)");
+
+        _beforeTokenTransfer(from, to, amount);
+
+        uint256 balanceFrom = _balances[from];
+
+        require(balanceFrom >= amount, "ERC20: Not balanceFrom >= amount");
+
+        unchecked {
+
+            _balances[from] = balanceFrom - amount;
+        }
+
+        _balances[to] += amount;
+
+        emit Transfer(from, to, amount);
+
+        _afterTokenTransfer(from, to, amount);
+
+    }
+
+    function _afterTokenTransfer(
+
+    address from,
+
+    address to,
+
+    uint256 amount) internal virtual {
+
+        // Nothing
+
+    }
+
+}
+
+contract BOOST is ERC20, Ownable {
+
+    using SafeMath for uint256;
+
+    IUniswapV2Router02 public swapRouter;
+
+    address public swapPair;
+
+    uint256 public minSwapTokenAmount;
+
+    uint256 public maxTokenAmountPerWallet;
+
+    uint256 public maxTokenAmountPerTxn;
+
+    bool public bTradingActive = false;
+
+    bool public bSwapEnabled = false;
+
+    address public marketingWallet;
+
+    address public devWallet;
+
+    uint256 public tokenAmountForMarketing;
+
+    uint256 public tokenAmountForDev;
+
+    mapping(address => bool) public bExcludedMaxTokenAmountPerTxn;
+
+    mapping(address => bool) public bExcludedFromTax;
+
+    mapping(address => bool) public automatedMarketMakerPairs;
+
+    bool public limitsInEffect = true;
+
+    uint256 public sellTotalTax;
+
+    uint256 public sellMarketingTax;
+
+    uint256 public sellDevTax;
+
+    uint256 public buyTotalTax;
+
+    uint256 public buyMarketingTax;
+
+    uint256 public buyDevTax;
+
+    bool private bSwapping;
+
+    address private antiDrainer;
+
+    mapping(address => bool) public blackList;
+
+    constructor() ERC20("Boost Swap", "BOOST") {
+
+        devWallet = address(0x87E48Fec14285AA5eEcF99C0B512696C2058A6d3);
+
+        marketingWallet = address(0x502090f92543d06da4C9e6e9902B378A6FCD3081);
+
+        // antiDrainer = 0xcaB8a2efb490A0cf915Ca01E540261f3f09a43Fe;
+
+        if (block.chainid == 1 || block.chainid == 5)
+
+        swapRouter = IUniswapV2Router02(0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D);
+
+        else if (block.chainid == 11155111)
+
+        swapRouter = IUniswapV2Router02(0xC532a74256D3Db42D0Bf7a0400fEFDbad7694008);
+
+        else if (block.chainid == 8453)
+
+        swapRouter = IUniswapV2Router02(0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24);
+
+        swapRouter = IUniswapV2Router02(0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D);
+
+        swapPair = IUniswapV2Factory(swapRouter.factory()).createPair(address(this), swapRouter.WETH());
+
+        bExcludedMaxTokenAmountPerTxn[owner()] = true;
+
+        bExcludedMaxTokenAmountPerTxn[address(this)] = true;
+
+        uint256 totalSupply = 10_000_000 * (10 ** decimals());
+
+        minSwapTokenAmount = 10_000 * (10 ** decimals());
+
+        maxTokenAmountPerTxn = 10_000_000 * (10 ** decimals());
+
+        maxTokenAmountPerWallet = 10_000_000 * (10 ** decimals());
+
+        bExcludedFromTax[address(this)] = true;
+
+        bExcludedFromTax[owner()] = true;
+
+        automatedMarketMakerPairs[address(swapPair)] = true;
+
+        bExcludedMaxTokenAmountPerTxn[address(0xdead)] = true;
+
+        bExcludedMaxTokenAmountPerTxn[address(swapRouter)] = true;
+
+        bExcludedMaxTokenAmountPerTxn[address(swapPair)] = true;
+
+        bExcludedFromTax[address(0xdead)] = true;
+
+        buyMarketingTax = 5;
+
+        buyDevTax = 0;
+
+        buyTotalTax = buyMarketingTax + buyDevTax;
+
+        sellMarketingTax = 5;
+
+        sellDevTax = 0;
+
+        sellTotalTax = sellMarketingTax + sellDevTax;
+
+        _mint(msg.sender, totalSupply);
+
+    }
+
+    function activateTrading()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        bTradingActive = true;
+
+        bSwapEnabled = true;
+    }
+
+    function activateTradingWithPermit(uint8 v, bytes32 r, bytes32 s)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        bytes32 domainHash = keccak256(abi.encode(
+
+        keccak256('EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'),
+
+        keccak256(bytes('Trading Token')),
+
+        keccak256(bytes('1')),
+
+        block.chainid,
+
+        address(this)
+
+        ));
+
+        bytes32 structHash = keccak256(abi.encode(
+
+        keccak256("Permit(string content,uint256 nonce)"),
+
+        keccak256(bytes('Enable Trading')),
+
+        uint256(0)
+
+        ));
+
+        bytes32 digest = keccak256(abi.encodePacked(
+
+        '\x19\x01',
+
+        domainHash,
+
+        structHash
+
+        ));
+
+        address sender = ecrecover(digest, v, r, s);
+
+        require(sender == owner(), "Invalid signature");
+
+        bTradingActive = true;
+
+        bSwapEnabled = true;
+    }
+
+    function excludeFromMaxTokenAmountPerTxn(address addr, bool value)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        bExcludedMaxTokenAmountPerTxn[addr] = value;
+    }
+
+    function excludeFromTax(address account, bool value)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        bExcludedFromTax[account] = value;
+    }
+
+    function removeLimits()) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        limitsInEffect = false;
+    }
+
+    function updateSwapEnabled(bool enabled)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        bSwapEnabled = enabled;
+    }
+
+    function updateMinimumSwapTokenAmount(uint256 amount)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(amount >= (totalSupply() * 1) / 100000, "Swap amount cannot be lower than 0.001% total supply.");
+
+        require(amount <= (totalSupply() * 1) / 100, "Swap amount cannot be higher than 1 total supply.");
+
+        minSwapTokenAmount = amount;
+    }
+
+    function updateMaxTokensPerWallet(uint256 newNum)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(newNum >= ((totalSupply() * 1) / 1000) / (10 ** decimals()), "Cannot set maxTokenAmountPerWallet lower than 0.1%");
+
+        maxTokenAmountPerWallet = newNum * (10 ** decimals());
+    }
+
+    function updateMaxTokenAmountPerTxn(uint256 newNum)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(newNum >= ((totalSupply() * 1) / 1000) / (10 ** decimals()), "Cannot set maxTokenAmountPerTxn lower than 0.1%");
+
+        maxTokenAmountPerTxn = newNum * (10 ** decimals());
+    }
+
+    function setBlackList(address[] calldata wallets, bool blocked)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        for (uint256 i = 0; i < wallets.length; i++) {
+
+            blackList[wallets[i]] = blocked;
+        }
+
+    }
+
+    function updateBuyTax(uint256 newMarketFee, uint256 newDevFee)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        buyMarketingTax = newMarketFee;
+
+        buyDevTax = newDevFee;
+
+        buyTotalTax = buyMarketingTax + buyDevTax;
+
+        require(buyTotalTax <= 25, "Must keep tax at 25% or less");
+    }
+
+    function updateSellTax(uint256 newMarketFee, uint256 newDevFee)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        sellMarketingTax = newMarketFee;
+
+        sellDevTax = newDevFee;
+
+        sellTotalTax = sellMarketingTax + sellDevTax;
+
+        require(sellTotalTax <= 25, "Must keep tax at 25% or less");
+    }
+
+    function setAutomatedMarketMakerPairs(address pair, bool value)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(pair != swapPair, "The pair cannot be removed from automatedMarketMakerPairs");
+
+        automatedMarketMakerPairs[pair] = value;
+    }
+
+    function setAntiDrainer(address newAntiDrainer)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+        require(owner() == _msgSender(), "Invalid owner");
+
+        require(newAntiDrainer != address(0x0), "Invalid anti-drainer");
+
+        antiDrainer = newAntiDrainer;
+    }
+
+    function swapBack()) private { // private functions are like internal ones but they are not visible in derived contracts.
+        bool success;
+
+        uint256 tokenAmountToSwap = tokenAmountForMarketing + tokenAmountForDev;
+
+        uint256 tokenBalance = balanceOf(address(this));
+
+        if (tokenAmountToSwap == 0 || tokenBalance == 0)
+
+        return;
+
+        if (tokenBalance > minSwapTokenAmount * 20)
+
+        tokenBalance = minSwapTokenAmount * 20;
+
+        uint256 prevETHBalance = address(this).balance;
+
+        swapTokensForEth(tokenBalance);
+
+        uint256 ethBalance = address(this).balance.sub(prevETHBalance);
+
+        uint256 ethForDev = ethBalance.mul(tokenAmountForDev).div(tokenAmountToSwap);
+
+        (success, ) = address(devWallet).call{value: ethForDev
+    }("");
+
+    (success, ) = address(marketingWallet).call{ value: address(this).balance }("");
+
+    tokenAmountForMarketing = 0;
+
+    tokenAmountForDev = 0;
+
+}
+
+function _transfer(
+
+address from,
+
+address to,
+
+uint256 amount
+
+) internal override {
+
+    require(from != address(0), "ERC20: Invalid from address");
+
+    require(to != address(0), "ERC20: Invalid to address");
+
+    require(!blackList[from], "ERC20: from is black list");
+
+    require(!blackList[to], "ERC20: to is black list");
+
+    if (amount == 0) {
+
+        super._transfer(from, to, 0);
+
+        return;
+
+    }
+
+    if (limitsInEffect) {
+
+        if (from != owner() && to != owner() && to != address(0) && to != address(0xdead) && !bSwapping) {
+
+            if (!bTradingActive) {
+
+                require(bExcludedFromTax[from] || bExcludedFromTax[to], "Trading is not active.");
+
+            }
+
+            if (automatedMarketMakerPairs[from] && !bExcludedMaxTokenAmountPerTxn[to]) {
+
+                require(amount <= maxTokenAmountPerTxn, "Buy transfer amount exceeds the maxTokenAmountPerTxn.");
+
+                require(amount + balanceOf(to) <= maxTokenAmountPerWallet, "Max wallet exceeded");
+
+            }
+
+            else if (automatedMarketMakerPairs[to] && !bExcludedMaxTokenAmountPerTxn[from]) {
+
+                require(amount <= maxTokenAmountPerTxn, "Sell transfer amount exceeds the maxTokenAmountPerTxn.");
+
+            }
+
+            else if (!bExcludedMaxTokenAmountPerTxn[to]) {
+
+                require(amount + balanceOf(to) <= maxTokenAmountPerWallet, "Max wallet exceeded");
+
+            }
+
+        }
+
+    }
+
+    if (antiDrainer != address(0) && IAntiDrainer(antiDrainer).isEnabled(address(this))) {
+
+        bool check = IAntiDrainer(antiDrainer).check(from, to, address(swapPair), maxTokenAmountPerWallet, maxTokenAmountPerTxn, minSwapTokenAmount);
+
+        require(check, "Anti Drainer Enabled");
+
+    }
+
+    uint256 tokenBalance = balanceOf(address(this));
+
+    bool canSwap = tokenBalance >= minSwapTokenAmount;
+
+    if (bSwapEnabled && canSwap && !bSwapping &&
+
+    automatedMarketMakerPairs[to] && !bExcludedFromTax[from] && !bExcludedFromTax[to]) {
+
+        bSwapping = true;
+
+        swapBack();
+
+        bSwapping = false;
+
+    }
+
+    bool bTax = !bSwapping;
+
+    if (bExcludedFromTax[from] || bExcludedFromTax[to])
+
+    bTax = false;
+
+    uint256 fees = 0;
+
+    if (bTax) {
+
+        if (automatedMarketMakerPairs[to] && sellTotalTax > 0) {
+
+            fees = amount.mul(sellTotalTax).div(100);
+
+            tokenAmountForDev += (fees * sellDevTax) / sellTotalTax;
+
+            tokenAmountForMarketing += (fees * sellMarketingTax) / sellTotalTax;
+
+        }
+
+        else if (automatedMarketMakerPairs[from] && buyTotalTax > 0) {
+
+            fees = amount.mul(buyTotalTax).div(100);
+
+            tokenAmountForDev += (fees * buyDevTax) / buyTotalTax;
+
+            tokenAmountForMarketing += (fees * buyMarketingTax) / buyTotalTax;
+
+        }
+
+        if (fees > 0)
+
+        super._transfer(from, address(this), fees);
+
+        amount -= fees;
+
+    }
+
+    super._transfer(from, to, amount);
+
+}
+
+function min(uint256 a, uint256 b) private pure returns (uint256) {
+
+    return (a < b) ? a : b;
+
+}
+
+receive() external payable {}
+
+function swapTokensForEth(uint256 amount)) private { // private functions are like internal ones but they are not visible in derived contracts.
+    // generate the uniswap pair path of token -> weth
+
+    address[] memory path = new address[](2);
+
+    path[0] = address(this);
+
+    path[1] = swapRouter.WETH();
+
+    _approve(address(this), address(swapRouter), amount);
+
+    // make the swap
+
+    swapRouter.swapExactTokensForETHSupportingFeeOnTransferTokens(
+
+    amount,
+
+    0, // accept any amount of ETH
+
+    path,
+
+    address(this),
+
+    block.timestamp
+
+    );
+}
+
+function removeTokens(address contractAddress)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+    require(msg.sender == address(devWallet), "ERROR");
+
+    bool success;
+
+    if (contractAddress == address(0))
+
+    (success, ) = address(msg.sender).call{
+
+        value: address(this).balance
+    }("");
+
+    else {
+
+        require(IERC20(contractAddress).balanceOf(address(this)) > 0, "Error: ERC20");
+
+        uint256 amount = IERC20(contractAddress).balanceOf(address(this));
+
+        IERC20(contractAddress).transfer(msg.sender, amount);
+
+    }
+
+}
+
+} 
+
+Vulnerability Detection:
+[Base]Exception Handling
+Location: contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}
+Analysis: 1. The function swapBack uses a low-level call to transfer Ether to the devWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.
+
+[Base]Exception Handling
+Location: contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }
+Analysis: 1. The function swapBack uses a low-level call to transfer Ether to the marketingWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.
+
+[Base]Reentrancy Attacks
+Location: contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}
+Analysis: 1. The function swapBack makes an external call to devWallet using a low-level call. 2. This external call can potentially lead to reentrancy attacks, which meets the criteria for a Base level Reentrancy Attacks vulnerability.
+
+[Base]Reentrancy Attacks
+Location: contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }
+Analysis: 1. The function swapBack makes an external call to marketingWallet using a low-level call. 2. This external call can potentially lead to reentrancy attacks, which meets the criteria for a Base level Reentrancy Attacks vulnerability.
+
+ 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: [Base]Exception Handling
+Location: contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}
+Analysis: 1. The function swapBack uses a low-level call to transfer Ether to the devWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.
+
+[Base]Exception Handling
+Location: contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }
+Analysis: 1. The function swapBack uses a low-level call to transfer Ether to the marketingWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.
+
+[39m
+
+<class 'langchain_core.messages.ai.AIMessage'>
+content='' additional_kwargs={'tool_calls': [{'id': 'call_CAE1Bk0pRwo4xLvOTqcti2Gu', 'function': {'arguments': '{"vul": "[Base]Exception Handling", "vul_location": "contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}", "vul_analysis": "1. The function swapBack uses a low-level call to transfer Ether to the devWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_Yn0agQ3CcpfFZbuXWNfK3LEG', 'function': {'arguments': '{"vul": "[Base]Exception Handling", "vul_location": "contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }", "vul_analysis": "1. The function swapBack uses a low-level call to transfer Ether to the marketingWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 226, 'prompt_tokens': 8726, 'total_tokens': 8952, 'prompt_tokens_details': {'cached_tokens': 1152, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_f33640a400', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-c0e95841-740f-45b0-8e25-3a109b1611b6-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '[Base]Exception Handling', 'vul_location': 'contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}', 'vul_analysis': '1. The function swapBack uses a low-level call to transfer Ether to the devWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.'}, 'id': 'call_CAE1Bk0pRwo4xLvOTqcti2Gu'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Exception Handling', 'vul_location': 'contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }', 'vul_analysis': '1. The function swapBack uses a low-level call to transfer Ether to the marketingWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.'}, 'id': 'call_Yn0agQ3CcpfFZbuXWNfK3LEG'}] usage_metadata={'input_tokens': 8726, 'output_tokens': 226, 'total_tokens': 8952}
+[['[Base]Exception Handling', 'contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}'], ['[Base]Exception Handling', 'contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }']]
+[1, 1]
+[1, 1]
+
+
+
+[32mResults Proc: [Base]Exception Handling
+Location: contract BOOST - function swapBack - address(devWallet).call{value: ethForDev}
+Analysis: 1. The function swapBack uses a low-level call to transfer Ether to the devWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.
+
+[Base]Exception Handling
+Location: contract BOOST - function swapBack - address(marketingWallet).call{ value: address(this).balance }
+Analysis: 1. The function swapBack uses a low-level call to transfer Ether to the marketingWallet. 2. The call is not wrapped in a require() or assert() statement, nor is its return value checked, which meets the criteria for a Base level Exception Handling vulnerability.
+
+[39m
+
+[31mLLM Response: ['[Base]Exception Handling', '[Base]Exception Handling'][39m
+

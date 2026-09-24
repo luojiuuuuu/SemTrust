@@ -1,0 +1,224 @@
+==== Exception State ====
+SWC ID: 110
+Severity: Low
+Contract: 0x72c68108a82e82617b93d1be0d7975d762035015
+Function name: fallback
+PC address: 30
+Estimated Gas Usage: 36 - 2340
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values). This issue is reported for internal compiler generated code.
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: registerPartner(address,uint256), txdata: 0x7cc2097d00000000000000000000000000000000008000000080802020010404208000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000800000008080202001040420800000', 0), value: 0x0
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: Partner
+Function name: getTotalFeePercentage()
+PC address: 756
+Estimated Gas Usage: 1820 - 2196
+The arithmetic operator can overflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_322.sol:399
+
+partnerPercentage + companyPercentage
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: init(address,uint256,address,uint256), txdata: 0x602bead5000000000000000000000000000000000000000000000000000000000000000082010000000200400000800440008002140000008010000040042008200104000000000000000000000000000000000000000000000000000000000000000000800040081020010180200100400400800008800000000140c040004020400001, decoded_data: ('0x0000000000000000000000000000000000000000', 58802437162890232026874943686690762664099202992279654966253752670235910013952, '0x0000000000000000000000000000000000000000', 57896486547802027964585253549221100826833527496652467884534738918124923387905), value: 0x0
+Caller: [SOMEGUY], function: getTotalFeePercentage(), txdata: 0x064367bb, value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: Partner
+Function name: payout(address[])
+PC address: 1405
+Estimated Gas Usage: 14567 - 156431
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_322.sol:390
+
+companyBeneficiary.transfer(companyAmount)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: init(address,uint256,address,uint256), txdata: 0x602bead50202020202020202020202020202020202020202020202020202020202020202711e022c02540388341901d52820101a0183000cc66e070902d244a028020659020202020202020202020202020202020202020202020202020202020202020296710713408602001ba54203c02343304e010ed2604a710c031682a98ae28236, value: 0x0
+Caller: [ATTACKER], function: payout(address[]), txdata: 0x4180c2d50000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: (['0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000'],), value: 0x0
+
+==== Transaction Order Dependence ====
+SWC ID: 114
+Severity: Medium
+Contract: Partner
+Function name: payout(address[])
+PC address: 1405
+Estimated Gas Usage: 14567 - 156431
+The value of the call is dependent on balance or storage write
+This can lead to race conditions. An attacker may be able to run a transaction after our transaction which can change the value of the call
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_322.sol:390
+
+companyBeneficiary.transfer(companyAmount)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: init(address,uint256,address,uint256), txdata: 0x602bead50000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000008000000000000001000000000000000000040000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', 57896044618658097711785492504343953926634992332820282019728792003956564819970, '0x0000000000000000000000000000000000000000', 57896044618658097718062594239730634690470802525215382575141661570405916213248), value: 0x0
+Caller: [ATTACKER], function: payout(address[]), txdata: 0x4180c2d50000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: (['0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000'],), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: PartnerRegistry
+Function name: registerPartner(address,uint256)
+PC address: 1622
+Estimated Gas Usage: 44150 - 103305
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_322.sol:426
+
+partnerContracts[address(newPartner)] = true
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: registerPartner(address,uint256), txdata: 0x7cc2097d72727272727272727272727272c68108a82e82617b93d1be0d7975d7620350157272727272727272727272727272727272727272727272727272727272727272, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: PartnerRegistry
+Function name: registerPartner(address,uint256)
+PC address: 1636
+Estimated Gas Usage: 44150 - 103305
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_322.sol:426
+
+partnerContracts[address(newPartner)] = true
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: registerPartner(address,uint256), txdata: 0x7cc2097d72727272727272727272727272c68108a82e82617b93d1be0d7975d7620350157272727272727272727272727272727272727272727272727272727272727272, value: 0x0
+
+==== Strict Ether balance check ====
+SWC ID: 132
+Severity: Low
+Contract: Partner
+Function name: payout(address[])
+PC address: 2000
+Use of strict ether balance checking
+Ether can be forcefully sent to this contract, This may make the contract unusable.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_322.sol:78
+
+_a == 0
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: init(address,uint256,address,uint256), txdata: 0x602bead50202020202020202020202020202020202020202020202020202020202020202711e022c02540388341901d52820101a0183000cc66e070902d244a028020659020202020202020202020202020202020202020202020202020202020202020296710713408602001ba54203c02343304e010ed2604a710c031682a98ae28236, value: 0x0
+Caller: [ATTACKER], function: payout(address[]), txdata: 0x4180c2d50000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: (['0x0000000000000000000000000000000000000000', '0x0000000000000000000000000000000000000000'],), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: PartnerRegistry
+Function name: overrideRegisterPartner(address,uint256,address,uint256)
+PC address: 2217
+Estimated Gas Usage: 43381 - 102536
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_322.sol:438
+
+partnerContracts[address(newPartner)] = true
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: overrideRegisterPartner(address,uint256,address,uint256), txdata: 0xb62f30660000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', 0, '0x0000000000000000000000000000000000000000', 0), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: PartnerRegistry
+Function name: overrideRegisterPartner(address,uint256,address,uint256)
+PC address: 2231
+Estimated Gas Usage: 43381 - 102536
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_322.sol:438
+
+partnerContracts[address(newPartner)] = true
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: overrideRegisterPartner(address,uint256,address,uint256), txdata: 0xb62f30660000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x0000000000000000000000000000000000000000', 0, '0x0000000000000000000000000000000000000000', 0), value: 0x0
+
+

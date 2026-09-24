@@ -1,0 +1,10 @@
+There are several vulnerabilities in the given Solidity code: 
+1. **Reentrancy**:  In the `WithdrawToHolder` function, there is a call to `_addr.call.value(_wei)` without checking the return value. This can lead to reentrancy attacks. An attacker can exploit this by creating a contract that calls back into `WithdrawToHolder` in its fallback function. 
+2. **Unchecked Return Values**:  In the `WithdrawToHolder` and `WithdrawToken` functions, there are calls to external contracts (`_addr.call.value(_wei)` and `token.call(bytes4(sha3("transfer(address,uint256)")),to,amount);`) without checking the return values. This can lead to unexpected behavior if the external call fails. 
+3. **Use of `msg.sender` in the `initTokenBank` function**:  The `initTokenBank` function sets the owner to `msg.sender`, which can be a security risk if the contract is deployed by an attacker. This allows the attacker to become the owner of the contract. 
+4. **Lack of Access Control**:  The `initTokenBank` function is not restricted to the owner, allowing anyone to call it and potentially changing the owner of the contract. 
+5. **Reentrancy in `WithdrawToken`**:  The `WithdrawToken` function calls an external contract (`token.call(bytes4(sha3("transfer(address,uint256)")),to,amount);`) without checking the return value, which can lead to reentrancy attacks. 
+6. **Use of `msg.sender` in the `Token` contract**:  The `Token` contract sets the owner to `msg.sender`, which can be a security risk if the contract is deployed by an attacker. This allows the attacker to become the owner of the contract. 
+7. **Lack of Input Validation**:  The `WithdrawToHolder` function does not validate the `_wei` input, which can lead to unexpected behavior if `_wei` is set to a large value. 
+8. **Use of `msg.sender` in the `Ownable` contract**:  The `Ownable` contract sets the owner to `msg.sender`, which can be a security risk if the contract is deployed by an attacker. This allows the attacker to become the owner of the contract. 
+9. **Lack of Access Control**:  The `changeOwner` function is not restricted to the owner, allowing anyone to call it and potentially changing the owner of

@@ -1,0 +1,105 @@
+==== Unprotected Selfdestruct ====
+SWC ID: 106
+Severity: High
+Contract: Binar
+Function name: destruct()
+PC address: 2991
+Estimated Gas Usage: 1042 - 1467
+Any sender can cause the contract to self-destruct.
+Any sender can trigger execution of the SELFDESTRUCT instruction to destroy this contract account. Review the transaction trace generated for this issue and make sure that appropriate security controls are in place to prevent unrestricted access.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_11.sol:202
+
+selfdestruct(root)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: destruct(), txdata: 0x2b68b9c6, value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: Binar
+Function name: levels(uint256)
+PC address: 5219
+Estimated Gas Usage: 1067 - 1162
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_11.sol:24
+
+uint256[] public levels
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: levels(uint256), txdata: 0xb2596a670401080110082000004000104000010410010201800100000000004000000004, decoded_data: (1811073484016904027318922903828085756592511901397559043989632497595797471236,), value: 0x0
+
+==== Dependence on predictable environment variable ====
+SWC ID: 116
+Severity: Low
+Contract: Binar
+Function name: register(uint256)
+PC address: 6673
+Estimated Gas Usage: 50633 - 175385
+A control flow decision is made based on The block.timestamp environment variable.
+The block.timestamp environment variable is used to determine a control flow decision. Note that the values of variables like coinbase, gaslimit, block number and timestamp are predictable and can be manipulated by a malicious miner. Also keep in mind that attackers know hashes of earlier blocks. Don't use any of those environment variables as sources of randomness and be aware that use of these variables introduces a certain level of trust into miners.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_11.sol:111
+
+users[_user].expires[_level] > block.timestamp ? users[_user].expires[_level] : block.timestamp
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x38792f31da74000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: register(uint256), txdata: 0xf207564e0000000000000000000000000000000000000000000000000000000000000001, decoded_data: (1,), value: 0x186cc6acd4b0000
+
+==== Dependence on predictable environment variable ====
+SWC ID: 116
+Severity: Low
+Contract: Binar
+Function name: register(uint256)
+PC address: 7351
+Estimated Gas Usage: 59839 - 207241
+A control flow decision is made based on The block.timestamp environment variable.
+The block.timestamp environment variable is used to determine a control flow decision. Note that the values of variables like coinbase, gaslimit, block number and timestamp are predictable and can be manipulated by a malicious miner. Also keep in mind that attackers know hashes of earlier blocks. Don't use any of those environment variables as sources of randomness and be aware that use of these variables introduces a certain level of trust into miners.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10B_11.sol:118
+
+while(users[upline].expires[_level] < block.timestamp) {
+                emit Lost(upline, _user, levels[_level]);
+
+                upline = users[upline].inviter;
+            }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x233497da7014a007a, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: register(uint256), txdata: 0xf207564e0000000000000000000000000000000000000000000000000000000000000001, decoded_data: (1,), value: 0x186cc6acd4b0000
+
+

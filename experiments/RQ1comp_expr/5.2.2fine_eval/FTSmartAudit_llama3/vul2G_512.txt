@@ -1,0 +1,9 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Unchecked Return Values**:  In the `sendToWinner_unchk8`, `my_func_unchk35`, `withdrawLeftOver_unchk45`, `withdrawLeftOver_unchk33`, `callnotchecked_unchk13`, and `bug_unchk27` functions, there are unchecked external calls using `send` or `call.value`. This can lead to reentrancy attacks if the called contract is malicious. 
+2. **Reentrancy**:  The contract's `sendToWinner_unchk8`, `my_func_unchk35`, `withdrawLeftOver_unchk45`, `withdrawLeftOver_unchk33`, and `callnotchecked_unchk13` functions can be reentrancy vulnerable due to the use of `send` or `call.value` without checking the return value. 
+3. **Front-running**:  The contract's `sendToWinner_unchk8`, `my_func_unchk35`, `withdrawLeftOver_unchk45`, `withdrawLeftOver_unchk33`, and `callnotchecked_unchk13` functions can be front-run by a malicious contract if it observes a transaction being sent and sends a transaction with a higher gas price. 
+4. **Unchecked External Calls**:  In the `UncheckedExternalCall_unchk40` function, there is an unchecked external call using `send`. This can lead to reentrancy attacks if the called contract is malicious. 
+5. **Reentrancy in `bug_unchk39`**:  The `bug_unchk39` function can be reentrancy vulnerable due to the use of `send` without checking the return value. 
+6. **Reentrancy in `bug_unchk31`**:  The `bug_unchk31` function can be reentrancy vulnerable due to the use of `send` without checking the return value. 
+7. **Lack of Access Control**:  The contract's `transfer` and `transferFrom` functions do not check the caller's balance or allowance, which can lead to unauthorized transfers. 
+8. **Integer Overflow/Underflow**:  The contract's `totalSupply` variable is calculated using `uint256(10) ** decimals`, which can lead

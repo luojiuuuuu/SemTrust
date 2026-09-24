@@ -1,0 +1,2124 @@
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+// SPDX-License-Identifier: MIT
+pragma solidity =0.8.10;
+
+contract MainnetActionsUtilAddresses {
+    address internal constant DFS_REG_CONTROLLER_ADDR = 0xF8f8B3C98Cf2E63Df3041b73f80F362a4cf3A576;
+    address internal constant REGISTRY_ADDR = 0x287778F121F134C66212FB16c9b53eC991D32f5b;
+    address internal constant DFS_LOGGER_ADDR = 0xcE7a977Cac4a481bc84AC06b2Da0df614e621cf3;
+    address internal constant SUB_STORAGE_ADDR = 0x1612fc28Ee0AB882eC99842Cde0Fc77ff0691e90;
+    address internal constant PROXY_AUTH_ADDR = 0x149667b6FAe2c63D1B4317C716b0D0e4d3E2bD70;
+    address internal constant LSV_PROXY_REGISTRY_ADDRESS = 0xa8a3c86c4A2DcCf350E84D2b3c46BDeBc711C16e;
+    address internal constant TRANSIENT_STORAGE = 0x2F7Ef2ea5E8c97B8687CA703A0e50Aa5a49B7eb2;
+}
+
+contract ActionsUtilHelper is MainnetActionsUtilAddresses {
+}
+
+contract MainnetAuthAddresses {
+    address internal constant ADMIN_VAULT_ADDR = 0xCCf3d848e08b94478Ed8f46fFead3008faF581fD;
+    address internal constant DSGUARD_FACTORY_ADDRESS = 0x5a15566417e6C1c9546523066500bDDBc53F88C7;
+    address internal constant ADMIN_ADDR = 0x25eFA336886C74eA8E282ac466BdCd0199f85BB9; // USED IN ADMIN VAULT CONSTRUCTOR
+    address internal constant PROXY_AUTH_ADDRESS = 0x149667b6FAe2c63D1B4317C716b0D0e4d3E2bD70;
+    address internal constant MODULE_AUTH_ADDRESS = 0x7407974DDBF539e552F1d051e44573090912CC3D;
+}
+
+contract AuthHelper is MainnetAuthAddresses {
+}
+
+contract AdminVault is AuthHelper {
+    address public owner;
+    address public admin;
+
+    error SenderNotAdmin();
+
+    constructor() {
+        owner = msg.sender;
+        admin = ADMIN_ADDR;
+    }
+
+    /// @notice Admin is able to change owner
+    /// @param _owner Address of new owner
+    function changeOwner(address _owner)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        if (admin != msg.sender){
+            revert SenderNotAdmin();
+        }
+        owner = _owner;
+    }
+
+    /// @notice Admin is able to set new admin
+    /// @param _admin Address of multisig that becomes new admin
+    function changeAdmin(address _admin)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        if (admin != msg.sender){
+            revert SenderNotAdmin();
+        }
+        admin = _admin;
+    }
+
+}
+
+interface IERC20 {
+    function name() external view returns (string memory);
+    function symbol() external view returns (string memory);
+    function decimals() external view returns (uint256 digits);
+    function totalSupply() external view returns (uint256 supply);
+
+    function balanceOf(address _owner) external view returns (uint256 balance);
+
+    function transfer(address _to, uint256 _value) external returns (bool success);
+
+    function transferFrom(
+    address _from,
+    address _to,
+    uint256 _value
+    ) external returns (bool success);
+
+    function approve(address _spender, uint256 _value) external returns (bool success);
+
+    function allowance(address _owner, address _spender) external view returns (uint256 remaining);
+
+    event Approval(address indexed _owner, address indexed _spender, uint256 _value);
+}
+
+library Address {
+    //insufficient balance
+    error InsufficientBalance(uint256 available, uint256 required);
+    //unable to send value, recipient may have reverted
+    error SendingValueFail();
+    //insufficient balance for call
+    error InsufficientBalanceForCall(uint256 available, uint256 required);
+    //call to non-contract
+    error NonContractCall();
+
+    function isContract(address account) internal view returns (bool) {
+        // According to EIP-1052, 0x0 is the value returned for not-yet created accounts
+        // and 0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470 is returned
+        // for accounts without code, i.e. `keccak256('')`
+        bytes32 codehash;
+        bytes32 accountHash = 0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470;
+        // solhint-disable-next-line no-inline-assembly
+        assembly {
+            codehash := extcodehash(account)
+        }
+        return (codehash != accountHash && codehash != 0x0);
+    }
+
+    function sendValue(address payable recipient, uint256 amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        uint256 balance = address(this).balance;
+        if (balance < amount){
+            revert InsufficientBalance(balance, amount);
+        }
+
+        // solhint-disable-next-line avoid-low-level-calls, avoid-call-value
+        (bool success, ) = recipient.call{value: amount}("");
+        if (!(success)){
+            revert SendingValueFail();
+        }
+    }
+
+    function functionCall(address target, bytes memory data) internal returns (bytes memory) {
+        return functionCall(target, data, "Address: low-level call failed");
+    }
+
+    function functionCall(
+    address target,
+    bytes memory data,
+    string memory errorMessage
+    ) internal returns (bytes memory) {
+        return _functionCallWithValue(target, data, 0, errorMessage);
+    }
+
+    function functionCallWithValue(
+    address target,
+    bytes memory data,
+    uint256 value
+    ) internal returns (bytes memory) {
+        return
+        functionCallWithValue(target, data, value, "Address: low-level call with value failed");
+    }
+
+    function functionCallWithValue(
+    address target,
+    bytes memory data,
+    uint256 value,
+    string memory errorMessage
+    ) internal returns (bytes memory) {
+        uint256 balance = address(this).balance;
+        if (balance < value){
+            revert InsufficientBalanceForCall(balance, value);
+        }
+        return _functionCallWithValue(target, data, value, errorMessage);
+    }
+
+    function _functionCallWithValue(
+    address target,
+    bytes memory data,
+    uint256 weiValue,
+    string memory errorMessage
+    ) private returns (bytes memory) {
+        if (!(isContract(target))){
+            revert NonContractCall();
+        }
+
+        // solhint-disable-next-line avoid-low-level-calls
+        (bool success, bytes memory returndata) = target.call{value: weiValue}(data);
+        if (success) {
+            return returndata;
+        } else {
+            // Look for revert reason and bubble it up if present
+            if (returndata.length > 0) {
+                // The easiest way to bubble the revert reason is using memory via assembly
+
+                // solhint-disable-next-line no-inline-assembly
+                assembly {
+                    let returndata_size := mload(returndata)
+                    revert(add(32, returndata), returndata_size)
+                }
+            } else {
+                revert(errorMessage);
+            }
+        }
+    }
+}
+
+library SafeERC20 {
+    using Address for address;
+
+    /**
+    * @dev Transfer `value` amount of `token` from the calling contract to `to`. If `token` returns no value,
+    * non-reverting calls are assumed to be successful.
+    */
+    function safeTransfer(IERC20 token, address to, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        _callOptionalReturn(token, abi.encodeWithSelector(token.transfer.selector, to, value));
+    }
+
+    /**
+    * @dev Transfer `value` amount of `token` from `from` to `to`, spending the approval given by `from` to the
+    * calling contract. If `token` returns no value, non-reverting calls are assumed to be successful.
+    */
+    function safeTransferFrom(IERC20 token, address from, address to, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        _callOptionalReturn(token, abi.encodeWithSelector(token.transferFrom.selector, from, to, value));
+    }
+
+    /**
+    * @dev Set the calling contract's allowance toward `spender` to `value`. If `token` returns no value,
+    * non-reverting calls are assumed to be successful. Compatible with tokens that require the approval to be set to
+    * 0 before setting it to a non-zero value.
+    */
+    function safeApprove(IERC20 token, address spender, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        bytes memory approvalCall = abi.encodeWithSelector(token.approve.selector, spender, value);
+
+        if (!_callOptionalReturnBool(token, approvalCall)) {
+            _callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, 0));
+            _callOptionalReturn(token, approvalCall);
+        }
+    }
+
+    /**
+    * @dev Imitates a Solidity high-level call (i.e. a regular function call to a contract), relaxing the requirement
+    * on the return value: the return value is optional (but if data is returned, it must not be false).
+    * @param token The token targeted by the call.
+    * @param data The call data (encoded using abi.encode or one of its variants).
+    */
+    function _callOptionalReturn(IERC20 token, bytes memory data)) private { // private functions are like internal ones but they are not visible in derived contracts.
+        // We need to perform a low level call here, to bypass Solidity's return data size checking mechanism, since
+        // we're implementing it ourselves. We use {Address-functionCall
+    } to perform this call, which verifies that
+    // the target address contains contract code and also asserts for success in the low-level call.
+
+    bytes memory returndata = address(token).functionCall(data, "SafeERC20: low-level call failed");
+    require(returndata.length == 0 || abi.decode(returndata, (bool)), "SafeERC20: ERC20 operation did not succeed");
+}
+
+/**
+* @dev Imitates a Solidity high-level call (i.e. a regular function call to a contract), relaxing the requirement
+* on the return value: the return value is optional (but if data is returned, it must not be false).
+* @param token The token targeted by the call.
+* @param data The call data (encoded using abi.encode or one of its variants).
+*
+* This is a variant of {_callOptionalReturn} that silents catches all reverts and returns a bool instead.
+*/
+function _callOptionalReturnBool(IERC20 token, bytes memory data) private returns (bool) {
+    // We need to perform a low level call here, to bypass Solidity's return data size checking mechanism, since
+    // we're implementing it ourselves. We cannot use {Address-functionCall} here since this should return false
+    // and not revert is the subcall reverts.
+
+    (bool success, bytes memory returndata) = address(token).call(data);
+    return success && (returndata.length == 0 || abi.decode(returndata, (bool))) && address(token).code.length > 0;
+}
+}
+
+contract AdminAuth is AuthHelper {
+using SafeERC20 for IERC20;
+
+AdminVault public constant adminVault = AdminVault(ADMIN_VAULT_ADDR);
+
+error SenderNotOwner();
+error SenderNotAdmin();
+
+_;
+}
+
+_;
+}
+
+/// @notice withdraw stuck funds
+function withdrawStuckFunds(address _token, address _receiver, uint256 _amount)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (_token == 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE) {
+payable(_receiver).transfer(_amount);
+} else {
+IERC20(_token).safeTransfer(_receiver, _amount);
+}
+}
+
+/// @notice Destroy the contract
+/// @dev Deprecated method, selfdestruct will soon just send eth
+function kill()) public onlyAdmin { // public functions are part of the contract interface and can be either called internally or via message calls.
+selfdestruct(payable(msg.sender));
+}
+}
+
+contract DFSRegistry is AdminAuth {
+error EntryAlreadyExistsError(bytes4);
+error EntryNonExistentError(bytes4);
+error EntryNotInChangeError(bytes4);
+error ChangeNotReadyError(uint256,uint256);
+error EmptyPrevAddrError(bytes4);
+error AlreadyInContractChangeError(bytes4);
+error AlreadyInWaitPeriodChangeError(bytes4);
+
+event AddNewContract(address,bytes4,address,uint256);
+event RevertToPreviousAddress(address,bytes4,address,address);
+event StartContractChange(address,bytes4,address,address);
+event ApproveContractChange(address,bytes4,address,address);
+event CancelContractChange(address,bytes4,address,address);
+event StartWaitPeriodChange(address,bytes4,uint256);
+event ApproveWaitPeriodChange(address,bytes4,uint256,uint256);
+event CancelWaitPeriodChange(address,bytes4,uint256,uint256);
+
+struct Entry {
+address contractAddr;
+uint256 waitPeriod;
+uint256 changeStartTime;
+bool inContractChange;
+bool inWaitPeriodChange;
+bool exists;
+}
+
+mapping(bytes4 => Entry) public entries;
+mapping(bytes4 => address) public previousAddresses;
+
+mapping(bytes4 => address) public pendingAddresses;
+mapping(bytes4 => uint256) public pendingWaitTimes;
+
+/// @notice Given an contract id returns the registered address
+/// @dev Id is keccak256 of the contract name
+/// @param _id Id of contract
+function getAddr(bytes4 _id) public view returns (address) {
+return entries[_id].contractAddr;
+}
+
+/// @notice Helper function to easily query if id is registered
+/// @param _id Id of contract
+function isRegistered(bytes4 _id) public view returns (bool) {
+return entries[_id].exists;
+}
+
+/////////////////////////// OWNER ONLY FUNCTIONS ///////////////////////////
+
+/// @notice Adds a new contract to the registry
+/// @param _id Id of contract
+/// @param _contractAddr Address of the contract
+/// @param _waitPeriod Amount of time to wait before a contract address can be changed
+function addNewContract(
+bytes4 _id,
+address _contractAddr,
+uint256 _waitPeriod
+) public onlyOwner {
+if (entries[_id].exists){
+revert EntryAlreadyExistsError(_id);
+}
+
+entries[_id] = Entry({
+contractAddr: _contractAddr,
+waitPeriod: _waitPeriod,
+changeStartTime: 0,
+inContractChange: false,
+inWaitPeriodChange: false,
+exists: true
+});
+
+emit AddNewContract(msg.sender, _id, _contractAddr, _waitPeriod);
+}
+
+/// @notice Reverts to the previous address immediately
+/// @dev In case the new version has a fault, a quick way to fallback to the old contract
+/// @param _id Id of contract
+function revertToPreviousAddress(bytes4 _id)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!(entries[_id].exists)){
+revert EntryNonExistentError(_id);
+}
+if (previousAddresses[_id] == address(0)){
+revert EmptyPrevAddrError(_id);
+}
+
+address currentAddr = entries[_id].contractAddr;
+entries[_id].contractAddr = previousAddresses[_id];
+
+emit RevertToPreviousAddress(msg.sender, _id, currentAddr, previousAddresses[_id]);
+}
+
+/// @notice Starts an address change for an existing entry
+/// @dev Can override a change that is currently in progress
+/// @param _id Id of contract
+/// @param _newContractAddr Address of the new contract
+function startContractChange(bytes4 _id, address _newContractAddr)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (entries[_id].inWaitPeriodChange){
+revert AlreadyInWaitPeriodChangeError(_id);
+}
+
+entries[_id].changeStartTime = block.timestamp; // solhint-disable-line
+entries[_id].inContractChange = true;
+
+pendingAddresses[_id] = _newContractAddr;
+
+emit StartContractChange(msg.sender, _id, entries[_id].contractAddr, _newContractAddr);
+}
+
+/// @notice Changes new contract address, correct time must have passed
+/// @param _id Id of contract
+function approveContractChange(bytes4 _id)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (!entries[_id].inContractChange){
+revert EntryNotInChangeError(_id);
+}
+if (block.timestamp < (entries[_id].changeStartTime + entries[_id].waitPeriod)){// solhint-disable-line
+revert ChangeNotReadyError(block.timestamp, (entries[_id].changeStartTime + entries[_id].waitPeriod));
+}
+
+address oldContractAddr = entries[_id].contractAddr;
+entries[_id].contractAddr = pendingAddresses[_id];
+entries[_id].inContractChange = false;
+entries[_id].changeStartTime = 0;
+
+pendingAddresses[_id] = address(0);
+previousAddresses[_id] = oldContractAddr;
+
+emit ApproveContractChange(msg.sender, _id, oldContractAddr, entries[_id].contractAddr);
+}
+
+/// @notice Cancel pending change
+/// @param _id Id of contract
+function cancelContractChange(bytes4 _id)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (!entries[_id].inContractChange){
+revert EntryNotInChangeError(_id);
+}
+
+address oldContractAddr = pendingAddresses[_id];
+
+pendingAddresses[_id] = address(0);
+entries[_id].inContractChange = false;
+entries[_id].changeStartTime = 0;
+
+emit CancelContractChange(msg.sender, _id, oldContractAddr, entries[_id].contractAddr);
+}
+
+/// @notice Starts the change for waitPeriod
+/// @param _id Id of contract
+/// @param _newWaitPeriod New wait time
+function startWaitPeriodChange(bytes4 _id, uint256 _newWaitPeriod)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (entries[_id].inContractChange){
+revert AlreadyInContractChangeError(_id);
+}
+
+pendingWaitTimes[_id] = _newWaitPeriod;
+
+entries[_id].changeStartTime = block.timestamp; // solhint-disable-line
+entries[_id].inWaitPeriodChange = true;
+
+emit StartWaitPeriodChange(msg.sender, _id, _newWaitPeriod);
+}
+
+/// @notice Changes new wait period, correct time must have passed
+/// @param _id Id of contract
+function approveWaitPeriodChange(bytes4 _id)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (!entries[_id].inWaitPeriodChange){
+revert EntryNotInChangeError(_id);
+}
+if (block.timestamp < (entries[_id].changeStartTime + entries[_id].waitPeriod)){ // solhint-disable-line
+revert ChangeNotReadyError(block.timestamp, (entries[_id].changeStartTime + entries[_id].waitPeriod));
+}
+
+uint256 oldWaitTime = entries[_id].waitPeriod;
+entries[_id].waitPeriod = pendingWaitTimes[_id];
+
+entries[_id].inWaitPeriodChange = false;
+entries[_id].changeStartTime = 0;
+
+pendingWaitTimes[_id] = 0;
+
+emit ApproveWaitPeriodChange(msg.sender, _id, oldWaitTime, entries[_id].waitPeriod);
+}
+
+/// @notice Cancel wait period change
+/// @param _id Id of contract
+function cancelWaitPeriodChange(bytes4 _id)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (!entries[_id].inWaitPeriodChange){
+revert EntryNotInChangeError(_id);
+}
+
+uint256 oldWaitPeriod = pendingWaitTimes[_id];
+
+pendingWaitTimes[_id] = 0;
+entries[_id].inWaitPeriodChange = false;
+entries[_id].changeStartTime = 0;
+
+emit CancelWaitPeriodChange(msg.sender, _id, oldWaitPeriod, entries[_id].waitPeriod);
+}
+}
+
+abstract contract DSAuthority {
+function canCall(
+address src,
+address dst,
+bytes4 sig
+) public view virtual returns (bool);
+}
+
+contract DSAuthEvents {
+event LogSetAuthority(address indexed authority);
+event LogSetOwner(address indexed owner);
+}
+
+contract DSAuth is DSAuthEvents {
+DSAuthority public authority;
+address public owner;
+
+constructor() {
+owner = msg.sender;
+emit LogSetOwner(msg.sender);
+}
+
+function setOwner(address owner_)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+require(isAuthorized(msg.sender, msg.sig), "Not authorized");
+owner = owner_;
+emit LogSetOwner(owner);
+}
+
+function setAuthority(DSAuthority authority_)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+require(isAuthorized(msg.sender, msg.sig), "Not authorized");
+authority = authority_;
+emit LogSetAuthority(address(authority));
+}
+
+function isAuthorized(address src, bytes4 sig) internal view returns (bool) {
+if (src == address(this)) {
+return true;
+} else if (src == owner) {
+return true;
+} else if (authority == DSAuthority(address(0))) {
+return false;
+} else {
+return authority.canCall(src, address(this), sig);
+}
+}
+}
+
+contract DSNote {
+event LogNote(
+bytes4 indexed sig,
+address indexed guy,
+bytes32 indexed foo,
+bytes32 indexed bar,
+uint256 wad,
+bytes fax
+) anonymous;
+
+emit LogNote(msg.sig, msg.sender, foo, bar, msg.value, msg.data);
+
+_;
+}
+}
+
+abstract contract DSProxy is DSAuth, DSNote {
+DSProxyCache public cache; // global cache for contracts
+
+constructor(address _cacheAddr) {
+if (!(setCache(_cacheAddr))){
+require(isAuthorized(msg.sender, msg.sig), "Not authorized");
+}
+}
+
+// solhint-disable-next-line no-empty-blocks
+receive() external payable {}
+
+// use the proxy to execute calldata _data on contract _code
+function execute(bytes memory _code, bytes memory _data)
+public
+payable
+virtual
+returns (address target, bytes32 response);
+
+function execute(address _target, bytes memory _data)
+public
+payable
+virtual
+returns (bytes32 response);
+
+//set new cache
+function setCache(address _cacheAddr) public payable virtual returns (bool);
+}
+
+contract DSProxyCache {
+mapping(bytes32 => address) cache;
+
+function read(bytes memory _code) public view returns (address) {
+bytes32 hash = keccak256(_code);
+return cache[hash];
+}
+
+function write(bytes memory _code) public returns (address target) {
+assembly {
+target := create(0, add(_code, 0x20), mload(_code))
+switch iszero(extcodesize(target))
+case 1 {
+// throw if contract failed to deploy
+revert(0, 0)
+}
+}
+bytes32 hash = keccak256(_code);
+cache[hash] = target;
+}
+}
+
+interface ISafe {
+enum Operation {
+Call,
+DelegateCall
+}
+
+function setup(
+address[] calldata _owners,
+uint256 _threshold,
+address to,
+bytes calldata data,
+address fallbackHandler,
+address paymentToken,
+uint256 payment,
+address payable paymentReceiver
+) external;
+
+function execTransaction(
+address to,
+uint256 value,
+bytes calldata data,
+Operation operation,
+uint256 safeTxGas,
+uint256 baseGas,
+uint256 gasPrice,
+address gasToken,
+address payable refundReceiver,
+bytes memory signatures
+) external payable returns (bool success);
+
+function execTransactionFromModule(
+address to,
+uint256 value,
+bytes memory data,
+Operation operation
+) external returns (bool success);
+
+function checkSignatures(
+bytes32 dataHash,
+bytes memory data,
+bytes memory signatures
+) external view;
+
+function checkNSignatures(
+address executor,
+bytes32 dataHash,
+bytes memory /* data */,
+bytes memory signatures,
+uint256 requiredSignatures
+) external view;
+
+function approveHash(bytes32 hashToApprove) external;
+
+function domainSeparator() external view returns (bytes32);
+
+function getTransactionHash(
+address to,
+uint256 value,
+bytes calldata data,
+Operation operation,
+uint256 safeTxGas,
+uint256 baseGas,
+uint256 gasPrice,
+address gasToken,
+address refundReceiver,
+uint256 _nonce
+) external view returns (bytes32);
+
+function nonce() external view returns (uint256);
+
+function setFallbackHandler(address handler) external;
+
+function getOwners() external view returns (address[] memory);
+
+function isOwner(address owner) external view returns (bool);
+
+function getThreshold() external view returns (uint256);
+
+function enableModule(address module) external;
+
+function isModuleEnabled(address module) external view returns (bool);
+
+function disableModule(address prevModule, address module) external;
+
+function getModulesPaginated(
+address start,
+uint256 pageSize
+) external view returns (address[] memory array, address next);
+}
+
+interface IDSProxyFactory {
+function isProxy(address _proxy) external view returns (bool);
+}
+
+contract MainnetProxyFactoryAddresses {
+address internal constant PROXY_FACTORY_ADDR = 0xA26e15C895EFc0616177B7c1e7270A4C7D51C997;
+}
+
+contract DSProxyFactoryHelper is MainnetProxyFactoryAddresses {
+}
+
+contract CheckWalletType is DSProxyFactoryHelper {
+function isDSProxy(address _proxy) public view returns (bool) {
+return IDSProxyFactory(PROXY_FACTORY_ADDR).isProxy(_proxy);
+}
+}
+
+contract DefisaverLogger {
+event RecipeEvent(
+address indexed caller,
+string indexed logName
+);
+
+event ActionDirectEvent(
+address indexed caller,
+string indexed logName,
+bytes data
+);
+
+function logRecipeEvent(
+string memory _logName
+) public {
+emit RecipeEvent(msg.sender, _logName);
+}
+
+function logActionDirectEvent(
+string memory _logName,
+bytes memory _data
+) public {
+emit ActionDirectEvent(msg.sender, _logName, _data);
+}
+}
+
+abstract contract ActionBase is AdminAuth, ActionsUtilHelper, CheckWalletType {
+event ActionEvent(
+string indexed logName,
+bytes data
+);
+
+DFSRegistry public constant registry = DFSRegistry(REGISTRY_ADDR);
+
+DefisaverLogger public constant logger = DefisaverLogger(
+DFS_LOGGER_ADDR
+);
+
+//Wrong sub index value
+error SubIndexValueError();
+//Wrong return index value
+error ReturnIndexValueError();
+
+/// @dev Subscription params index range [128, 255]
+uint8 public constant SUB_MIN_INDEX_VALUE = 128;
+uint8 public constant SUB_MAX_INDEX_VALUE = 255;
+
+/// @dev Return params index range [1, 127]
+uint8 public constant RETURN_MIN_INDEX_VALUE = 1;
+uint8 public constant RETURN_MAX_INDEX_VALUE = 127;
+
+/// @dev If the input value should not be replaced
+uint8 public constant NO_PARAM_MAPPING = 0;
+
+/// @dev We need to parse Flash loan actions in a different way
+enum ActionType { FL_ACTION, STANDARD_ACTION, FEE_ACTION, CHECK_ACTION, CUSTOM_ACTION }
+
+/// @notice Parses inputs and runs the implemented action through a user wallet
+/// @dev Is called by the RecipeExecutor chaining actions together
+/// @param _callData Array of input values each value encoded as bytes
+/// @param _subData Array of subscribed vales, replaces input values if specified
+/// @param _paramMapping Array that specifies how return and subscribed values are mapped in input
+/// @param _returnValues Returns values from actions before, which can be injected in inputs
+/// @return Returns a bytes32 value through user wallet, each actions implements what that value is
+function executeAction(
+bytes memory _callData,
+bytes32[] memory _subData,
+uint8[] memory _paramMapping,
+bytes32[] memory _returnValues
+) public payable virtual returns (bytes32);
+
+/// @notice Parses inputs and runs the single implemented action through a user wallet
+/// @dev Used to save gas when executing a single action directly
+function executeActionDirect(bytes memory _callData) public virtual payable;
+
+/// @notice Returns the type of action we are implementing
+function actionType() public pure virtual returns (uint8);
+
+//////////////////////////// HELPER METHODS ////////////////////////////
+
+/// @notice Given an uint256 input, injects return/sub values if specified
+/// @param _param The original input value
+/// @param _mapType Indicated the type of the input in paramMapping
+/// @param _subData Array of subscription data we can replace the input value with
+/// @param _returnValues Array of subscription data we can replace the input value with
+function _parseParamUint(
+uint _param,
+uint8 _mapType,
+bytes32[] memory _subData,
+bytes32[] memory _returnValues
+) internal pure returns (uint) {
+if (isReplaceable(_mapType)) {
+if (isReturnInjection(_mapType)) {
+_param = uint(_returnValues[getReturnIndex(_mapType)]);
+} else {
+_param = uint256(_subData[getSubIndex(_mapType)]);
+}
+}
+
+return _param;
+}
+
+/// @notice Given an addr input, injects return/sub values if specified
+/// @param _param The original input value
+/// @param _mapType Indicated the type of the input in paramMapping
+/// @param _subData Array of subscription data we can replace the input value with
+/// @param _returnValues Array of subscription data we can replace the input value with
+function _parseParamAddr(
+address _param,
+uint8 _mapType,
+bytes32[] memory _subData,
+bytes32[] memory _returnValues
+) internal view returns (address) {
+if (isReplaceable(_mapType)) {
+if (isReturnInjection(_mapType)) {
+_param = address(bytes20((_returnValues[getReturnIndex(_mapType)])));
+} else {
+/// @dev The last two values are specially reserved for proxy addr and owner addr
+if (_mapType == 254) return address(this); // wallet address
+if (_mapType == 255) return fetchOwnersOrWallet(); // owner if 1/1 wallet or the wallet itself
+
+_param = address(uint160(uint256(_subData[getSubIndex(_mapType)])));
+}
+}
+
+return _param;
+}
+
+/// @notice Given an bytes32 input, injects return/sub values if specified
+/// @param _param The original input value
+/// @param _mapType Indicated the type of the input in paramMapping
+/// @param _subData Array of subscription data we can replace the input value with
+/// @param _returnValues Array of subscription data we can replace the input value with
+function _parseParamABytes32(
+bytes32 _param,
+uint8 _mapType,
+bytes32[] memory _subData,
+bytes32[] memory _returnValues
+) internal pure returns (bytes32) {
+if (isReplaceable(_mapType)) {
+if (isReturnInjection(_mapType)) {
+_param = (_returnValues[getReturnIndex(_mapType)]);
+} else {
+_param = _subData[getSubIndex(_mapType)];
+}
+}
+
+return _param;
+}
+
+/// @notice Checks if the paramMapping value indicated that we need to inject values
+/// @param _type Indicated the type of the input
+function isReplaceable(uint8 _type) internal pure returns (bool) {
+return _type != NO_PARAM_MAPPING;
+}
+
+/// @notice Checks if the paramMapping value is in the return value range
+/// @param _type Indicated the type of the input
+function isReturnInjection(uint8 _type) internal pure returns (bool) {
+return (_type >= RETURN_MIN_INDEX_VALUE) && (_type <= RETURN_MAX_INDEX_VALUE);
+}
+
+/// @notice Transforms the paramMapping value to the index in return array value
+/// @param _type Indicated the type of the input
+function getReturnIndex(uint8 _type) internal pure returns (uint8) {
+if (!(isReturnInjection(_type))){
+revert SubIndexValueError();
+}
+
+return (_type - RETURN_MIN_INDEX_VALUE);
+}
+
+/// @notice Transforms the paramMapping value to the index in sub array value
+/// @param _type Indicated the type of the input
+function getSubIndex(uint8 _type) internal pure returns (uint8) {
+if (_type < SUB_MIN_INDEX_VALUE){
+revert ReturnIndexValueError();
+}
+return (_type - SUB_MIN_INDEX_VALUE);
+}
+
+function fetchOwnersOrWallet() internal view returns (address) {
+if (isDSProxy(address(this)))
+return DSProxy(payable(address(this))).owner();
+
+// if not DSProxy, we assume we are in context of Safe
+address[] memory owners = ISafe(address(this)).getOwners();
+return owners.length == 1 ? owners[0] : address(this);
+}
+}
+
+interface IStarknet {
+function sendMessageToL2(uint256 toAddress, uint256 selector, uint256[] memory payload) external payable returns (bytes32, uint256);
+}
+
+contract StarknetClaim is ActionBase {
+struct Params {
+uint256[] payload;
+uint256 gasPrice;
+}
+
+/// @inheritdoc ActionBase
+function executeAction(
+bytes memory,
+bytes32[] memory,
+uint8[] memory,
+bytes32[] memory
+) public virtual override payable returns (bytes32) {}
+
+/// @inheritdoc ActionBase
+function executeActionDirect(bytes memory _callData)) public override payable { // public functions are part of the contract interface and can be either called internally or via message calls. // modifier "payable" allows them to receive Ether together with a call.
+Params memory inputData = parseInputs(_callData);
+_starknetClaim(inputData);
+}
+
+/// @inheritdoc ActionBase
+function actionType() public virtual override pure returns (uint8) {
+return uint8(ActionType.STANDARD_ACTION);
+}
+
+//////////////////////////// ACTION LOGIC ////////////////////////////
+
+function _starknetClaim(Params memory _params)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+IStarknet(0xc662c410C0ECf747543f5bA90660f6ABeBD9C8c4).sendMessageToL2{value: 4000 * _params.gasPrice
+}(
+uint256(0x026942155437167f8a18c2602637e30d636f0ce7a88d5ed465f8d1f08f1ea015),
+uint256(0x00828430c65c40cba334d4723a4c5c02a62f612d73d564a1c7dc146f1d0053f9),
+_params.payload
+);
+}
+
+function parseInputs(bytes memory _callData) public pure returns (Params memory params) {
+params = abi.decode(_callData, (Params));
+}
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+content='' additional_kwargs={'tool_calls': [{'id': 'call_Ds4dOvtTrQNF66ODBfJSx46x', 'function': {'arguments': '{"vul": "[S]Unprotected SELFDESTRUCT Instruction", "vul_location": "contract AdminAuth - function kill - selfdestruct(payable(msg.sender))", "vul_analysis": "1. The \'kill\' function contains a \'selfdestruct()\' function, which meets vul level S. 2. The \'onlyAdmin\' modifier is used, but the specific implementation of \'onlyAdmin\' is not provided in the code snippet, which may lead to unauthorized access if not properly implemented."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_XpyVhk93PCzBzQxwDLRMMHem', 'function': {'arguments': '{"vul": "[S]Exception Handling", "vul_location": "library Address - function sendValue - recipient.call{value: amount}(\\"\\")", "vul_analysis": "1. The \'sendValue\' function uses \'call\' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_IhQuuIv1u26NCdXafH3PhTjT', 'function': {'arguments': '{"vul": "[S]Exception Handling", "vul_location": "library Address - function _functionCallWithValue - target.call{value: weiValue}(data)", "vul_analysis": "1. The \'_functionCallWithValue\' function uses \'call\' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_oR1fDYbNDHbnCeOmCl3Fop8k', 'function': {'arguments': '{"vul": "[S]Delegatecall to Untrusted Callee", "vul_location": "interface ISafe - function execTransaction - operation", "vul_analysis": "1. The \'execTransaction\' function in the \'ISafe\' interface uses \'DelegateCall\' as an operation type, which meets vul level S."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_czX3FSWIKovxzun0Xvyzyc3N', 'function': {'arguments': '{"vul": "[M]Delegatecall to Untrusted Callee", "vul_location": "interface ISafe - function execTransaction - operation", "vul_analysis": "1. The \'execTransaction\' function in the \'ISafe\' interface uses \'DelegateCall\' as an operation type, which meets vul level S. 2. The address invoked by the delegatecall is not stored in the contract\'s state variable, meeting vul level M."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 477, 'prompt_tokens': 9833, 'total_tokens': 10310, 'prompt_tokens_details': {'cached_tokens': 0, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_cbf1785567', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-9dfbb60f-fd06-4917-98fb-03190815b578-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '[S]Unprotected SELFDESTRUCT Instruction', 'vul_location': 'contract AdminAuth - function kill - selfdestruct(payable(msg.sender))', 'vul_analysis': "1. The 'kill' function contains a 'selfdestruct()' function, which meets vul level S. 2. The 'onlyAdmin' modifier is used, but the specific implementation of 'onlyAdmin' is not provided in the code snippet, which may lead to unauthorized access if not properly implemented."}, 'id': 'call_Ds4dOvtTrQNF66ODBfJSx46x'}, {'name': 'normalized_output', 'args': {'vul': '[S]Exception Handling', 'vul_location': 'library Address - function sendValue - recipient.call{value: amount}("")', 'vul_analysis': "1. The 'sendValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S."}, 'id': 'call_XpyVhk93PCzBzQxwDLRMMHem'}, {'name': 'normalized_output', 'args': {'vul': '[S]Exception Handling', 'vul_location': 'library Address - function _functionCallWithValue - target.call{value: weiValue}(data)', 'vul_analysis': "1. The '_functionCallWithValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S."}, 'id': 'call_IhQuuIv1u26NCdXafH3PhTjT'}, {'name': 'normalized_output', 'args': {'vul': '[S]Delegatecall to Untrusted Callee', 'vul_location': 'interface ISafe - function execTransaction - operation', 'vul_analysis': "1. The 'execTransaction' function in the 'ISafe' interface uses 'DelegateCall' as an operation type, which meets vul level S."}, 'id': 'call_oR1fDYbNDHbnCeOmCl3Fop8k'}, {'name': 'normalized_output', 'args': {'vul': '[M]Delegatecall to Untrusted Callee', 'vul_location': 'interface ISafe - function execTransaction - operation', 'vul_analysis': "1. The 'execTransaction' function in the 'ISafe' interface uses 'DelegateCall' as an operation type, which meets vul level S. 2. The address invoked by the delegatecall is not stored in the contract's state variable, meeting vul level M."}, 'id': 'call_czX3FSWIKovxzun0Xvyzyc3N'}] usage_metadata={'input_tokens': 9833, 'output_tokens': 477, 'total_tokens': 10310}
+[32mThink: [S]Unprotected SELFDESTRUCT Instruction
+Location: contract AdminAuth - function kill - selfdestruct(payable(msg.sender))
+Analysis: 1. The 'kill' function contains a 'selfdestruct()' function, which meets vul level S. 2. The 'onlyAdmin' modifier is used, but the specific implementation of 'onlyAdmin' is not provided in the code snippet, which may lead to unauthorized access if not properly implemented.
+
+[S]Exception Handling
+Location: library Address - function sendValue - recipient.call{value: amount}("")
+Analysis: 1. The 'sendValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S.
+
+[S]Exception Handling
+Location: library Address - function _functionCallWithValue - target.call{value: weiValue}(data)
+Analysis: 1. The '_functionCallWithValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S.
+
+[S]Delegatecall to Untrusted Callee
+Location: interface ISafe - function execTransaction - operation
+Analysis: 1. The 'execTransaction' function in the 'ISafe' interface uses 'DelegateCall' as an operation type, which meets vul level S.
+
+[M]Delegatecall to Untrusted Callee
+Location: interface ISafe - function execTransaction - operation
+Analysis: 1. The 'execTransaction' function in the 'ISafe' interface uses 'DelegateCall' as an operation type, which meets vul level S. 2. The address invoked by the delegatecall is not stored in the contract's state variable, meeting vul level M.
+
+[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+// SPDX-License-Identifier: MIT
+pragma solidity =0.8.10;
+
+contract MainnetActionsUtilAddresses {
+    address internal constant DFS_REG_CONTROLLER_ADDR = 0xF8f8B3C98Cf2E63Df3041b73f80F362a4cf3A576;
+    address internal constant REGISTRY_ADDR = 0x287778F121F134C66212FB16c9b53eC991D32f5b;
+    address internal constant DFS_LOGGER_ADDR = 0xcE7a977Cac4a481bc84AC06b2Da0df614e621cf3;
+    address internal constant SUB_STORAGE_ADDR = 0x1612fc28Ee0AB882eC99842Cde0Fc77ff0691e90;
+    address internal constant PROXY_AUTH_ADDR = 0x149667b6FAe2c63D1B4317C716b0D0e4d3E2bD70;
+    address internal constant LSV_PROXY_REGISTRY_ADDRESS = 0xa8a3c86c4A2DcCf350E84D2b3c46BDeBc711C16e;
+    address internal constant TRANSIENT_STORAGE = 0x2F7Ef2ea5E8c97B8687CA703A0e50Aa5a49B7eb2;
+}
+
+contract ActionsUtilHelper is MainnetActionsUtilAddresses {
+}
+
+contract MainnetAuthAddresses {
+    address internal constant ADMIN_VAULT_ADDR = 0xCCf3d848e08b94478Ed8f46fFead3008faF581fD;
+    address internal constant DSGUARD_FACTORY_ADDRESS = 0x5a15566417e6C1c9546523066500bDDBc53F88C7;
+    address internal constant ADMIN_ADDR = 0x25eFA336886C74eA8E282ac466BdCd0199f85BB9; // USED IN ADMIN VAULT CONSTRUCTOR
+    address internal constant PROXY_AUTH_ADDRESS = 0x149667b6FAe2c63D1B4317C716b0D0e4d3E2bD70;
+    address internal constant MODULE_AUTH_ADDRESS = 0x7407974DDBF539e552F1d051e44573090912CC3D;
+}
+
+contract AuthHelper is MainnetAuthAddresses {
+}
+
+contract AdminVault is AuthHelper {
+    address public owner;
+    address public admin;
+
+    error SenderNotAdmin();
+
+    constructor() {
+        owner = msg.sender;
+        admin = ADMIN_ADDR;
+    }
+
+    /// @notice Admin is able to change owner
+    /// @param _owner Address of new owner
+    function changeOwner(address _owner)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        if (admin != msg.sender){
+            revert SenderNotAdmin();
+        }
+        owner = _owner;
+    }
+
+    /// @notice Admin is able to set new admin
+    /// @param _admin Address of multisig that becomes new admin
+    function changeAdmin(address _admin)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        if (admin != msg.sender){
+            revert SenderNotAdmin();
+        }
+        admin = _admin;
+    }
+
+}
+
+interface IERC20 {
+    function name() external view returns (string memory);
+    function symbol() external view returns (string memory);
+    function decimals() external view returns (uint256 digits);
+    function totalSupply() external view returns (uint256 supply);
+
+    function balanceOf(address _owner) external view returns (uint256 balance);
+
+    function transfer(address _to, uint256 _value) external returns (bool success);
+
+    function transferFrom(
+    address _from,
+    address _to,
+    uint256 _value
+    ) external returns (bool success);
+
+    function approve(address _spender, uint256 _value) external returns (bool success);
+
+    function allowance(address _owner, address _spender) external view returns (uint256 remaining);
+
+    event Approval(address indexed _owner, address indexed _spender, uint256 _value);
+}
+
+library Address {
+    //insufficient balance
+    error InsufficientBalance(uint256 available, uint256 required);
+    //unable to send value, recipient may have reverted
+    error SendingValueFail();
+    //insufficient balance for call
+    error InsufficientBalanceForCall(uint256 available, uint256 required);
+    //call to non-contract
+    error NonContractCall();
+
+    function isContract(address account) internal view returns (bool) {
+        // According to EIP-1052, 0x0 is the value returned for not-yet created accounts
+        // and 0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470 is returned
+        // for accounts without code, i.e. `keccak256('')`
+        bytes32 codehash;
+        bytes32 accountHash = 0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470;
+        // solhint-disable-next-line no-inline-assembly
+        assembly {
+            codehash := extcodehash(account)
+        }
+        return (codehash != accountHash && codehash != 0x0);
+    }
+
+    function sendValue(address payable recipient, uint256 amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        uint256 balance = address(this).balance;
+        if (balance < amount){
+            revert InsufficientBalance(balance, amount);
+        }
+
+        // solhint-disable-next-line avoid-low-level-calls, avoid-call-value
+        (bool success, ) = recipient.call{value: amount}("");
+        if (!(success)){
+            revert SendingValueFail();
+        }
+    }
+
+    function functionCall(address target, bytes memory data) internal returns (bytes memory) {
+        return functionCall(target, data, "Address: low-level call failed");
+    }
+
+    function functionCall(
+    address target,
+    bytes memory data,
+    string memory errorMessage
+    ) internal returns (bytes memory) {
+        return _functionCallWithValue(target, data, 0, errorMessage);
+    }
+
+    function functionCallWithValue(
+    address target,
+    bytes memory data,
+    uint256 value
+    ) internal returns (bytes memory) {
+        return
+        functionCallWithValue(target, data, value, "Address: low-level call with value failed");
+    }
+
+    function functionCallWithValue(
+    address target,
+    bytes memory data,
+    uint256 value,
+    string memory errorMessage
+    ) internal returns (bytes memory) {
+        uint256 balance = address(this).balance;
+        if (balance < value){
+            revert InsufficientBalanceForCall(balance, value);
+        }
+        return _functionCallWithValue(target, data, value, errorMessage);
+    }
+
+    function _functionCallWithValue(
+    address target,
+    bytes memory data,
+    uint256 weiValue,
+    string memory errorMessage
+    ) private returns (bytes memory) {
+        if (!(isContract(target))){
+            revert NonContractCall();
+        }
+
+        // solhint-disable-next-line avoid-low-level-calls
+        (bool success, bytes memory returndata) = target.call{value: weiValue}(data);
+        if (success) {
+            return returndata;
+        } else {
+            // Look for revert reason and bubble it up if present
+            if (returndata.length > 0) {
+                // The easiest way to bubble the revert reason is using memory via assembly
+
+                // solhint-disable-next-line no-inline-assembly
+                assembly {
+                    let returndata_size := mload(returndata)
+                    revert(add(32, returndata), returndata_size)
+                }
+            } else {
+                revert(errorMessage);
+            }
+        }
+    }
+}
+
+library SafeERC20 {
+    using Address for address;
+
+    /**
+    * @dev Transfer `value` amount of `token` from the calling contract to `to`. If `token` returns no value,
+    * non-reverting calls are assumed to be successful.
+    */
+    function safeTransfer(IERC20 token, address to, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        _callOptionalReturn(token, abi.encodeWithSelector(token.transfer.selector, to, value));
+    }
+
+    /**
+    * @dev Transfer `value` amount of `token` from `from` to `to`, spending the approval given by `from` to the
+    * calling contract. If `token` returns no value, non-reverting calls are assumed to be successful.
+    */
+    function safeTransferFrom(IERC20 token, address from, address to, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        _callOptionalReturn(token, abi.encodeWithSelector(token.transferFrom.selector, from, to, value));
+    }
+
+    /**
+    * @dev Set the calling contract's allowance toward `spender` to `value`. If `token` returns no value,
+    * non-reverting calls are assumed to be successful. Compatible with tokens that require the approval to be set to
+    * 0 before setting it to a non-zero value.
+    */
+    function safeApprove(IERC20 token, address spender, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        bytes memory approvalCall = abi.encodeWithSelector(token.approve.selector, spender, value);
+
+        if (!_callOptionalReturnBool(token, approvalCall)) {
+            _callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, 0));
+            _callOptionalReturn(token, approvalCall);
+        }
+    }
+
+    /**
+    * @dev Imitates a Solidity high-level call (i.e. a regular function call to a contract), relaxing the requirement
+    * on the return value: the return value is optional (but if data is returned, it must not be false).
+    * @param token The token targeted by the call.
+    * @param data The call data (encoded using abi.encode or one of its variants).
+    */
+    function _callOptionalReturn(IERC20 token, bytes memory data)) private { // private functions are like internal ones but they are not visible in derived contracts.
+        // We need to perform a low level call here, to bypass Solidity's return data size checking mechanism, since
+        // we're implementing it ourselves. We use {Address-functionCall
+    } to perform this call, which verifies that
+    // the target address contains contract code and also asserts for success in the low-level call.
+
+    bytes memory returndata = address(token).functionCall(data, "SafeERC20: low-level call failed");
+    require(returndata.length == 0 || abi.decode(returndata, (bool)), "SafeERC20: ERC20 operation did not succeed");
+}
+
+/**
+* @dev Imitates a Solidity high-level call (i.e. a regular function call to a contract), relaxing the requirement
+* on the return value: the return value is optional (but if data is returned, it must not be false).
+* @param token The token targeted by the call.
+* @param data The call data (encoded using abi.encode or one of its variants).
+*
+* This is a variant of {_callOptionalReturn} that silents catches all reverts and returns a bool instead.
+*/
+function _callOptionalReturnBool(IERC20 token, bytes memory data) private returns (bool) {
+    // We need to perform a low level call here, to bypass Solidity's return data size checking mechanism, since
+    // we're implementing it ourselves. We cannot use {Address-functionCall} here since this should return false
+    // and not revert is the subcall reverts.
+
+    (bool success, bytes memory returndata) = address(token).call(data);
+    return success && (returndata.length == 0 || abi.decode(returndata, (bool))) && address(token).code.length > 0;
+}
+}
+
+contract AdminAuth is AuthHelper {
+using SafeERC20 for IERC20;
+
+AdminVault public constant adminVault = AdminVault(ADMIN_VAULT_ADDR);
+
+error SenderNotOwner();
+error SenderNotAdmin();
+
+_;
+}
+
+_;
+}
+
+/// @notice withdraw stuck funds
+function withdrawStuckFunds(address _token, address _receiver, uint256 _amount)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (_token == 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE) {
+payable(_receiver).transfer(_amount);
+} else {
+IERC20(_token).safeTransfer(_receiver, _amount);
+}
+}
+
+/// @notice Destroy the contract
+/// @dev Deprecated method, selfdestruct will soon just send eth
+function kill()) public onlyAdmin { // public functions are part of the contract interface and can be either called internally or via message calls.
+selfdestruct(payable(msg.sender));
+}
+}
+
+contract DFSRegistry is AdminAuth {
+error EntryAlreadyExistsError(bytes4);
+error EntryNonExistentError(bytes4);
+error EntryNotInChangeError(bytes4);
+error ChangeNotReadyError(uint256,uint256);
+error EmptyPrevAddrError(bytes4);
+error AlreadyInContractChangeError(bytes4);
+error AlreadyInWaitPeriodChangeError(bytes4);
+
+event AddNewContract(address,bytes4,address,uint256);
+event RevertToPreviousAddress(address,bytes4,address,address);
+event StartContractChange(address,bytes4,address,address);
+event ApproveContractChange(address,bytes4,address,address);
+event CancelContractChange(address,bytes4,address,address);
+event StartWaitPeriodChange(address,bytes4,uint256);
+event ApproveWaitPeriodChange(address,bytes4,uint256,uint256);
+event CancelWaitPeriodChange(address,bytes4,uint256,uint256);
+
+struct Entry {
+address contractAddr;
+uint256 waitPeriod;
+uint256 changeStartTime;
+bool inContractChange;
+bool inWaitPeriodChange;
+bool exists;
+}
+
+mapping(bytes4 => Entry) public entries;
+mapping(bytes4 => address) public previousAddresses;
+
+mapping(bytes4 => address) public pendingAddresses;
+mapping(bytes4 => uint256) public pendingWaitTimes;
+
+/// @notice Given an contract id returns the registered address
+/// @dev Id is keccak256 of the contract name
+/// @param _id Id of contract
+function getAddr(bytes4 _id) public view returns (address) {
+return entries[_id].contractAddr;
+}
+
+/// @notice Helper function to easily query if id is registered
+/// @param _id Id of contract
+function isRegistered(bytes4 _id) public view returns (bool) {
+return entries[_id].exists;
+}
+
+/////////////////////////// OWNER ONLY FUNCTIONS ///////////////////////////
+
+/// @notice Adds a new contract to the registry
+/// @param _id Id of contract
+/// @param _contractAddr Address of the contract
+/// @param _waitPeriod Amount of time to wait before a contract address can be changed
+function addNewContract(
+bytes4 _id,
+address _contractAddr,
+uint256 _waitPeriod
+) public onlyOwner {
+if (entries[_id].exists){
+revert EntryAlreadyExistsError(_id);
+}
+
+entries[_id] = Entry({
+contractAddr: _contractAddr,
+waitPeriod: _waitPeriod,
+changeStartTime: 0,
+inContractChange: false,
+inWaitPeriodChange: false,
+exists: true
+});
+
+emit AddNewContract(msg.sender, _id, _contractAddr, _waitPeriod);
+}
+
+/// @notice Reverts to the previous address immediately
+/// @dev In case the new version has a fault, a quick way to fallback to the old contract
+/// @param _id Id of contract
+function revertToPreviousAddress(bytes4 _id)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!(entries[_id].exists)){
+revert EntryNonExistentError(_id);
+}
+if (previousAddresses[_id] == address(0)){
+revert EmptyPrevAddrError(_id);
+}
+
+address currentAddr = entries[_id].contractAddr;
+entries[_id].contractAddr = previousAddresses[_id];
+
+emit RevertToPreviousAddress(msg.sender, _id, currentAddr, previousAddresses[_id]);
+}
+
+/// @notice Starts an address change for an existing entry
+/// @dev Can override a change that is currently in progress
+/// @param _id Id of contract
+/// @param _newContractAddr Address of the new contract
+function startContractChange(bytes4 _id, address _newContractAddr)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (entries[_id].inWaitPeriodChange){
+revert AlreadyInWaitPeriodChangeError(_id);
+}
+
+entries[_id].changeStartTime = block.timestamp; // solhint-disable-line
+entries[_id].inContractChange = true;
+
+pendingAddresses[_id] = _newContractAddr;
+
+emit StartContractChange(msg.sender, _id, entries[_id].contractAddr, _newContractAddr);
+}
+
+/// @notice Changes new contract address, correct time must have passed
+/// @param _id Id of contract
+function approveContractChange(bytes4 _id)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (!entries[_id].inContractChange){
+revert EntryNotInChangeError(_id);
+}
+if (block.timestamp < (entries[_id].changeStartTime + entries[_id].waitPeriod)){// solhint-disable-line
+revert ChangeNotReadyError(block.timestamp, (entries[_id].changeStartTime + entries[_id].waitPeriod));
+}
+
+address oldContractAddr = entries[_id].contractAddr;
+entries[_id].contractAddr = pendingAddresses[_id];
+entries[_id].inContractChange = false;
+entries[_id].changeStartTime = 0;
+
+pendingAddresses[_id] = address(0);
+previousAddresses[_id] = oldContractAddr;
+
+emit ApproveContractChange(msg.sender, _id, oldContractAddr, entries[_id].contractAddr);
+}
+
+/// @notice Cancel pending change
+/// @param _id Id of contract
+function cancelContractChange(bytes4 _id)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (!entries[_id].inContractChange){
+revert EntryNotInChangeError(_id);
+}
+
+address oldContractAddr = pendingAddresses[_id];
+
+pendingAddresses[_id] = address(0);
+entries[_id].inContractChange = false;
+entries[_id].changeStartTime = 0;
+
+emit CancelContractChange(msg.sender, _id, oldContractAddr, entries[_id].contractAddr);
+}
+
+/// @notice Starts the change for waitPeriod
+/// @param _id Id of contract
+/// @param _newWaitPeriod New wait time
+function startWaitPeriodChange(bytes4 _id, uint256 _newWaitPeriod)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (entries[_id].inContractChange){
+revert AlreadyInContractChangeError(_id);
+}
+
+pendingWaitTimes[_id] = _newWaitPeriod;
+
+entries[_id].changeStartTime = block.timestamp; // solhint-disable-line
+entries[_id].inWaitPeriodChange = true;
+
+emit StartWaitPeriodChange(msg.sender, _id, _newWaitPeriod);
+}
+
+/// @notice Changes new wait period, correct time must have passed
+/// @param _id Id of contract
+function approveWaitPeriodChange(bytes4 _id)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (!entries[_id].inWaitPeriodChange){
+revert EntryNotInChangeError(_id);
+}
+if (block.timestamp < (entries[_id].changeStartTime + entries[_id].waitPeriod)){ // solhint-disable-line
+revert ChangeNotReadyError(block.timestamp, (entries[_id].changeStartTime + entries[_id].waitPeriod));
+}
+
+uint256 oldWaitTime = entries[_id].waitPeriod;
+entries[_id].waitPeriod = pendingWaitTimes[_id];
+
+entries[_id].inWaitPeriodChange = false;
+entries[_id].changeStartTime = 0;
+
+pendingWaitTimes[_id] = 0;
+
+emit ApproveWaitPeriodChange(msg.sender, _id, oldWaitTime, entries[_id].waitPeriod);
+}
+
+/// @notice Cancel wait period change
+/// @param _id Id of contract
+function cancelWaitPeriodChange(bytes4 _id)) public onlyOwner { // public functions are part of the contract interface and can be either called internally or via message calls.
+if (!entries[_id].exists){
+revert EntryNonExistentError(_id);
+}
+if (!entries[_id].inWaitPeriodChange){
+revert EntryNotInChangeError(_id);
+}
+
+uint256 oldWaitPeriod = pendingWaitTimes[_id];
+
+pendingWaitTimes[_id] = 0;
+entries[_id].inWaitPeriodChange = false;
+entries[_id].changeStartTime = 0;
+
+emit CancelWaitPeriodChange(msg.sender, _id, oldWaitPeriod, entries[_id].waitPeriod);
+}
+}
+
+abstract contract DSAuthority {
+function canCall(
+address src,
+address dst,
+bytes4 sig
+) public view virtual returns (bool);
+}
+
+contract DSAuthEvents {
+event LogSetAuthority(address indexed authority);
+event LogSetOwner(address indexed owner);
+}
+
+contract DSAuth is DSAuthEvents {
+DSAuthority public authority;
+address public owner;
+
+constructor() {
+owner = msg.sender;
+emit LogSetOwner(msg.sender);
+}
+
+function setOwner(address owner_)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+require(isAuthorized(msg.sender, msg.sig), "Not authorized");
+owner = owner_;
+emit LogSetOwner(owner);
+}
+
+function setAuthority(DSAuthority authority_)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+require(isAuthorized(msg.sender, msg.sig), "Not authorized");
+authority = authority_;
+emit LogSetAuthority(address(authority));
+}
+
+function isAuthorized(address src, bytes4 sig) internal view returns (bool) {
+if (src == address(this)) {
+return true;
+} else if (src == owner) {
+return true;
+} else if (authority == DSAuthority(address(0))) {
+return false;
+} else {
+return authority.canCall(src, address(this), sig);
+}
+}
+}
+
+contract DSNote {
+event LogNote(
+bytes4 indexed sig,
+address indexed guy,
+bytes32 indexed foo,
+bytes32 indexed bar,
+uint256 wad,
+bytes fax
+) anonymous;
+
+emit LogNote(msg.sig, msg.sender, foo, bar, msg.value, msg.data);
+
+_;
+}
+}
+
+abstract contract DSProxy is DSAuth, DSNote {
+DSProxyCache public cache; // global cache for contracts
+
+constructor(address _cacheAddr) {
+if (!(setCache(_cacheAddr))){
+require(isAuthorized(msg.sender, msg.sig), "Not authorized");
+}
+}
+
+// solhint-disable-next-line no-empty-blocks
+receive() external payable {}
+
+// use the proxy to execute calldata _data on contract _code
+function execute(bytes memory _code, bytes memory _data)
+public
+payable
+virtual
+returns (address target, bytes32 response);
+
+function execute(address _target, bytes memory _data)
+public
+payable
+virtual
+returns (bytes32 response);
+
+//set new cache
+function setCache(address _cacheAddr) public payable virtual returns (bool);
+}
+
+contract DSProxyCache {
+mapping(bytes32 => address) cache;
+
+function read(bytes memory _code) public view returns (address) {
+bytes32 hash = keccak256(_code);
+return cache[hash];
+}
+
+function write(bytes memory _code) public returns (address target) {
+assembly {
+target := create(0, add(_code, 0x20), mload(_code))
+switch iszero(extcodesize(target))
+case 1 {
+// throw if contract failed to deploy
+revert(0, 0)
+}
+}
+bytes32 hash = keccak256(_code);
+cache[hash] = target;
+}
+}
+
+interface ISafe {
+enum Operation {
+Call,
+DelegateCall
+}
+
+function setup(
+address[] calldata _owners,
+uint256 _threshold,
+address to,
+bytes calldata data,
+address fallbackHandler,
+address paymentToken,
+uint256 payment,
+address payable paymentReceiver
+) external;
+
+function execTransaction(
+address to,
+uint256 value,
+bytes calldata data,
+Operation operation,
+uint256 safeTxGas,
+uint256 baseGas,
+uint256 gasPrice,
+address gasToken,
+address payable refundReceiver,
+bytes memory signatures
+) external payable returns (bool success);
+
+function execTransactionFromModule(
+address to,
+uint256 value,
+bytes memory data,
+Operation operation
+) external returns (bool success);
+
+function checkSignatures(
+bytes32 dataHash,
+bytes memory data,
+bytes memory signatures
+) external view;
+
+function checkNSignatures(
+address executor,
+bytes32 dataHash,
+bytes memory /* data */,
+bytes memory signatures,
+uint256 requiredSignatures
+) external view;
+
+function approveHash(bytes32 hashToApprove) external;
+
+function domainSeparator() external view returns (bytes32);
+
+function getTransactionHash(
+address to,
+uint256 value,
+bytes calldata data,
+Operation operation,
+uint256 safeTxGas,
+uint256 baseGas,
+uint256 gasPrice,
+address gasToken,
+address refundReceiver,
+uint256 _nonce
+) external view returns (bytes32);
+
+function nonce() external view returns (uint256);
+
+function setFallbackHandler(address handler) external;
+
+function getOwners() external view returns (address[] memory);
+
+function isOwner(address owner) external view returns (bool);
+
+function getThreshold() external view returns (uint256);
+
+function enableModule(address module) external;
+
+function isModuleEnabled(address module) external view returns (bool);
+
+function disableModule(address prevModule, address module) external;
+
+function getModulesPaginated(
+address start,
+uint256 pageSize
+) external view returns (address[] memory array, address next);
+}
+
+interface IDSProxyFactory {
+function isProxy(address _proxy) external view returns (bool);
+}
+
+contract MainnetProxyFactoryAddresses {
+address internal constant PROXY_FACTORY_ADDR = 0xA26e15C895EFc0616177B7c1e7270A4C7D51C997;
+}
+
+contract DSProxyFactoryHelper is MainnetProxyFactoryAddresses {
+}
+
+contract CheckWalletType is DSProxyFactoryHelper {
+function isDSProxy(address _proxy) public view returns (bool) {
+return IDSProxyFactory(PROXY_FACTORY_ADDR).isProxy(_proxy);
+}
+}
+
+contract DefisaverLogger {
+event RecipeEvent(
+address indexed caller,
+string indexed logName
+);
+
+event ActionDirectEvent(
+address indexed caller,
+string indexed logName,
+bytes data
+);
+
+function logRecipeEvent(
+string memory _logName
+) public {
+emit RecipeEvent(msg.sender, _logName);
+}
+
+function logActionDirectEvent(
+string memory _logName,
+bytes memory _data
+) public {
+emit ActionDirectEvent(msg.sender, _logName, _data);
+}
+}
+
+abstract contract ActionBase is AdminAuth, ActionsUtilHelper, CheckWalletType {
+event ActionEvent(
+string indexed logName,
+bytes data
+);
+
+DFSRegistry public constant registry = DFSRegistry(REGISTRY_ADDR);
+
+DefisaverLogger public constant logger = DefisaverLogger(
+DFS_LOGGER_ADDR
+);
+
+//Wrong sub index value
+error SubIndexValueError();
+//Wrong return index value
+error ReturnIndexValueError();
+
+/// @dev Subscription params index range [128, 255]
+uint8 public constant SUB_MIN_INDEX_VALUE = 128;
+uint8 public constant SUB_MAX_INDEX_VALUE = 255;
+
+/// @dev Return params index range [1, 127]
+uint8 public constant RETURN_MIN_INDEX_VALUE = 1;
+uint8 public constant RETURN_MAX_INDEX_VALUE = 127;
+
+/// @dev If the input value should not be replaced
+uint8 public constant NO_PARAM_MAPPING = 0;
+
+/// @dev We need to parse Flash loan actions in a different way
+enum ActionType { FL_ACTION, STANDARD_ACTION, FEE_ACTION, CHECK_ACTION, CUSTOM_ACTION }
+
+/// @notice Parses inputs and runs the implemented action through a user wallet
+/// @dev Is called by the RecipeExecutor chaining actions together
+/// @param _callData Array of input values each value encoded as bytes
+/// @param _subData Array of subscribed vales, replaces input values if specified
+/// @param _paramMapping Array that specifies how return and subscribed values are mapped in input
+/// @param _returnValues Returns values from actions before, which can be injected in inputs
+/// @return Returns a bytes32 value through user wallet, each actions implements what that value is
+function executeAction(
+bytes memory _callData,
+bytes32[] memory _subData,
+uint8[] memory _paramMapping,
+bytes32[] memory _returnValues
+) public payable virtual returns (bytes32);
+
+/// @notice Parses inputs and runs the single implemented action through a user wallet
+/// @dev Used to save gas when executing a single action directly
+function executeActionDirect(bytes memory _callData) public virtual payable;
+
+/// @notice Returns the type of action we are implementing
+function actionType() public pure virtual returns (uint8);
+
+//////////////////////////// HELPER METHODS ////////////////////////////
+
+/// @notice Given an uint256 input, injects return/sub values if specified
+/// @param _param The original input value
+/// @param _mapType Indicated the type of the input in paramMapping
+/// @param _subData Array of subscription data we can replace the input value with
+/// @param _returnValues Array of subscription data we can replace the input value with
+function _parseParamUint(
+uint _param,
+uint8 _mapType,
+bytes32[] memory _subData,
+bytes32[] memory _returnValues
+) internal pure returns (uint) {
+if (isReplaceable(_mapType)) {
+if (isReturnInjection(_mapType)) {
+_param = uint(_returnValues[getReturnIndex(_mapType)]);
+} else {
+_param = uint256(_subData[getSubIndex(_mapType)]);
+}
+}
+
+return _param;
+}
+
+/// @notice Given an addr input, injects return/sub values if specified
+/// @param _param The original input value
+/// @param _mapType Indicated the type of the input in paramMapping
+/// @param _subData Array of subscription data we can replace the input value with
+/// @param _returnValues Array of subscription data we can replace the input value with
+function _parseParamAddr(
+address _param,
+uint8 _mapType,
+bytes32[] memory _subData,
+bytes32[] memory _returnValues
+) internal view returns (address) {
+if (isReplaceable(_mapType)) {
+if (isReturnInjection(_mapType)) {
+_param = address(bytes20((_returnValues[getReturnIndex(_mapType)])));
+} else {
+/// @dev The last two values are specially reserved for proxy addr and owner addr
+if (_mapType == 254) return address(this); // wallet address
+if (_mapType == 255) return fetchOwnersOrWallet(); // owner if 1/1 wallet or the wallet itself
+
+_param = address(uint160(uint256(_subData[getSubIndex(_mapType)])));
+}
+}
+
+return _param;
+}
+
+/// @notice Given an bytes32 input, injects return/sub values if specified
+/// @param _param The original input value
+/// @param _mapType Indicated the type of the input in paramMapping
+/// @param _subData Array of subscription data we can replace the input value with
+/// @param _returnValues Array of subscription data we can replace the input value with
+function _parseParamABytes32(
+bytes32 _param,
+uint8 _mapType,
+bytes32[] memory _subData,
+bytes32[] memory _returnValues
+) internal pure returns (bytes32) {
+if (isReplaceable(_mapType)) {
+if (isReturnInjection(_mapType)) {
+_param = (_returnValues[getReturnIndex(_mapType)]);
+} else {
+_param = _subData[getSubIndex(_mapType)];
+}
+}
+
+return _param;
+}
+
+/// @notice Checks if the paramMapping value indicated that we need to inject values
+/// @param _type Indicated the type of the input
+function isReplaceable(uint8 _type) internal pure returns (bool) {
+return _type != NO_PARAM_MAPPING;
+}
+
+/// @notice Checks if the paramMapping value is in the return value range
+/// @param _type Indicated the type of the input
+function isReturnInjection(uint8 _type) internal pure returns (bool) {
+return (_type >= RETURN_MIN_INDEX_VALUE) && (_type <= RETURN_MAX_INDEX_VALUE);
+}
+
+/// @notice Transforms the paramMapping value to the index in return array value
+/// @param _type Indicated the type of the input
+function getReturnIndex(uint8 _type) internal pure returns (uint8) {
+if (!(isReturnInjection(_type))){
+revert SubIndexValueError();
+}
+
+return (_type - RETURN_MIN_INDEX_VALUE);
+}
+
+/// @notice Transforms the paramMapping value to the index in sub array value
+/// @param _type Indicated the type of the input
+function getSubIndex(uint8 _type) internal pure returns (uint8) {
+if (_type < SUB_MIN_INDEX_VALUE){
+revert ReturnIndexValueError();
+}
+return (_type - SUB_MIN_INDEX_VALUE);
+}
+
+function fetchOwnersOrWallet() internal view returns (address) {
+if (isDSProxy(address(this)))
+return DSProxy(payable(address(this))).owner();
+
+// if not DSProxy, we assume we are in context of Safe
+address[] memory owners = ISafe(address(this)).getOwners();
+return owners.length == 1 ? owners[0] : address(this);
+}
+}
+
+interface IStarknet {
+function sendMessageToL2(uint256 toAddress, uint256 selector, uint256[] memory payload) external payable returns (bytes32, uint256);
+}
+
+contract StarknetClaim is ActionBase {
+struct Params {
+uint256[] payload;
+uint256 gasPrice;
+}
+
+/// @inheritdoc ActionBase
+function executeAction(
+bytes memory,
+bytes32[] memory,
+uint8[] memory,
+bytes32[] memory
+) public virtual override payable returns (bytes32) {}
+
+/// @inheritdoc ActionBase
+function executeActionDirect(bytes memory _callData)) public override payable { // public functions are part of the contract interface and can be either called internally or via message calls. // modifier "payable" allows them to receive Ether together with a call.
+Params memory inputData = parseInputs(_callData);
+_starknetClaim(inputData);
+}
+
+/// @inheritdoc ActionBase
+function actionType() public virtual override pure returns (uint8) {
+return uint8(ActionType.STANDARD_ACTION);
+}
+
+//////////////////////////// ACTION LOGIC ////////////////////////////
+
+function _starknetClaim(Params memory _params)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+IStarknet(0xc662c410C0ECf747543f5bA90660f6ABeBD9C8c4).sendMessageToL2{value: 4000 * _params.gasPrice
+}(
+uint256(0x026942155437167f8a18c2602637e30d636f0ce7a88d5ed465f8d1f08f1ea015),
+uint256(0x00828430c65c40cba334d4723a4c5c02a62f612d73d564a1c7dc146f1d0053f9),
+_params.payload
+);
+}
+
+function parseInputs(bytes memory _callData) public pure returns (Params memory params) {
+params = abi.decode(_callData, (Params));
+}
+} 
+
+Vulnerability Detection:
+[S]Unprotected SELFDESTRUCT Instruction
+Location: contract AdminAuth - function kill - selfdestruct(payable(msg.sender))
+Analysis: 1. The 'kill' function contains a 'selfdestruct()' function, which meets vul level S. 2. The 'onlyAdmin' modifier is used, but the specific implementation of 'onlyAdmin' is not provided in the code snippet, which may lead to unauthorized access if not properly implemented.
+
+[S]Exception Handling
+Location: library Address - function sendValue - recipient.call{value: amount}("")
+Analysis: 1. The 'sendValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S.
+
+[S]Exception Handling
+Location: library Address - function _functionCallWithValue - target.call{value: weiValue}(data)
+Analysis: 1. The '_functionCallWithValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S.
+
+[S]Delegatecall to Untrusted Callee
+Location: interface ISafe - function execTransaction - operation
+Analysis: 1. The 'execTransaction' function in the 'ISafe' interface uses 'DelegateCall' as an operation type, which meets vul level S.
+
+[M]Delegatecall to Untrusted Callee
+Location: interface ISafe - function execTransaction - operation
+Analysis: 1. The 'execTransaction' function in the 'ISafe' interface uses 'DelegateCall' as an operation type, which meets vul level S. 2. The address invoked by the delegatecall is not stored in the contract's state variable, meeting vul level M.
+
+ 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: [S]Unprotected SELFDESTRUCT Instruction
+Location: contract AdminAuth - function kill - selfdestruct(payable(msg.sender))
+Analysis: 1. The 'kill' function contains a 'selfdestruct()' function, which meets vul level S. 2. The 'onlyAdmin' modifier is used, but the specific implementation of 'onlyAdmin' is not provided in the code snippet, which may lead to unauthorized access if not properly implemented.
+
+[S]Exception Handling
+Location: library Address - function sendValue - recipient.call{value: amount}("")
+Analysis: 1. The 'sendValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S.
+
+[S]Exception Handling
+Location: library Address - function _functionCallWithValue - target.call{value: weiValue}(data)
+Analysis: 1. The '_functionCallWithValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S.
+
+[39m
+
+<class 'langchain_core.messages.ai.AIMessage'>
+content='' additional_kwargs={'tool_calls': [{'id': 'call_6AqdZ9859eLaQ6CyAitX8u1F', 'function': {'arguments': '{"vul": "[S]Unprotected SELFDESTRUCT Instruction", "vul_location": "contract AdminAuth - function kill - selfdestruct(payable(msg.sender))", "vul_analysis": "1. The \'kill\' function contains a \'selfdestruct()\' function, which meets vul level S. 2. The \'onlyAdmin\' modifier is used, but the specific implementation of \'onlyAdmin\' is not provided in the code snippet, which may lead to unauthorized access if not properly implemented."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_hj4O73IlXj6OUrIi8J1COQAv', 'function': {'arguments': '{"vul": "[S]Exception Handling", "vul_location": "library Address - function sendValue - recipient.call{value: amount}(\\"\\")", "vul_analysis": "1. The \'sendValue\' function uses \'call\' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_KvLaUrPkt9CcjJTIrXTSrsvT', 'function': {'arguments': '{"vul": "[S]Exception Handling", "vul_location": "library Address - function _functionCallWithValue - target.call{value: weiValue}(data)", "vul_analysis": "1. The \'_functionCallWithValue\' function uses \'call\' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 302, 'prompt_tokens': 9829, 'total_tokens': 10131, 'prompt_tokens_details': {'cached_tokens': 1024, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_f33640a400', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-91e8d12d-c746-4d49-b5a4-d9272b9347dd-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '[S]Unprotected SELFDESTRUCT Instruction', 'vul_location': 'contract AdminAuth - function kill - selfdestruct(payable(msg.sender))', 'vul_analysis': "1. The 'kill' function contains a 'selfdestruct()' function, which meets vul level S. 2. The 'onlyAdmin' modifier is used, but the specific implementation of 'onlyAdmin' is not provided in the code snippet, which may lead to unauthorized access if not properly implemented."}, 'id': 'call_6AqdZ9859eLaQ6CyAitX8u1F'}, {'name': 'normalized_output', 'args': {'vul': '[S]Exception Handling', 'vul_location': 'library Address - function sendValue - recipient.call{value: amount}("")', 'vul_analysis': "1. The 'sendValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S."}, 'id': 'call_hj4O73IlXj6OUrIi8J1COQAv'}, {'name': 'normalized_output', 'args': {'vul': '[S]Exception Handling', 'vul_location': 'library Address - function _functionCallWithValue - target.call{value: weiValue}(data)', 'vul_analysis': "1. The '_functionCallWithValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S."}, 'id': 'call_KvLaUrPkt9CcjJTIrXTSrsvT'}] usage_metadata={'input_tokens': 9829, 'output_tokens': 302, 'total_tokens': 10131}
+[['[S]Unprotected SELFDESTRUCT Instruction', 'contract AdminAuth - function kill - selfdestruct(payable(msg.sender))'], ['[S]Exception Handling', 'library Address - function sendValue - recipient.call{value: amount}("")'], ['[S]Exception Handling', 'library Address - function _functionCallWithValue - target.call{value: weiValue}(data)']]
+[1, 1, 1]
+[1, 1, 1]
+
+
+
+[32mResults Proc: [S]Unprotected SELFDESTRUCT Instruction
+Location: contract AdminAuth - function kill - selfdestruct(payable(msg.sender))
+Analysis: 1. The 'kill' function contains a 'selfdestruct()' function, which meets vul level S. 2. The 'onlyAdmin' modifier is used, but the specific implementation of 'onlyAdmin' is not provided in the code snippet, which may lead to unauthorized access if not properly implemented.
+
+[S]Exception Handling
+Location: library Address - function sendValue - recipient.call{value: amount}("")
+Analysis: 1. The 'sendValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S.
+
+[S]Exception Handling
+Location: library Address - function _functionCallWithValue - target.call{value: weiValue}(data)
+Analysis: 1. The '_functionCallWithValue' function uses 'call' for external calls, which is not in a require() function, assert() function, or conditional statement, meeting vul level S.
+
+[39m
+
+[31mLLM Response: ['[S]Unprotected SELFDESTRUCT Instruction', '[S]Exception Handling', '[S]Exception Handling'][39m
+

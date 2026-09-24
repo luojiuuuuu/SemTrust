@@ -1,0 +1,1477 @@
+The token has not been saved to the git credentials helper. Pass `add_to_git_credential=True` in this function directly or `--add-to-git-credential` if using via `huggingface-cli` if you want to set the git credential as well.
+Token is valid (permission: read).
+Your token has been saved to C:\Users\Lenovo\.cache\huggingface\token
+Login successful
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+/**
+ *Submitted for verification at Etherscan.io on 2021-03-21
+*/
+
+// Dependency file: contracts/Round.sol
+
+// SPDX-License-Identifier: MIT
+
+// pragma solidity 0.6.12;
+
+
+abstract contract RoundStorage {
+    // fee to owner of this game
+    // fee value = real fee percent value * (10**6)
+    uint256 public fee;
+
+    // amount players can bet
+    uint256 public amount;
+
+    // number of seconds of a round
+    uint public roundTime;
+
+    struct Round {
+        // round is over and calculated reward or no
+        bool finalized;
+
+        uint startTime;
+        uint endTime;
+        uint256 fee;
+        uint256 amount;
+    }
+
+    Round[] public rounds;
+}
+
+contract Round is RoundStorage {
+    event Bet(uint256 indexed round, address indexed player, uint256 indexed amount);
+    event RoundStarted(uint256 indexed round);
+    event RoundEnded(uint256 indexed round);
+
+    function getCurrentRoundNumber() public view returns(uint256) {
+        if (rounds.length > 0) {
+            return rounds.length - 1;
+        }
+
+        return 0;
+    }
+
+    function getCurrentRound() public view returns (uint256 number, uint start, uint end, uint256 betAmount) {
+        uint256 currentRoundNumber = getCurrentRoundNumber();
+        return (
+            currentRoundNumber,
+            rounds[currentRoundNumber].startTime,
+            rounds[currentRoundNumber].endTime,
+            rounds[currentRoundNumber].amount
+        );
+    }
+
+    function updateRoundFirstDeposit() internal {
+        uint256 currentRound = getCurrentRoundNumber();
+        if (rounds[currentRound].endTime == 0) {
+            rounds[currentRound].endTime = now + roundTime;
+        }
+    }
+
+    function roundOver() internal view returns(bool) {
+        uint256 currentRound = getCurrentRoundNumber();
+        if (rounds[currentRound].endTime == 0) {
+            return false;
+        } else {
+            return rounds[currentRound].endTime < now;
+        }
+    }
+
+    function newRound() internal {
+        rounds.push(Round({
+            finalized: false,
+            startTime: now,
+            endTime: 0, // the round start when have 1 deposit
+            fee: fee,
+            amount: amount
+        }));
+
+        emit RoundStarted(getCurrentRoundNumber());
+    }
+}
+
+
+// Dependency file: contracts/TransferHelper.sol
+
+
+// pragma solidity >=0.6.0;
+
+// helper methods for interacting with ERC20 tokens and sending ETH that do not consistently return true/false
+library TransferHelper {
+    function safeApprove(address token, address to, uint value) internal {
+        // bytes4(keccak256(bytes('approve(address,uint256)')));
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0x095ea7b3, to, value));
+        require(success && (data.length == 0 || abi.decode(data, (bool))), 'TransferHelper: APPROVE_FAILED');
+    }
+
+    function safeTransfer(address token, address to, uint value) internal {
+        // bytes4(keccak256(bytes('transfer(address,uint256)')));
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0xa9059cbb, to, value));
+        require(success && (data.length == 0 || abi.decode(data, (bool))), 'TransferHelper: TRANSFER_FAILED');
+    }
+
+    function safeTransferFrom(address token, address from, address to, uint value) internal {
+        // bytes4(keccak256(bytes('transferFrom(address,address,uint256)')));
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0x23b872dd, from, to, value));
+        require(success && (data.length == 0 || abi.decode(data, (bool))), 'TransferHelper: TRANSFER_FROM_FAILED');
+    }
+
+    function safeTransferETH(address to, uint value) internal {
+        (bool success,) = to.call{value:value}(new bytes(0));
+        require(success, 'TransferHelper: ETH_TRANSFER_FAILED');
+    }
+}
+
+
+// Dependency file: @openzeppelin/contracts/math/SafeMath.sol
+
+
+// pragma solidity ^0.6.0;
+
+/**
+ * @dev Wrappers over Solidity's arithmetic operations with added overflow
+ * checks.
+ *
+ * Arithmetic operations in Solidity wrap on overflow. This can easily result
+ * in bugs, because programmers usually assume that an overflow raises an
+ * error, which is the standard behavior in high level programming languages.
+ * `SafeMath` restores this intuition by reverting the transaction when an
+ * operation overflows.
+ *
+ * Using this library instead of the unchecked operations eliminates an entire
+ * class of bugs, so it's recommended to use it always.
+ */
+library SafeMath {
+    /**
+     * @dev Returns the addition of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `+` operator.
+     *
+     * Requirements:
+     *
+     * - Addition cannot overflow.
+     */
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+        uint256 c = a + b;
+        require(c >= a, "SafeMath: addition overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the subtraction of two unsigned integers, reverting on
+     * overflow (when the result is negative).
+     *
+     * Counterpart to Solidity's `-` operator.
+     *
+     * Requirements:
+     *
+     * - Subtraction cannot overflow.
+     */
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+        return sub(a, b, "SafeMath: subtraction overflow");
+    }
+
+    /**
+     * @dev Returns the subtraction of two unsigned integers, reverting with custom message on
+     * overflow (when the result is negative).
+     *
+     * Counterpart to Solidity's `-` operator.
+     *
+     * Requirements:
+     *
+     * - Subtraction cannot overflow.
+     */
+    function sub(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+        require(b <= a, errorMessage);
+        uint256 c = a - b;
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the multiplication of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `*` operator.
+     *
+     * Requirements:
+     *
+     * - Multiplication cannot overflow.
+     */
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+        // Gas optimization: this is cheaper than requiring 'a' not being zero, but the
+        // benefit is lost if 'b' is also tested.
+        // See: https://github.com/OpenZeppelin/openzeppelin-contracts/pull/522
+        if (a == 0) {
+            return 0;
+        }
+
+        uint256 c = a * b;
+        require(c / a == b, "SafeMath: multiplication overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the integer division of two unsigned integers. Reverts on
+     * division by zero. The result is rounded towards zero.
+     *
+     * Counterpart to Solidity's `/` operator. Note: this function uses a
+     * `revert` opcode (which leaves remaining gas untouched) while Solidity
+     * uses an invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     *
+     * - The divisor cannot be zero.
+     */
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+        return div(a, b, "SafeMath: division by zero");
+    }
+
+    /**
+     * @dev Returns the integer division of two unsigned integers. Reverts with custom message on
+     * division by zero. The result is rounded towards zero.
+     *
+     * Counterpart to Solidity's `/` operator. Note: this function uses a
+     * `revert` opcode (which leaves remaining gas untouched) while Solidity
+     * uses an invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     *
+     * - The divisor cannot be zero.
+     */
+    function div(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+        require(b > 0, errorMessage);
+        uint256 c = a / b;
+        // assert(a == b * c + a % b); // There is no case in which this doesn't hold
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the remainder of dividing two unsigned integers. (unsigned integer modulo),
+     * Reverts when dividing by zero.
+     *
+     * Counterpart to Solidity's `%` operator. This function uses a `revert`
+     * opcode (which leaves remaining gas untouched) while Solidity uses an
+     * invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     *
+     * - The divisor cannot be zero.
+     */
+    function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+        return mod(a, b, "SafeMath: modulo by zero");
+    }
+
+    /**
+     * @dev Returns the remainder of dividing two unsigned integers. (unsigned integer modulo),
+     * Reverts with custom message when dividing by zero.
+     *
+     * Counterpart to Solidity's `%` operator. This function uses a `revert`
+     * opcode (which leaves remaining gas untouched) while Solidity uses an
+     * invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     *
+     * - The divisor cannot be zero.
+     */
+    function mod(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+        require(b != 0, errorMessage);
+        return a % b;
+    }
+}
+
+
+// Dependency file: contracts/Balance.sol
+
+
+// pragma solidity 0.6.12;
+
+// import "contracts/TransferHelper.sol";
+// import "@openzeppelin/contracts/math/SafeMath.sol";
+
+
+abstract contract BalanceStorage {
+    mapping(address => uint256) public balances;
+}
+// <yes> Reentrancy
+contract Balance is BalanceStorage {
+    using SafeMath for uint256;
+
+    // user claim their reward
+    function claim() public {
+        TransferHelper.safeTransferETH(msg.sender, balances[msg.sender]);
+        balances[msg.sender] = 0;
+    }
+
+    function addBalance(address _user, uint256 _amount) internal {
+        balances[_user] = balances[_user].add(_amount);
+    }
+}
+
+
+// Dependency file: contracts/Maintainer.sol
+
+
+// pragma solidity 0.6.12;
+
+
+abstract contract Maintainer {
+    address public maintainer;
+
+    modifier onlyMaintainer() {
+        require(msg.sender == maintainer, "ERROR: permission denied, only maintainer");
+        _;
+    }
+
+    function setMaintainer(address _maintainer) external virtual;
+}
+
+
+// Dependency file: @openzeppelin/contracts/GSN/Context.sol
+
+
+// pragma solidity ^0.6.0;
+
+/*
+ * @dev Provides information about the current execution context, including the
+ * sender of the transaction and its data. While these are generally available
+ * via msg.sender and msg.data, they should not be accessed in such a direct
+ * manner, since when dealing with GSN meta-transactions the account sending and
+ * paying for execution may not be the actual sender (as far as an application
+ * is concerned).
+ *
+ * This contract is only required for intermediate, library-like contracts.
+ */
+abstract contract Context {
+    function _msgSender() internal view virtual returns (address payable) {
+        return msg.sender;
+    }
+
+    function _msgData() internal view virtual returns (bytes memory) {
+        this; // silence state mutability warning without generating bytecode - see https://github.com/ethereum/solidity/issues/2691
+        return msg.data;
+    }
+}
+
+
+// Dependency file: @openzeppelin/contracts/access/Ownable.sol
+
+
+// pragma solidity ^0.6.0;
+
+// import "@openzeppelin/contracts/GSN/Context.sol";
+/**
+ * @dev Contract module which provides a basic access control mechanism, where
+ * there is an account (an owner) that can be granted exclusive access to
+ * specific functions.
+ *
+ * By default, the owner account will be the one that deploys the contract. This
+ * can later be changed with {transferOwnership}.
+ *
+ * This module is used through inheritance. It will make available the modifier
+ * `onlyOwner`, which can be applied to your functions to restrict their use to
+ * the owner.
+ */
+contract Ownable is Context {
+    address private _owner;
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+    /**
+     * @dev Initializes the contract setting the deployer as the initial owner.
+     */
+    constructor () internal {
+        address msgSender = _msgSender();
+        _owner = msgSender;
+        emit OwnershipTransferred(address(0), msgSender);
+    }
+
+    /**
+     * @dev Returns the address of the current owner.
+     */
+    function owner() public view returns (address) {
+        return _owner;
+    }
+
+    /**
+     * @dev Throws if called by any account other than the owner.
+     */
+    modifier onlyOwner() {
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+        _;
+    }
+
+    /**
+     * @dev Leaves the contract without owner. It will not be possible to call
+     * `onlyOwner` functions anymore. Can only be called by the current owner.
+     *
+     * NOTE: Renouncing ownership will leave the contract without an owner,
+     * thereby removing any functionality that is only available to the owner.
+     */
+    function renounceOwnership() public virtual onlyOwner {
+        emit OwnershipTransferred(_owner, address(0));
+        _owner = address(0);
+    }
+
+    /**
+     * @dev Transfers ownership of the contract to a new account (`newOwner`).
+     * Can only be called by the current owner.
+     */
+    function transferOwnership(address newOwner) public virtual onlyOwner {
+        require(newOwner != address(0), "Ownable: new owner is the zero address");
+        emit OwnershipTransferred(_owner, newOwner);
+        _owner = newOwner;
+    }
+}
+
+
+// Root file: contracts/RunningMan.sol
+
+
+pragma solidity 0.6.12;
+
+// import "contracts/Round.sol";
+// import "contracts/Balance.sol";
+// import "contracts/Maintainer.sol";
+// import "contracts/TransferHelper.sol";
+// import "@openzeppelin/contracts/math/SafeMath.sol";
+// import "@openzeppelin/contracts/access/Ownable.sol";
+
+
+contract RunningMan is Ownable, Round, Balance, Maintainer {
+    using SafeMath for uint256;
+    uint256 public winPercent;
+
+    enum State {
+        UNDEFINED, WIN, LOSE, REFUND
+    }
+
+    struct Player {
+        address payable addr;
+        uint256 balance;
+        State state;
+    }
+
+    mapping(uint256 => Player[]) public players;
+
+    constructor(
+        uint256 _fee,
+        uint256 _winPercent,
+        uint256 _amount,
+        uint256 _roundTime,
+        address _maintainer
+    ) public {
+        fee = _fee;
+        amount = _amount;
+        roundTime = _roundTime;
+        winPercent = _winPercent;
+        maintainer = _maintainer;
+
+        newRound();
+    }
+
+    // get total bet in this round
+    function getCurrentRoundBalance() public view returns(uint256 balance) {
+        uint256 currentRound = getCurrentRoundNumber();
+
+        uint256 total;
+        for (uint256 i=0; i<players[currentRound].length; i++) {
+            total = total.add(players[currentRound][i].balance);
+        }
+        return total;
+    }
+
+    // player get their info in single round
+    function getPlayer(uint256 _round, address payable _player) public view returns(uint256 playerBet, State playerState) {
+        for (uint256 i=0; i<players[_round].length; i++) {
+            if (players[_round][i].addr == _player) {
+                return (players[_round][i].balance, players[_round][i].state);
+            }
+        }
+
+        return (0, State.UNDEFINED);
+    }
+
+    // get total players of current round
+    function getRoundPlayers(uint256 _round) public view returns(uint256) {
+        return players[_round].length;
+    }
+
+    // player get their balance in single round
+    function getBalance(uint256 _round, address payable _player) public view returns(uint256) {
+        if (_round <= rounds.length - 1) {
+            for (uint256 i=0; i<players[_round].length; i++) {
+                if (players[_round][i].addr == _player) {
+                    return players[_round][i].balance;
+                }
+            }
+        }
+        return 0;
+    }
+
+    function bet() public payable {
+        uint256 currentRound = getCurrentRoundNumber();
+        require(msg.value == rounds[currentRound].amount, "ERROR: amount not allowed");
+        if (rounds[currentRound].endTime !=0 )
+            require(rounds[currentRound].endTime >= now, "ERROR: round is over");
+
+        bool isBet;
+        for (uint256 i=0; i<players[currentRound].length; i++) {
+            if (players[currentRound][i].addr == msg.sender) {
+                isBet = true;
+            }
+        }
+
+        require(isBet == false, "ERROR: already bet");
+        
+        if (!isBet) {
+            players[currentRound].push(Player({
+                addr: msg.sender,
+                balance: msg.value,
+                state: State.UNDEFINED
+            }));
+
+            updateRoundFirstDeposit();
+            emit Bet(currentRound, msg.sender, msg.value);
+        }
+    }
+
+    // open new round
+    function _open() internal {
+        newRound();
+    }
+
+    function _end() internal {
+        uint256 currentRound = getCurrentRoundNumber();
+        _calculate(currentRound);
+        rounds[currentRound].finalized = true;
+
+        emit RoundEnded(currentRound);
+    }
+
+    // calculate winners and profit
+    function _calculate(uint256 _round) internal {
+        uint256 onePercent = 100*(10**6);
+        uint256 numberOfWinners = players[_round].length.mul(winPercent).div(onePercent);
+
+        if (numberOfWinners <= 0) {
+            // not enough players to play the game
+            // refund to user
+            for (uint256 i=0 ;i<players[_round].length; i++) {
+                TransferHelper.safeTransferETH(players[_round][i].addr, players[_round][i].balance);
+                players[_round][i].state = State.REFUND;
+            }
+        } else {
+            uint256 totalReward;
+            for (uint256 i=0; i<players[_round].length; i++) {
+                totalReward = totalReward.add(players[_round][i].balance);
+                if (i < numberOfWinners) {
+                    players[_round][i].state = State.WIN;
+                } else {
+                    players[_round][i].state = State.LOSE;
+                }
+            }
+
+            uint256 feeAmount = totalReward.mul(fee).div(100).div(10**6);
+            TransferHelper.safeTransferETH(owner(), feeAmount);
+            totalReward = totalReward.sub(feeAmount);
+
+            uint256 winAmount = totalReward.div(numberOfWinners);
+            for (uint256 i=0; i<numberOfWinners; i++) {
+                players[_round][i].balance = winAmount;
+                addBalance(players[_round][i].addr, winAmount);
+                totalReward = totalReward.sub(winAmount);
+            }
+
+            if (totalReward > 0) {
+                TransferHelper.safeTransferETH(owner(), totalReward);
+            }
+        }
+    }
+
+    function setRules(uint256 _fee, uint256 _amount, uint256 _roundTime, uint256 _winPercent) public onlyOwner {
+        fee = _fee;
+        amount = _amount;
+        roundTime = _roundTime;
+        winPercent = _winPercent;
+    }
+
+    function setMaintainer(address _maintainer) public override onlyOwner {
+        maintainer = _maintainer;
+    }
+
+    // require the round is over
+    // only maintainer address can trigger
+    function reset() public onlyMaintainer {
+        require(roundOver(), "ERROR: round is not over");
+        _end();
+        _open();
+    }
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+[32mThink: #[M]Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks 
+Location: contract RunningMan - function reset - _end(); _open();
+Analysis:
+1. The `reset` function calls `_end()` and `_open()` functions. 
+2. The `_end` function calls `_calculate` function which contains `TransferHelper.safeTransferETH` function, allowing any address to call this function and potentially re-enter the contract, which meets vul level M for Reentrancy Attacks.
+3. However, there is no `selfdestruct` instruction in the contract, so it does not meet the condition for Unprotected SELFDESTRUCT Instruction.
+
+#[S]Exception Handling 
+Location: contract TransferHelper - function safeTransferETH - (bool success,) = to.call{value:value}(new bytes(0));
+Analysis:
+1. The `safeTransferETH` function in the `TransferHelper` library uses a low-level call to transfer Ether.
+2. The return value of the low-level call is stored in the `success` variable, which is then checked with a require statement.
+3. However, the require statement does not handle the case where the called contract reverts, which could lead to an exception, meeting vul level S for Exception Handling.
+
+#[M]Unexpected Ether balance 
+Location: contract RunningMan - function _calculate - if (numberOfWinners <= 0) 
+Analysis:
+1. The `_calculate` function checks if the number of winners is less than or equal to 0.
+2. If the condition is true, it refunds the balance to the users.
+3. The condition involves a comparison with a variable (`numberOfWinners`) that is calculated based on the `winPercent` and the number of players, which could potentially lead to an unexpected Ether balance, meeting vul level M for Unexpected Ether balance.
+
+#[M]Reentrancy Attacks 
+Location: contract RunningMan - function _calculate - TransferHelper.safeTransferETH(players[_round][i].addr, players[_round][i].balance);
+Analysis:
+1. The `_calculate` function contains a loop that transfers Ether to the players.
+2. The `TransferHelper.safeTransferETH` function is used to transfer Ether, which can potentially lead to reentrancy attacks if the called contract reverts, meeting vul level M for Reentrancy Attacks.
+
+#[Q]Reentrancy Attacks 
+Location: contract RunningMan - function claim - TransferHelper.safeTransferETH(msg.sender, balances[msg.sender]);
+Analysis:
+1. The `claim` function in the `Balance` contract transfers Ether to the user.
+2. The `TransferHelper.safeTransferETH` function is used to transfer Ether, which can potentially lead to reentrancy attacks if the called contract reverts.
+3. The function does not check if the contract is in a reentrant state, meeting vul level Q for Reentrancy Attacks.
+
+#[Q]Gas Problem 
+Location: contract RunningMan - function getCurrentRoundBalance - for (uint256 i=0; i<players[currentRound].length; i++) 
+Analysis:
+1. The `getCurrentRoundBalance` function contains a loop that iterates over the players in the current round.
+2. The loop does not have a fixed upper bound, as the number of players can grow dynamically, potentially leading to a gas problem, meeting vul level Q for Gas Problem.[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+/**
+ *Submitted for verification at Etherscan.io on 2021-03-21
+*/
+
+// Dependency file: contracts/Round.sol
+
+// SPDX-License-Identifier: MIT
+
+// pragma solidity 0.6.12;
+
+
+abstract contract RoundStorage {
+    // fee to owner of this game
+    // fee value = real fee percent value * (10**6)
+    uint256 public fee;
+
+    // amount players can bet
+    uint256 public amount;
+
+    // number of seconds of a round
+    uint public roundTime;
+
+    struct Round {
+        // round is over and calculated reward or no
+        bool finalized;
+
+        uint startTime;
+        uint endTime;
+        uint256 fee;
+        uint256 amount;
+    }
+
+    Round[] public rounds;
+}
+
+contract Round is RoundStorage {
+    event Bet(uint256 indexed round, address indexed player, uint256 indexed amount);
+    event RoundStarted(uint256 indexed round);
+    event RoundEnded(uint256 indexed round);
+
+    function getCurrentRoundNumber() public view returns(uint256) {
+        if (rounds.length > 0) {
+            return rounds.length - 1;
+        }
+
+        return 0;
+    }
+
+    function getCurrentRound() public view returns (uint256 number, uint start, uint end, uint256 betAmount) {
+        uint256 currentRoundNumber = getCurrentRoundNumber();
+        return (
+            currentRoundNumber,
+            rounds[currentRoundNumber].startTime,
+            rounds[currentRoundNumber].endTime,
+            rounds[currentRoundNumber].amount
+        );
+    }
+
+    function updateRoundFirstDeposit() internal {
+        uint256 currentRound = getCurrentRoundNumber();
+        if (rounds[currentRound].endTime == 0) {
+            rounds[currentRound].endTime = now + roundTime;
+        }
+    }
+
+    function roundOver() internal view returns(bool) {
+        uint256 currentRound = getCurrentRoundNumber();
+        if (rounds[currentRound].endTime == 0) {
+            return false;
+        } else {
+            return rounds[currentRound].endTime < now;
+        }
+    }
+
+    function newRound() internal {
+        rounds.push(Round({
+            finalized: false,
+            startTime: now,
+            endTime: 0, // the round start when have 1 deposit
+            fee: fee,
+            amount: amount
+        }));
+
+        emit RoundStarted(getCurrentRoundNumber());
+    }
+}
+
+
+// Dependency file: contracts/TransferHelper.sol
+
+
+// pragma solidity >=0.6.0;
+
+// helper methods for interacting with ERC20 tokens and sending ETH that do not consistently return true/false
+library TransferHelper {
+    function safeApprove(address token, address to, uint value) internal {
+        // bytes4(keccak256(bytes('approve(address,uint256)')));
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0x095ea7b3, to, value));
+        require(success && (data.length == 0 || abi.decode(data, (bool))), 'TransferHelper: APPROVE_FAILED');
+    }
+
+    function safeTransfer(address token, address to, uint value) internal {
+        // bytes4(keccak256(bytes('transfer(address,uint256)')));
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0xa9059cbb, to, value));
+        require(success && (data.length == 0 || abi.decode(data, (bool))), 'TransferHelper: TRANSFER_FAILED');
+    }
+
+    function safeTransferFrom(address token, address from, address to, uint value) internal {
+        // bytes4(keccak256(bytes('transferFrom(address,address,uint256)')));
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0x23b872dd, from, to, value));
+        require(success && (data.length == 0 || abi.decode(data, (bool))), 'TransferHelper: TRANSFER_FROM_FAILED');
+    }
+
+    function safeTransferETH(address to, uint value) internal {
+        (bool success,) = to.call{value:value}(new bytes(0));
+        require(success, 'TransferHelper: ETH_TRANSFER_FAILED');
+    }
+}
+
+
+// Dependency file: @openzeppelin/contracts/math/SafeMath.sol
+
+
+// pragma solidity ^0.6.0;
+
+/**
+ * @dev Wrappers over Solidity's arithmetic operations with added overflow
+ * checks.
+ *
+ * Arithmetic operations in Solidity wrap on overflow. This can easily result
+ * in bugs, because programmers usually assume that an overflow raises an
+ * error, which is the standard behavior in high level programming languages.
+ * `SafeMath` restores this intuition by reverting the transaction when an
+ * operation overflows.
+ *
+ * Using this library instead of the unchecked operations eliminates an entire
+ * class of bugs, so it's recommended to use it always.
+ */
+library SafeMath {
+    /**
+     * @dev Returns the addition of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `+` operator.
+     *
+     * Requirements:
+     *
+     * - Addition cannot overflow.
+     */
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+        uint256 c = a + b;
+        require(c >= a, "SafeMath: addition overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the subtraction of two unsigned integers, reverting on
+     * overflow (when the result is negative).
+     *
+     * Counterpart to Solidity's `-` operator.
+     *
+     * Requirements:
+     *
+     * - Subtraction cannot overflow.
+     */
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+        return sub(a, b, "SafeMath: subtraction overflow");
+    }
+
+    /**
+     * @dev Returns the subtraction of two unsigned integers, reverting with custom message on
+     * overflow (when the result is negative).
+     *
+     * Counterpart to Solidity's `-` operator.
+     *
+     * Requirements:
+     *
+     * - Subtraction cannot overflow.
+     */
+    function sub(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+        require(b <= a, errorMessage);
+        uint256 c = a - b;
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the multiplication of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `*` operator.
+     *
+     * Requirements:
+     *
+     * - Multiplication cannot overflow.
+     */
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+        // Gas optimization: this is cheaper than requiring 'a' not being zero, but the
+        // benefit is lost if 'b' is also tested.
+        // See: https://github.com/OpenZeppelin/openzeppelin-contracts/pull/522
+        if (a == 0) {
+            return 0;
+        }
+
+        uint256 c = a * b;
+        require(c / a == b, "SafeMath: multiplication overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the integer division of two unsigned integers. Reverts on
+     * division by zero. The result is rounded towards zero.
+     *
+     * Counterpart to Solidity's `/` operator. Note: this function uses a
+     * `revert` opcode (which leaves remaining gas untouched) while Solidity
+     * uses an invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     *
+     * - The divisor cannot be zero.
+     */
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+        return div(a, b, "SafeMath: division by zero");
+    }
+
+    /**
+     * @dev Returns the integer division of two unsigned integers. Reverts with custom message on
+     * division by zero. The result is rounded towards zero.
+     *
+     * Counterpart to Solidity's `/` operator. Note: this function uses a
+     * `revert` opcode (which leaves remaining gas untouched) while Solidity
+     * uses an invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     *
+     * - The divisor cannot be zero.
+     */
+    function div(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+        require(b > 0, errorMessage);
+        uint256 c = a / b;
+        // assert(a == b * c + a % b); // There is no case in which this doesn't hold
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the remainder of dividing two unsigned integers. (unsigned integer modulo),
+     * Reverts when dividing by zero.
+     *
+     * Counterpart to Solidity's `%` operator. This function uses a `revert`
+     * opcode (which leaves remaining gas untouched) while Solidity uses an
+     * invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     *
+     * - The divisor cannot be zero.
+     */
+    function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+        return mod(a, b, "SafeMath: modulo by zero");
+    }
+
+    /**
+     * @dev Returns the remainder of dividing two unsigned integers. (unsigned integer modulo),
+     * Reverts with custom message when dividing by zero.
+     *
+     * Counterpart to Solidity's `%` operator. This function uses a `revert`
+     * opcode (which leaves remaining gas untouched) while Solidity uses an
+     * invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     *
+     * - The divisor cannot be zero.
+     */
+    function mod(uint256 a, uint256 b, string memory errorMessage) internal pure returns (uint256) {
+        require(b != 0, errorMessage);
+        return a % b;
+    }
+}
+
+
+// Dependency file: contracts/Balance.sol
+
+
+// pragma solidity 0.6.12;
+
+// import "contracts/TransferHelper.sol";
+// import "@openzeppelin/contracts/math/SafeMath.sol";
+
+
+abstract contract BalanceStorage {
+    mapping(address => uint256) public balances;
+}
+// <yes> Reentrancy
+contract Balance is BalanceStorage {
+    using SafeMath for uint256;
+
+    // user claim their reward
+    function claim() public {
+        TransferHelper.safeTransferETH(msg.sender, balances[msg.sender]);
+        balances[msg.sender] = 0;
+    }
+
+    function addBalance(address _user, uint256 _amount) internal {
+        balances[_user] = balances[_user].add(_amount);
+    }
+}
+
+
+// Dependency file: contracts/Maintainer.sol
+
+
+// pragma solidity 0.6.12;
+
+
+abstract contract Maintainer {
+    address public maintainer;
+
+    modifier onlyMaintainer() {
+        require(msg.sender == maintainer, "ERROR: permission denied, only maintainer");
+        _;
+    }
+
+    function setMaintainer(address _maintainer) external virtual;
+}
+
+
+// Dependency file: @openzeppelin/contracts/GSN/Context.sol
+
+
+// pragma solidity ^0.6.0;
+
+/*
+ * @dev Provides information about the current execution context, including the
+ * sender of the transaction and its data. While these are generally available
+ * via msg.sender and msg.data, they should not be accessed in such a direct
+ * manner, since when dealing with GSN meta-transactions the account sending and
+ * paying for execution may not be the actual sender (as far as an application
+ * is concerned).
+ *
+ * This contract is only required for intermediate, library-like contracts.
+ */
+abstract contract Context {
+    function _msgSender() internal view virtual returns (address payable) {
+        return msg.sender;
+    }
+
+    function _msgData() internal view virtual returns (bytes memory) {
+        this; // silence state mutability warning without generating bytecode - see https://github.com/ethereum/solidity/issues/2691
+        return msg.data;
+    }
+}
+
+
+// Dependency file: @openzeppelin/contracts/access/Ownable.sol
+
+
+// pragma solidity ^0.6.0;
+
+// import "@openzeppelin/contracts/GSN/Context.sol";
+/**
+ * @dev Contract module which provides a basic access control mechanism, where
+ * there is an account (an owner) that can be granted exclusive access to
+ * specific functions.
+ *
+ * By default, the owner account will be the one that deploys the contract. This
+ * can later be changed with {transferOwnership}.
+ *
+ * This module is used through inheritance. It will make available the modifier
+ * `onlyOwner`, which can be applied to your functions to restrict their use to
+ * the owner.
+ */
+contract Ownable is Context {
+    address private _owner;
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+    /**
+     * @dev Initializes the contract setting the deployer as the initial owner.
+     */
+    constructor () internal {
+        address msgSender = _msgSender();
+        _owner = msgSender;
+        emit OwnershipTransferred(address(0), msgSender);
+    }
+
+    /**
+     * @dev Returns the address of the current owner.
+     */
+    function owner() public view returns (address) {
+        return _owner;
+    }
+
+    /**
+     * @dev Throws if called by any account other than the owner.
+     */
+    modifier onlyOwner() {
+        require(_owner == _msgSender(), "Ownable: caller is not the owner");
+        _;
+    }
+
+    /**
+     * @dev Leaves the contract without owner. It will not be possible to call
+     * `onlyOwner` functions anymore. Can only be called by the current owner.
+     *
+     * NOTE: Renouncing ownership will leave the contract without an owner,
+     * thereby removing any functionality that is only available to the owner.
+     */
+    function renounceOwnership() public virtual onlyOwner {
+        emit OwnershipTransferred(_owner, address(0));
+        _owner = address(0);
+    }
+
+    /**
+     * @dev Transfers ownership of the contract to a new account (`newOwner`).
+     * Can only be called by the current owner.
+     */
+    function transferOwnership(address newOwner) public virtual onlyOwner {
+        require(newOwner != address(0), "Ownable: new owner is the zero address");
+        emit OwnershipTransferred(_owner, newOwner);
+        _owner = newOwner;
+    }
+}
+
+
+// Root file: contracts/RunningMan.sol
+
+
+pragma solidity 0.6.12;
+
+// import "contracts/Round.sol";
+// import "contracts/Balance.sol";
+// import "contracts/Maintainer.sol";
+// import "contracts/TransferHelper.sol";
+// import "@openzeppelin/contracts/math/SafeMath.sol";
+// import "@openzeppelin/contracts/access/Ownable.sol";
+
+
+contract RunningMan is Ownable, Round, Balance, Maintainer {
+    using SafeMath for uint256;
+    uint256 public winPercent;
+
+    enum State {
+        UNDEFINED, WIN, LOSE, REFUND
+    }
+
+    struct Player {
+        address payable addr;
+        uint256 balance;
+        State state;
+    }
+
+    mapping(uint256 => Player[]) public players;
+
+    constructor(
+        uint256 _fee,
+        uint256 _winPercent,
+        uint256 _amount,
+        uint256 _roundTime,
+        address _maintainer
+    ) public {
+        fee = _fee;
+        amount = _amount;
+        roundTime = _roundTime;
+        winPercent = _winPercent;
+        maintainer = _maintainer;
+
+        newRound();
+    }
+
+    // get total bet in this round
+    function getCurrentRoundBalance() public view returns(uint256 balance) {
+        uint256 currentRound = getCurrentRoundNumber();
+
+        uint256 total;
+        for (uint256 i=0; i<players[currentRound].length; i++) {
+            total = total.add(players[currentRound][i].balance);
+        }
+        return total;
+    }
+
+    // player get their info in single round
+    function getPlayer(uint256 _round, address payable _player) public view returns(uint256 playerBet, State playerState) {
+        for (uint256 i=0; i<players[_round].length; i++) {
+            if (players[_round][i].addr == _player) {
+                return (players[_round][i].balance, players[_round][i].state);
+            }
+        }
+
+        return (0, State.UNDEFINED);
+    }
+
+    // get total players of current round
+    function getRoundPlayers(uint256 _round) public view returns(uint256) {
+        return players[_round].length;
+    }
+
+    // player get their balance in single round
+    function getBalance(uint256 _round, address payable _player) public view returns(uint256) {
+        if (_round <= rounds.length - 1) {
+            for (uint256 i=0; i<players[_round].length; i++) {
+                if (players[_round][i].addr == _player) {
+                    return players[_round][i].balance;
+                }
+            }
+        }
+        return 0;
+    }
+
+    function bet() public payable {
+        uint256 currentRound = getCurrentRoundNumber();
+        require(msg.value == rounds[currentRound].amount, "ERROR: amount not allowed");
+        if (rounds[currentRound].endTime !=0 )
+            require(rounds[currentRound].endTime >= now, "ERROR: round is over");
+
+        bool isBet;
+        for (uint256 i=0; i<players[currentRound].length; i++) {
+            if (players[currentRound][i].addr == msg.sender) {
+                isBet = true;
+            }
+        }
+
+        require(isBet == false, "ERROR: already bet");
+        
+        if (!isBet) {
+            players[currentRound].push(Player({
+                addr: msg.sender,
+                balance: msg.value,
+                state: State.UNDEFINED
+            }));
+
+            updateRoundFirstDeposit();
+            emit Bet(currentRound, msg.sender, msg.value);
+        }
+    }
+
+    // open new round
+    function _open() internal {
+        newRound();
+    }
+
+    function _end() internal {
+        uint256 currentRound = getCurrentRoundNumber();
+        _calculate(currentRound);
+        rounds[currentRound].finalized = true;
+
+        emit RoundEnded(currentRound);
+    }
+
+    // calculate winners and profit
+    function _calculate(uint256 _round) internal {
+        uint256 onePercent = 100*(10**6);
+        uint256 numberOfWinners = players[_round].length.mul(winPercent).div(onePercent);
+
+        if (numberOfWinners <= 0) {
+            // not enough players to play the game
+            // refund to user
+            for (uint256 i=0 ;i<players[_round].length; i++) {
+                TransferHelper.safeTransferETH(players[_round][i].addr, players[_round][i].balance);
+                players[_round][i].state = State.REFUND;
+            }
+        } else {
+            uint256 totalReward;
+            for (uint256 i=0; i<players[_round].length; i++) {
+                totalReward = totalReward.add(players[_round][i].balance);
+                if (i < numberOfWinners) {
+                    players[_round][i].state = State.WIN;
+                } else {
+                    players[_round][i].state = State.LOSE;
+                }
+            }
+
+            uint256 feeAmount = totalReward.mul(fee).div(100).div(10**6);
+            TransferHelper.safeTransferETH(owner(), feeAmount);
+            totalReward = totalReward.sub(feeAmount);
+
+            uint256 winAmount = totalReward.div(numberOfWinners);
+            for (uint256 i=0; i<numberOfWinners; i++) {
+                players[_round][i].balance = winAmount;
+                addBalance(players[_round][i].addr, winAmount);
+                totalReward = totalReward.sub(winAmount);
+            }
+
+            if (totalReward > 0) {
+                TransferHelper.safeTransferETH(owner(), totalReward);
+            }
+        }
+    }
+
+    function setRules(uint256 _fee, uint256 _amount, uint256 _roundTime, uint256 _winPercent) public onlyOwner {
+        fee = _fee;
+        amount = _amount;
+        roundTime = _roundTime;
+        winPercent = _winPercent;
+    }
+
+    function setMaintainer(address _maintainer) public override onlyOwner {
+        maintainer = _maintainer;
+    }
+
+    // require the round is over
+    // only maintainer address can trigger
+    function reset() public onlyMaintainer {
+        require(roundOver(), "ERROR: round is not over");
+        _end();
+        _open();
+    }
+} 
+
+Vulnerability Detection:
+#[M]Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks 
+Location: contract RunningMan - function reset - _end(); _open();
+Analysis:
+1. The `reset` function calls `_end()` and `_open()` functions. 
+2. The `_end` function calls `_calculate` function which contains `TransferHelper.safeTransferETH` function, allowing any address to call this function and potentially re-enter the contract, which meets vul level M for Reentrancy Attacks.
+3. However, there is no `selfdestruct` instruction in the contract, so it does not meet the condition for Unprotected SELFDESTRUCT Instruction.
+
+#[S]Exception Handling 
+Location: contract TransferHelper - function safeTransferETH - (bool success,) = to.call{value:value}(new bytes(0));
+Analysis:
+1. The `safeTransferETH` function in the `TransferHelper` library uses a low-level call to transfer Ether.
+2. The return value of the low-level call is stored in the `success` variable, which is then checked with a require statement.
+3. However, the require statement does not handle the case where the called contract reverts, which could lead to an exception, meeting vul level S for Exception Handling.
+
+#[M]Unexpected Ether balance 
+Location: contract RunningMan - function _calculate - if (numberOfWinners <= 0) 
+Analysis:
+1. The `_calculate` function checks if the number of winners is less than or equal to 0.
+2. If the condition is true, it refunds the balance to the users.
+3. The condition involves a comparison with a variable (`numberOfWinners`) that is calculated based on the `winPercent` and the number of players, which could potentially lead to an unexpected Ether balance, meeting vul level M for Unexpected Ether balance.
+
+#[M]Reentrancy Attacks 
+Location: contract RunningMan - function _calculate - TransferHelper.safeTransferETH(players[_round][i].addr, players[_round][i].balance);
+Analysis:
+1. The `_calculate` function contains a loop that transfers Ether to the players.
+2. The `TransferHelper.safeTransferETH` function is used to transfer Ether, which can potentially lead to reentrancy attacks if the called contract reverts, meeting vul level M for Reentrancy Attacks.
+
+#[Q]Reentrancy Attacks 
+Location: contract RunningMan - function claim - TransferHelper.safeTransferETH(msg.sender, balances[msg.sender]);
+Analysis:
+1. The `claim` function in the `Balance` contract transfers Ether to the user.
+2. The `TransferHelper.safeTransferETH` function is used to transfer Ether, which can potentially lead to reentrancy attacks if the called contract reverts.
+3. The function does not check if the contract is in a reentrant state, meeting vul level Q for Reentrancy Attacks.
+
+#[Q]Gas Problem 
+Location: contract RunningMan - function getCurrentRoundBalance - for (uint256 i=0; i<players[currentRound].length; i++) 
+Analysis:
+1. The `getCurrentRoundBalance` function contains a loop that iterates over the players in the current round.
+2. The loop does not have a fixed upper bound, as the number of players can grow dynamically, potentially leading to a gas problem, meeting vul level Q for Gas Problem. 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: #[S]Exception Handling 
+Location: contract TransferHelper - function safeTransferETH - (bool success,) = to.call{value:value}(new bytes(0));
+Analysis: 
+1. The `safeTransferETH` function in the `TransferHelper` library uses a low-level call to transfer Ether.
+2. The return value of the low-level call is stored in the `success` variable, which is then checked with a require statement.
+3. However, the require statement does not handle the case where the called contract reverts, which could lead to an exception.
+
+#[M]Unexpected Ether balance 
+Location: contract RunningMan - function _calculate - if (numberOfWinners <= 0) 
+Analysis: 
+1. The `_calculate` function checks if the number of winners is less than or equal to 0.
+2. If the condition is true, it refunds the balance to the users.
+3. The condition involves a comparison with a variable (`numberOfWinners`) that is calculated based on the `winPercent` and the number of players, which could potentially lead to an unexpected Ether balance.
+
+#[M]Reentrancy Attacks 
+Location: contract RunningMan - function _calculate - TransferHelper.safeTransferETH(players[_round][i].addr, players[_round][i].balance);
+Analysis: 
+1. The `_calculate` function contains a loop that transfers Ether to the players.
+2. The `TransferHelper.safeTransferETH` function is used to transfer Ether, which can potentially lead to reentrancy attacks if the called contract reverts.
+
+#[Q]Reentrancy Attacks 
+Location: contract RunningMan - function claim - TransferHelper.safeTransferETH(msg.sender, balances[msg.sender]);
+Analysis: 
+1. The `claim` function in the `Balance` contract transfers Ether to the user.
+2. The `TransferHelper.safeTransferETH` function is used to transfer Ether, which can potentially lead to reentrancy attacks if the called contract reverts.
+3. The function does not check if the contract is in a reentrant state.
+
+#[Q]Gas Problem 
+Location: contract RunningMan - function getCurrentRoundBalance - for (uint256 i=0; i<players[currentRound].length; i++) 
+Analysis: 
+1. The `getCurrentRoundBalance` function contains a loop that iterates over the players in the current round.
+2. The loop does not have a fixed upper bound, as the number of players can grow dynamically, potentially leading to a gas problem.[39m
+
+['#[S]Exception Handling ', '#[M]Unexpected Ether balance ', '#[M]Reentrancy Attacks ', '#[Q]Reentrancy Attacks ', '#[Q]Gas Problem ']
+[31mLLM Response: ['[S]Exception Handling', '[M]Unexpected Ether balance', '[M]Reentrancy Attacks', '[Q]Reentrancy Attacks', '[Q]Gas Problem'][39m
+

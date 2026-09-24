@@ -1,0 +1,12 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Unsafe Suicide**:  The `destroy` function uses `selfdestruct(msg.sender)`, which is a security risk. This function can be called by anyone, allowing them to destroy the contract and potentially leading to loss of funds or data. This is a critical vulnerability that can be exploited by an attacker.
+2. **Lack of Access Control**:  The `destroy` function is marked as `owner_allowed`, but the condition `require (true, "Only contract owner is allowed to call this function");` is always `true`, making the modifier ineffective. This means that anyone can call the `destroy` function, leading to the same security risk as mentioned above.
+3. **Reentrancy**:  The `destroy` function calls `selfdestruct(msg.sender)`, which can lead to reentrancy attacks. An attacker can create a malicious contract that calls the `destroy` function of this contract, potentially leading to the destruction of the contract and loss of funds.
+4. **Unprotected Storage**:  The contract stores sensitive information such as the ontology and query hashes, as well as the previous version of the ontology. This information is not protected by access control, making it vulnerable to unauthorized access and modification.
+5. **Use of Deprecated Functions**:  The contract uses `msg.sender` and `selfdestruct`, which are deprecated in newer versions of Solidity. It's recommended to use `msg.author` and `selfdestruct(address(0))` instead.
+6. **Lack of Input Validation**:  The contract does not validate the inputs provided to the constructor. This can lead to unexpected behavior or vulnerabilities if invalid inputs are provided.
+7. **Use of Deprecated Pragma**:  The contract uses `pragma solidity ^0.6.4;`, which is an older version of the Solidity compiler. It's recommended to use a newer version, such as `pragma solidity ^0.8.0;`, for better security and functionality.
+
+It's recommended to address these vulnerabilities by implementing proper access control, input validation, and using more secure functions and practices. Additionally, consider using a newer version of the Solidity compiler to take advantage of the latest security features and best practices. 
+Note: The contract's `destroy` function is a critical vulnerability that can be exploited by an attacker. It's recommended to remove or modify this function to prevent unauthorized destruction of the contract. 
+Also, the contract's use of `selfdestruct` is

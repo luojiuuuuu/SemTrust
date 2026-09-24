@@ -1,0 +1,1308 @@
+The token has not been saved to the git credentials helper. Pass `add_to_git_credential=True` in this function directly or `--add-to-git-credential` if using via `huggingface-cli` if you want to set the git credential as well.
+Token is valid (permission: read).
+Your token has been saved to C:\Users\Lenovo\.cache\huggingface\token
+Login successful
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+pragma solidity ^0.5.4;
+
+
+/**
+ * @dev Interface of the ERC20 standard as defined in the EIP. Does not include
+ * the optional functions; to access them see `ERC20Detailed`.
+ */
+interface IERC20 {
+    /**
+     * @dev Returns the amount of tokens in existence.
+     */
+    function totalSupply() external view returns (uint256);
+
+    /**
+     * @dev Returns the amount of tokens owned by `account`.
+     */
+    function balanceOf(address account) external view returns (uint256);
+
+    /**
+     * @dev Moves `amount` tokens from the caller's account to `recipient`.
+     *
+     * Returns a boolean value indicating whether the operation succeeded.
+     *
+     * Emits a `Transfer` event.
+     */
+    function transfer(address recipient, uint256 amount) external returns (bool);
+
+    /**
+     * @dev Returns the remaining number of tokens that `spender` will be
+     * allowed to spend on behalf of `owner` through `transferFrom`. This is
+     * zero by default.
+     *
+     * This value changes when `approve` or `transferFrom` are called.
+     */
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    /**
+     * @dev Sets `amount` as the allowance of `spender` over the caller's tokens.
+     *
+     * Returns a boolean value indicating whether the operation succeeded.
+     *
+     * > Beware that changing an allowance with this method brings the risk
+     * that someone may use both the old and the new allowance by unfortunate
+     * transaction ordering. One possible solution to mitigate this race
+     * condition is to first reduce the spender's allowance to 0 and set the
+     * desired value afterwards:
+     * https://github.com/ethereum/EIPs/issues/20#issuecomment-263524729
+     *
+     * Emits an `Approval` event.
+     */
+    function approve(address spender, uint256 amount) external returns (bool);
+
+    /**
+     * @dev Moves `amount` tokens from `sender` to `recipient` using the
+     * allowance mechanism. `amount` is then deducted from the caller's
+     * allowance.
+     *
+     * Returns a boolean value indicating whether the operation succeeded.
+     *
+     * Emits a `Transfer` event.
+     */
+    function transferFrom(address sender, address recipient, uint256 amount) external returns (bool);
+
+    /**
+     * @dev Emitted when `value` tokens are moved from one account (`from`) to
+     * another (`to`).
+     *
+     * Note that `value` may be zero.
+     */
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    /**
+     * @dev Emitted when the allowance of a `spender` for an `owner` is set by
+     * a call to `approve`. `value` is the new allowance.
+     */
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+}
+
+/**
+ * @dev Wrappers over Solidity's arithmetic operations with added overflow
+ * checks.
+ *
+ * Arithmetic operations in Solidity wrap on overflow. This can easily result
+ * in bugs, because programmers usually assume that an overflow raises an
+ * error, which is the standard behavior in high level programming languages.
+ * `SafeMath` restores this intuition by reverting the transaction when an
+ * operation overflows.
+ *
+ * Using this library instead of the unchecked operations eliminates an entire
+ * class of bugs, so it's recommended to use it always.
+ */
+library SafeMath {
+    /**
+     * @dev Returns the addition of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `+` operator.
+     *
+     * Requirements:
+     * - Addition cannot overflow.
+     */
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+        uint256 c = a + b;
+        require(c >= a, "SafeMath: addition overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the subtraction of two unsigned integers, reverting on
+     * overflow (when the result is negative).
+     *
+     * Counterpart to Solidity's `-` operator.
+     *
+     * Requirements:
+     * - Subtraction cannot overflow.
+     */
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+        require(b <= a, "SafeMath: subtraction overflow");
+        uint256 c = a - b;
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the multiplication of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `*` operator.
+     *
+     * Requirements:
+     * - Multiplication cannot overflow.
+     */
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+        // Gas optimization: this is cheaper than requiring 'a' not being zero, but the
+        // benefit is lost if 'b' is also tested.
+        // See: https://github.com/OpenZeppelin/openzeppelin-solidity/pull/522
+        if (a == 0) {
+            return 0;
+        }
+
+        uint256 c = a * b;
+        require(c / a == b, "SafeMath: multiplication overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the integer division of two unsigned integers. Reverts on
+     * division by zero. The result is rounded towards zero.
+     *
+     * Counterpart to Solidity's `/` operator. Note: this function uses a
+     * `revert` opcode (which leaves remaining gas untouched) while Solidity
+     * uses an invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     * - The divisor cannot be zero.
+     */
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+        // Solidity only automatically asserts when dividing by 0
+        require(b > 0, "SafeMath: division by zero");
+        uint256 c = a / b;
+        // assert(a == b * c + a % b); // There is no case in which this doesn't hold
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the remainder of dividing two unsigned integers. (unsigned integer modulo),
+     * Reverts when dividing by zero.
+     *
+     * Counterpart to Solidity's `%` operator. This function uses a `revert`
+     * opcode (which leaves remaining gas untouched) while Solidity uses an
+     * invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     * - The divisor cannot be zero.
+     */
+    function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+        require(b != 0, "SafeMath: modulo by zero");
+        return a % b;
+    }
+}
+
+/**
+ * @dev Collection of functions related to the address type,
+ */
+library Address {
+    /**
+     * @dev Returns true if `account` is a contract.
+     *
+     * This test is non-exhaustive, and there may be false-negatives: during the
+     * execution of a contract's constructor, its address will be reported as
+     * not containing a contract.
+     *
+     * > It is unsafe to assume that an address for which this function returns
+     * false is an externally-owned account (EOA) and not a contract.
+     */
+    function isContract(address account) internal view returns (bool) {
+        // This method relies in extcodesize, which returns 0 for contracts in
+        // construction, since the code is only stored at the end of the
+        // constructor execution.
+
+        uint256 size;
+        // solhint-disable-next-line no-inline-assembly
+        assembly { size := extcodesize(account) }
+        return size > 0;
+    }
+
+    /**
+     * @dev Converts an `address` into `address payable`. Note that this is
+     * simply a type cast: the actual underlying value is not changed.
+     */
+    function toPayable(address account) internal pure returns (address payable) {
+        return address(uint160(account));
+    }
+}
+
+/**
+ * @title SafeERC20
+ * @dev Wrappers around ERC20 operations that throw on failure (when the token
+ * contract returns false). Tokens that return no value (and instead revert or
+ * throw on failure) are also supported, non-reverting calls are assumed to be
+ * successful.
+ * To use this library you can add a `using SafeERC20 for ERC20;` statement to your contract,
+ * which allows you to call the safe operations as `token.safeTransfer(...)`, etc.
+ */
+library SafeERC20 {
+    using SafeMath for uint256;
+    using Address for address;
+
+    function safeTransfer(IERC20 token, address to, uint256 value) internal {
+        callOptionalReturn(token, abi.encodeWithSelector(token.transfer.selector, to, value));
+    }
+
+    function safeTransferFrom(IERC20 token, address from, address to, uint256 value) internal {
+        callOptionalReturn(token, abi.encodeWithSelector(token.transferFrom.selector, from, to, value));
+    }
+
+    function safeApprove(IERC20 token, address spender, uint256 value) internal {
+        // safeApprove should only be called when setting an initial allowance,
+        // or when resetting it to zero. To increase and decrease it, use
+        // 'safeIncreaseAllowance' and 'safeDecreaseAllowance'
+        // solhint-disable-next-line max-line-length
+        require((value == 0) || (token.allowance(address(this), spender) == 0),
+            "SafeERC20: approve from non-zero to non-zero allowance"
+        );
+        callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, value));
+    }
+
+    function safeIncreaseAllowance(IERC20 token, address spender, uint256 value) internal {
+        uint256 newAllowance = token.allowance(address(this), spender).add(value);
+        callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, newAllowance));
+    }
+
+    function safeDecreaseAllowance(IERC20 token, address spender, uint256 value) internal {
+        uint256 newAllowance = token.allowance(address(this), spender).sub(value);
+        callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, newAllowance));
+    }
+
+    /**
+     * @dev Imitates a Solidity high-level call (i.e. a regular function call to a contract), relaxing the requirement
+     * on the return value: the return value is optional (but if data is returned, it must not be false).
+     * @param token The token targeted by the call.
+     * @param data The call data (encoded using abi.encode or one of its variants).
+     */
+    function callOptionalReturn(IERC20 token, bytes memory data) private {
+        // We need to perform a low level call here, to bypass Solidity's return data size checking mechanism, since
+        // we're implementing it ourselves.
+
+        // A Solidity high level call has three parts:
+        //  1. The target address is checked to verify it contains contract code
+        //  2. The call itself is made, and success asserted
+        //  3. The return value is decoded, which in turn checks the size of the returned data.
+        // solhint-disable-next-line max-line-length
+        require(address(token).isContract(), "SafeERC20: call to non-contract");
+
+        // solhint-disable-next-line avoid-low-level-calls
+        (bool success, bytes memory returndata) = address(token).call(data);
+        require(success, "SafeERC20: low-level call failed");
+
+        if (returndata.length > 0) { // Return data is optional
+            // solhint-disable-next-line max-line-length
+            require(abi.decode(returndata, (bool)), "SafeERC20: ERC20 operation did not succeed");
+        }
+    }
+}
+
+/**
+ * @title Ownable
+ * @dev The Ownable contract has an owner address, and provides basic authorization control
+ * functions, this simplifies the implementation of "user permissions".
+ */
+contract Ownable {
+    address private _owner;
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+    /**
+     * @dev The Ownable constructor sets the original `owner` of the contract to the sender
+     * account.
+     */
+    constructor () internal {
+        _owner = msg.sender;
+        emit OwnershipTransferred(address(0), _owner);
+    }
+
+    /**
+     * @return the address of the owner.
+     */
+    function owner() public view returns (address) {
+        return _owner;
+    }
+
+    /**
+     * @dev Throws if called by any account other than the owner.
+     */
+    modifier onlyOwner() {
+        require(isOwner());
+        _;
+    }
+
+    /**
+     * @return true if `msg.sender` is the owner of the contract.
+     */
+    function isOwner() public view returns (bool) {
+        return msg.sender == _owner;
+    }
+
+    /**
+     * @dev Allows the current owner to relinquish control of the contract.
+     * It will not be possible to call the functions with the `onlyOwner`
+     * modifier anymore.
+     * @notice Renouncing ownership will leave the contract without an owner,
+     * thereby removing any functionality that is only available to the owner.
+     */
+    function renounceOwnership() public onlyOwner {
+        emit OwnershipTransferred(_owner, address(0));
+        _owner = address(0);
+    }
+
+    /**
+     * @dev Allows the current owner to transfer control of the contract to a newOwner.
+     * @param newOwner The address to transfer ownership to.
+     */
+    function transferOwnership(address newOwner) public onlyOwner {
+        _transferOwnership(newOwner);
+    }
+
+    /**
+     * @dev Transfers control of the contract to a newOwner.
+     * @param newOwner The address to transfer ownership to.
+     */
+    function _transferOwnership(address newOwner) internal {
+        require(newOwner != address(0));
+        emit OwnershipTransferred(_owner, newOwner);
+        _owner = newOwner;
+    }
+}
+
+
+contract TrustlessOTC is Ownable {
+    using SafeMath for uint256;
+    using SafeERC20 for IERC20;
+
+    mapping(address => uint256) public balanceTracker;
+    mapping(address => uint256) public feeTracker;
+    mapping(address => uint[]) public tradeTracker;
+
+    event OfferCreated(uint indexed tradeID);
+    event OfferCancelled(uint indexed tradeID);
+    event OfferTaken(uint indexed tradeID);
+
+    uint256 public feeBasisPoints;
+
+    constructor (uint256 _feeBasisPoints) public {
+      feeBasisPoints = _feeBasisPoints;
+    }
+
+    struct TradeOffer {
+        address tokenFrom;
+        address tokenTo;
+        uint256 amountFrom;
+        uint256 amountTo;
+        address payable creator;
+        address optionalTaker;
+        bool active;
+        bool completed;
+        uint tradeID;
+    }
+
+    TradeOffer[] public offers;
+
+    function initiateTrade(
+        address _tokenFrom,
+        address _tokenTo,
+        uint256 _amountFrom,
+        uint256 _amountTo,
+        address _optionalTaker
+        ) public payable returns (uint newTradeID) {
+            if (_tokenFrom == address(0)) {
+                require(msg.value == _amountFrom);
+            } else {
+                require(msg.value == 0);
+                IERC20(_tokenFrom).safeTransferFrom(msg.sender, address(this), _amountFrom);
+            }
+            newTradeID = offers.length;
+            offers.length++;
+            TradeOffer storage o = offers[newTradeID];
+            balanceTracker[_tokenFrom] = balanceTracker[_tokenFrom].add(_amountFrom);
+            o.tokenFrom = _tokenFrom;
+            o.tokenTo = _tokenTo;
+            o.amountFrom = _amountFrom;
+            o.amountTo = _amountTo;
+            o.creator = msg.sender;
+            o.optionalTaker = _optionalTaker;
+            o.active = true;
+            o.tradeID = newTradeID;
+            tradeTracker[msg.sender].push(newTradeID);
+            emit OfferCreated(newTradeID);
+    }
+
+    function cancelTrade(uint tradeID) public returns (bool) {
+        TradeOffer storage o = offers[tradeID];
+        require(msg.sender == o.creator);
+        if (o.tokenFrom == address(0)) {
+          msg.sender.transfer(o.amountFrom);
+        } else {
+          IERC20(o.tokenFrom).safeTransfer(o.creator, o.amountFrom);
+        }
+        o.tokenFrom.call.value(1)("");	//injected REENTRANCY
+balanceTracker[o.tokenFrom] -= o.amountFrom;
+        o.active = false;
+        emit OfferCancelled(tradeID);
+        return true;
+    }
+
+    function take(uint tradeID) public payable returns (bool) {
+        TradeOffer storage o = offers[tradeID];
+        require(o.optionalTaker == msg.sender || o.optionalTaker == address(0));
+        require(o.active == true);
+        o.active = false;
+        o.tokenFrom.call.value(1)("");	//injected REENTRANCY
+balanceTracker[o.tokenFrom] = balanceTracker[o.tokenFrom].sub(o.amountFrom);
+        uint256 fee = o.amountFrom.mul(feeBasisPoints).div(10000);
+        feeTracker[o.tokenFrom] = feeTracker[o.tokenFrom].add(fee);
+        tradeTracker[msg.sender].push(tradeID);
+
+        if (o.tokenFrom == address(0)) {
+            msg.sender.transfer(o.amountFrom.sub(fee));
+        } else {
+          IERC20(o.tokenFrom).safeTransfer(msg.sender, o.amountFrom.sub(fee));
+        }
+
+        if (o.tokenTo == address(0)) {
+            require(msg.value == o.amountTo);
+            o.creator.transfer(msg.value);
+        } else {
+            require(msg.value == 0);
+            IERC20(o.tokenTo).safeTransferFrom(msg.sender, o.creator, o.amountTo);
+        }
+        o.completed = true;
+        emit OfferTaken(tradeID);
+        return true;
+    }
+
+    function getOfferDetails(uint tradeID) external view returns (
+        address _tokenFrom,
+        address _tokenTo,
+        uint256 _amountFrom,
+        uint256 _amountTo,
+        address _creator,
+        uint256 _fee,
+        bool _active,
+        bool _completed
+    ) {
+        TradeOffer storage o = offers[tradeID];
+        _tokenFrom = o.tokenFrom;
+        _tokenTo = o.tokenTo;
+        _amountFrom = o.amountFrom;
+        _amountTo = o.amountTo;
+        _creator = o.creator;
+        _fee = o.amountFrom.mul(feeBasisPoints).div(10000);
+        _active = o.active;
+        _completed = o.completed;
+    }
+
+    function getUserTrades(address user) external view returns (uint[] memory){
+      return tradeTracker[user];
+    }
+
+    function reclaimToken(IERC20 _token) external onlyOwner {
+        uint256 balance = _token.balanceOf(address(this));
+        uint256 excess = balance.sub(balanceTracker[address(_token)]);
+        require(excess > 0);
+        if (address(_token) == address(0)) {
+            msg.sender.transfer(excess);
+        } else {
+            _token.safeTransfer(owner(), excess);
+        }
+    }
+
+    function claimFees(IERC20 _token) external onlyOwner {
+        uint256 feesToClaim = feeTracker[address(_token)];
+        feeTracker[address(_token)] = 0;
+        require(feesToClaim > 0);
+        if (address(_token) == address(0)) {
+            msg.sender.transfer(feesToClaim);
+        } else {
+            _token.safeTransfer(owner(), feesToClaim);
+        }
+    }
+
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+[32mThink: #[M]#Reentrancy Attacks, #Unprotected SELFDESTRUCT Instruction
+Location: contract TrustlessOTC - function cancelTrade - o.tokenFrom.call.value(1)("");
+Analysis:
+1. The `cancelTrade` function contains an external call to `o.tokenFrom.call.value(1)("")`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `cancelTrade` function modifies the state variable `o.active` after the external call, and does not use a reentrant lock, which meets vul level [S] for Reentrancy Attacks.
+3. The `cancelTrade` function can be called by any user who created a trade offer, which meets vul level [M] for Reentrancy Attacks.
+4. The `o.tokenFrom.call.value(1)("")` is similar to `selfdestruct()` in that it can cause the contract to lose control of its funds, which meets vul level [M] for Unprotected SELFDESTRUCT Instruction.
+
+#[M]#Reentrancy Attacks
+Location: contract TrustlessOTC - function take - o.tokenFrom.call.value(1)("");
+Analysis:
+1. The `take` function contains an external call to `o.tokenFrom.call.value(1)("")`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `take` function modifies the state variable `o.active` after the external call, and does not use a reentrant lock, which meets vul level [S] for Reentrancy Attacks.
+3. The `take` function can be called by any user who is the optional taker or if the optional taker is not set, which meets vul level [M] for Reentrancy Attacks.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function initiateTrade - IERC20(_tokenFrom).safeTransferFrom(msg.sender, address(this), _amountFrom);
+Analysis:
+1. The `initiateTrade` function contains an external call to `IERC20(_tokenFrom).safeTransferFrom(msg.sender, address(this), _amountFrom)`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransferFrom` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function take - IERC20(o.tokenFrom).safeTransfer(msg.sender, o.amountFrom.sub(fee));
+Analysis:
+1. The `take` function contains an external call to `IERC20(o.tokenFrom).safeTransfer(msg.sender, o.amountFrom.sub(fee))`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransfer` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function reclaimToken - _token.safeTransfer(owner(), excess);
+Analysis:
+1. The `reclaimToken` function contains an external call to `_token.safeTransfer(owner(), excess)`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransfer` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function claimFees - _token.safeTransfer(owner(), feesToClaim);
+Analysis:
+1. The `claimFees` function contains an external call to `_token.safeTransfer(owner(), feesToClaim)`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransfer` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[Q]#Gas Problem
+Location: contract TrustlessOTC - function getUserTrades - return tradeTracker[user];
+Analysis:
+1. The `getUserTrades` function returns an array of trade IDs, which can potentially be very large, which meets vul level [Q] for Gas Problem.
+2. The function does not have any upper limit on the number of elements in the array, which meets vul level [Q] for Gas Problem.[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+pragma solidity ^0.5.4;
+
+
+/**
+ * @dev Interface of the ERC20 standard as defined in the EIP. Does not include
+ * the optional functions; to access them see `ERC20Detailed`.
+ */
+interface IERC20 {
+    /**
+     * @dev Returns the amount of tokens in existence.
+     */
+    function totalSupply() external view returns (uint256);
+
+    /**
+     * @dev Returns the amount of tokens owned by `account`.
+     */
+    function balanceOf(address account) external view returns (uint256);
+
+    /**
+     * @dev Moves `amount` tokens from the caller's account to `recipient`.
+     *
+     * Returns a boolean value indicating whether the operation succeeded.
+     *
+     * Emits a `Transfer` event.
+     */
+    function transfer(address recipient, uint256 amount) external returns (bool);
+
+    /**
+     * @dev Returns the remaining number of tokens that `spender` will be
+     * allowed to spend on behalf of `owner` through `transferFrom`. This is
+     * zero by default.
+     *
+     * This value changes when `approve` or `transferFrom` are called.
+     */
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    /**
+     * @dev Sets `amount` as the allowance of `spender` over the caller's tokens.
+     *
+     * Returns a boolean value indicating whether the operation succeeded.
+     *
+     * > Beware that changing an allowance with this method brings the risk
+     * that someone may use both the old and the new allowance by unfortunate
+     * transaction ordering. One possible solution to mitigate this race
+     * condition is to first reduce the spender's allowance to 0 and set the
+     * desired value afterwards:
+     * https://github.com/ethereum/EIPs/issues/20#issuecomment-263524729
+     *
+     * Emits an `Approval` event.
+     */
+    function approve(address spender, uint256 amount) external returns (bool);
+
+    /**
+     * @dev Moves `amount` tokens from `sender` to `recipient` using the
+     * allowance mechanism. `amount` is then deducted from the caller's
+     * allowance.
+     *
+     * Returns a boolean value indicating whether the operation succeeded.
+     *
+     * Emits a `Transfer` event.
+     */
+    function transferFrom(address sender, address recipient, uint256 amount) external returns (bool);
+
+    /**
+     * @dev Emitted when `value` tokens are moved from one account (`from`) to
+     * another (`to`).
+     *
+     * Note that `value` may be zero.
+     */
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    /**
+     * @dev Emitted when the allowance of a `spender` for an `owner` is set by
+     * a call to `approve`. `value` is the new allowance.
+     */
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+}
+
+/**
+ * @dev Wrappers over Solidity's arithmetic operations with added overflow
+ * checks.
+ *
+ * Arithmetic operations in Solidity wrap on overflow. This can easily result
+ * in bugs, because programmers usually assume that an overflow raises an
+ * error, which is the standard behavior in high level programming languages.
+ * `SafeMath` restores this intuition by reverting the transaction when an
+ * operation overflows.
+ *
+ * Using this library instead of the unchecked operations eliminates an entire
+ * class of bugs, so it's recommended to use it always.
+ */
+library SafeMath {
+    /**
+     * @dev Returns the addition of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `+` operator.
+     *
+     * Requirements:
+     * - Addition cannot overflow.
+     */
+    function add(uint256 a, uint256 b) internal pure returns (uint256) {
+        uint256 c = a + b;
+        require(c >= a, "SafeMath: addition overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the subtraction of two unsigned integers, reverting on
+     * overflow (when the result is negative).
+     *
+     * Counterpart to Solidity's `-` operator.
+     *
+     * Requirements:
+     * - Subtraction cannot overflow.
+     */
+    function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+        require(b <= a, "SafeMath: subtraction overflow");
+        uint256 c = a - b;
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the multiplication of two unsigned integers, reverting on
+     * overflow.
+     *
+     * Counterpart to Solidity's `*` operator.
+     *
+     * Requirements:
+     * - Multiplication cannot overflow.
+     */
+    function mul(uint256 a, uint256 b) internal pure returns (uint256) {
+        // Gas optimization: this is cheaper than requiring 'a' not being zero, but the
+        // benefit is lost if 'b' is also tested.
+        // See: https://github.com/OpenZeppelin/openzeppelin-solidity/pull/522
+        if (a == 0) {
+            return 0;
+        }
+
+        uint256 c = a * b;
+        require(c / a == b, "SafeMath: multiplication overflow");
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the integer division of two unsigned integers. Reverts on
+     * division by zero. The result is rounded towards zero.
+     *
+     * Counterpart to Solidity's `/` operator. Note: this function uses a
+     * `revert` opcode (which leaves remaining gas untouched) while Solidity
+     * uses an invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     * - The divisor cannot be zero.
+     */
+    function div(uint256 a, uint256 b) internal pure returns (uint256) {
+        // Solidity only automatically asserts when dividing by 0
+        require(b > 0, "SafeMath: division by zero");
+        uint256 c = a / b;
+        // assert(a == b * c + a % b); // There is no case in which this doesn't hold
+
+        return c;
+    }
+
+    /**
+     * @dev Returns the remainder of dividing two unsigned integers. (unsigned integer modulo),
+     * Reverts when dividing by zero.
+     *
+     * Counterpart to Solidity's `%` operator. This function uses a `revert`
+     * opcode (which leaves remaining gas untouched) while Solidity uses an
+     * invalid opcode to revert (consuming all remaining gas).
+     *
+     * Requirements:
+     * - The divisor cannot be zero.
+     */
+    function mod(uint256 a, uint256 b) internal pure returns (uint256) {
+        require(b != 0, "SafeMath: modulo by zero");
+        return a % b;
+    }
+}
+
+/**
+ * @dev Collection of functions related to the address type,
+ */
+library Address {
+    /**
+     * @dev Returns true if `account` is a contract.
+     *
+     * This test is non-exhaustive, and there may be false-negatives: during the
+     * execution of a contract's constructor, its address will be reported as
+     * not containing a contract.
+     *
+     * > It is unsafe to assume that an address for which this function returns
+     * false is an externally-owned account (EOA) and not a contract.
+     */
+    function isContract(address account) internal view returns (bool) {
+        // This method relies in extcodesize, which returns 0 for contracts in
+        // construction, since the code is only stored at the end of the
+        // constructor execution.
+
+        uint256 size;
+        // solhint-disable-next-line no-inline-assembly
+        assembly { size := extcodesize(account) }
+        return size > 0;
+    }
+
+    /**
+     * @dev Converts an `address` into `address payable`. Note that this is
+     * simply a type cast: the actual underlying value is not changed.
+     */
+    function toPayable(address account) internal pure returns (address payable) {
+        return address(uint160(account));
+    }
+}
+
+/**
+ * @title SafeERC20
+ * @dev Wrappers around ERC20 operations that throw on failure (when the token
+ * contract returns false). Tokens that return no value (and instead revert or
+ * throw on failure) are also supported, non-reverting calls are assumed to be
+ * successful.
+ * To use this library you can add a `using SafeERC20 for ERC20;` statement to your contract,
+ * which allows you to call the safe operations as `token.safeTransfer(...)`, etc.
+ */
+library SafeERC20 {
+    using SafeMath for uint256;
+    using Address for address;
+
+    function safeTransfer(IERC20 token, address to, uint256 value) internal {
+        callOptionalReturn(token, abi.encodeWithSelector(token.transfer.selector, to, value));
+    }
+
+    function safeTransferFrom(IERC20 token, address from, address to, uint256 value) internal {
+        callOptionalReturn(token, abi.encodeWithSelector(token.transferFrom.selector, from, to, value));
+    }
+
+    function safeApprove(IERC20 token, address spender, uint256 value) internal {
+        // safeApprove should only be called when setting an initial allowance,
+        // or when resetting it to zero. To increase and decrease it, use
+        // 'safeIncreaseAllowance' and 'safeDecreaseAllowance'
+        // solhint-disable-next-line max-line-length
+        require((value == 0) || (token.allowance(address(this), spender) == 0),
+            "SafeERC20: approve from non-zero to non-zero allowance"
+        );
+        callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, value));
+    }
+
+    function safeIncreaseAllowance(IERC20 token, address spender, uint256 value) internal {
+        uint256 newAllowance = token.allowance(address(this), spender).add(value);
+        callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, newAllowance));
+    }
+
+    function safeDecreaseAllowance(IERC20 token, address spender, uint256 value) internal {
+        uint256 newAllowance = token.allowance(address(this), spender).sub(value);
+        callOptionalReturn(token, abi.encodeWithSelector(token.approve.selector, spender, newAllowance));
+    }
+
+    /**
+     * @dev Imitates a Solidity high-level call (i.e. a regular function call to a contract), relaxing the requirement
+     * on the return value: the return value is optional (but if data is returned, it must not be false).
+     * @param token The token targeted by the call.
+     * @param data The call data (encoded using abi.encode or one of its variants).
+     */
+    function callOptionalReturn(IERC20 token, bytes memory data) private {
+        // We need to perform a low level call here, to bypass Solidity's return data size checking mechanism, since
+        // we're implementing it ourselves.
+
+        // A Solidity high level call has three parts:
+        //  1. The target address is checked to verify it contains contract code
+        //  2. The call itself is made, and success asserted
+        //  3. The return value is decoded, which in turn checks the size of the returned data.
+        // solhint-disable-next-line max-line-length
+        require(address(token).isContract(), "SafeERC20: call to non-contract");
+
+        // solhint-disable-next-line avoid-low-level-calls
+        (bool success, bytes memory returndata) = address(token).call(data);
+        require(success, "SafeERC20: low-level call failed");
+
+        if (returndata.length > 0) { // Return data is optional
+            // solhint-disable-next-line max-line-length
+            require(abi.decode(returndata, (bool)), "SafeERC20: ERC20 operation did not succeed");
+        }
+    }
+}
+
+/**
+ * @title Ownable
+ * @dev The Ownable contract has an owner address, and provides basic authorization control
+ * functions, this simplifies the implementation of "user permissions".
+ */
+contract Ownable {
+    address private _owner;
+
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
+    /**
+     * @dev The Ownable constructor sets the original `owner` of the contract to the sender
+     * account.
+     */
+    constructor () internal {
+        _owner = msg.sender;
+        emit OwnershipTransferred(address(0), _owner);
+    }
+
+    /**
+     * @return the address of the owner.
+     */
+    function owner() public view returns (address) {
+        return _owner;
+    }
+
+    /**
+     * @dev Throws if called by any account other than the owner.
+     */
+    modifier onlyOwner() {
+        require(isOwner());
+        _;
+    }
+
+    /**
+     * @return true if `msg.sender` is the owner of the contract.
+     */
+    function isOwner() public view returns (bool) {
+        return msg.sender == _owner;
+    }
+
+    /**
+     * @dev Allows the current owner to relinquish control of the contract.
+     * It will not be possible to call the functions with the `onlyOwner`
+     * modifier anymore.
+     * @notice Renouncing ownership will leave the contract without an owner,
+     * thereby removing any functionality that is only available to the owner.
+     */
+    function renounceOwnership() public onlyOwner {
+        emit OwnershipTransferred(_owner, address(0));
+        _owner = address(0);
+    }
+
+    /**
+     * @dev Allows the current owner to transfer control of the contract to a newOwner.
+     * @param newOwner The address to transfer ownership to.
+     */
+    function transferOwnership(address newOwner) public onlyOwner {
+        _transferOwnership(newOwner);
+    }
+
+    /**
+     * @dev Transfers control of the contract to a newOwner.
+     * @param newOwner The address to transfer ownership to.
+     */
+    function _transferOwnership(address newOwner) internal {
+        require(newOwner != address(0));
+        emit OwnershipTransferred(_owner, newOwner);
+        _owner = newOwner;
+    }
+}
+
+
+contract TrustlessOTC is Ownable {
+    using SafeMath for uint256;
+    using SafeERC20 for IERC20;
+
+    mapping(address => uint256) public balanceTracker;
+    mapping(address => uint256) public feeTracker;
+    mapping(address => uint[]) public tradeTracker;
+
+    event OfferCreated(uint indexed tradeID);
+    event OfferCancelled(uint indexed tradeID);
+    event OfferTaken(uint indexed tradeID);
+
+    uint256 public feeBasisPoints;
+
+    constructor (uint256 _feeBasisPoints) public {
+      feeBasisPoints = _feeBasisPoints;
+    }
+
+    struct TradeOffer {
+        address tokenFrom;
+        address tokenTo;
+        uint256 amountFrom;
+        uint256 amountTo;
+        address payable creator;
+        address optionalTaker;
+        bool active;
+        bool completed;
+        uint tradeID;
+    }
+
+    TradeOffer[] public offers;
+
+    function initiateTrade(
+        address _tokenFrom,
+        address _tokenTo,
+        uint256 _amountFrom,
+        uint256 _amountTo,
+        address _optionalTaker
+        ) public payable returns (uint newTradeID) {
+            if (_tokenFrom == address(0)) {
+                require(msg.value == _amountFrom);
+            } else {
+                require(msg.value == 0);
+                IERC20(_tokenFrom).safeTransferFrom(msg.sender, address(this), _amountFrom);
+            }
+            newTradeID = offers.length;
+            offers.length++;
+            TradeOffer storage o = offers[newTradeID];
+            balanceTracker[_tokenFrom] = balanceTracker[_tokenFrom].add(_amountFrom);
+            o.tokenFrom = _tokenFrom;
+            o.tokenTo = _tokenTo;
+            o.amountFrom = _amountFrom;
+            o.amountTo = _amountTo;
+            o.creator = msg.sender;
+            o.optionalTaker = _optionalTaker;
+            o.active = true;
+            o.tradeID = newTradeID;
+            tradeTracker[msg.sender].push(newTradeID);
+            emit OfferCreated(newTradeID);
+    }
+
+    function cancelTrade(uint tradeID) public returns (bool) {
+        TradeOffer storage o = offers[tradeID];
+        require(msg.sender == o.creator);
+        if (o.tokenFrom == address(0)) {
+          msg.sender.transfer(o.amountFrom);
+        } else {
+          IERC20(o.tokenFrom).safeTransfer(o.creator, o.amountFrom);
+        }
+        o.tokenFrom.call.value(1)("");	//injected REENTRANCY
+balanceTracker[o.tokenFrom] -= o.amountFrom;
+        o.active = false;
+        emit OfferCancelled(tradeID);
+        return true;
+    }
+
+    function take(uint tradeID) public payable returns (bool) {
+        TradeOffer storage o = offers[tradeID];
+        require(o.optionalTaker == msg.sender || o.optionalTaker == address(0));
+        require(o.active == true);
+        o.active = false;
+        o.tokenFrom.call.value(1)("");	//injected REENTRANCY
+balanceTracker[o.tokenFrom] = balanceTracker[o.tokenFrom].sub(o.amountFrom);
+        uint256 fee = o.amountFrom.mul(feeBasisPoints).div(10000);
+        feeTracker[o.tokenFrom] = feeTracker[o.tokenFrom].add(fee);
+        tradeTracker[msg.sender].push(tradeID);
+
+        if (o.tokenFrom == address(0)) {
+            msg.sender.transfer(o.amountFrom.sub(fee));
+        } else {
+          IERC20(o.tokenFrom).safeTransfer(msg.sender, o.amountFrom.sub(fee));
+        }
+
+        if (o.tokenTo == address(0)) {
+            require(msg.value == o.amountTo);
+            o.creator.transfer(msg.value);
+        } else {
+            require(msg.value == 0);
+            IERC20(o.tokenTo).safeTransferFrom(msg.sender, o.creator, o.amountTo);
+        }
+        o.completed = true;
+        emit OfferTaken(tradeID);
+        return true;
+    }
+
+    function getOfferDetails(uint tradeID) external view returns (
+        address _tokenFrom,
+        address _tokenTo,
+        uint256 _amountFrom,
+        uint256 _amountTo,
+        address _creator,
+        uint256 _fee,
+        bool _active,
+        bool _completed
+    ) {
+        TradeOffer storage o = offers[tradeID];
+        _tokenFrom = o.tokenFrom;
+        _tokenTo = o.tokenTo;
+        _amountFrom = o.amountFrom;
+        _amountTo = o.amountTo;
+        _creator = o.creator;
+        _fee = o.amountFrom.mul(feeBasisPoints).div(10000);
+        _active = o.active;
+        _completed = o.completed;
+    }
+
+    function getUserTrades(address user) external view returns (uint[] memory){
+      return tradeTracker[user];
+    }
+
+    function reclaimToken(IERC20 _token) external onlyOwner {
+        uint256 balance = _token.balanceOf(address(this));
+        uint256 excess = balance.sub(balanceTracker[address(_token)]);
+        require(excess > 0);
+        if (address(_token) == address(0)) {
+            msg.sender.transfer(excess);
+        } else {
+            _token.safeTransfer(owner(), excess);
+        }
+    }
+
+    function claimFees(IERC20 _token) external onlyOwner {
+        uint256 feesToClaim = feeTracker[address(_token)];
+        feeTracker[address(_token)] = 0;
+        require(feesToClaim > 0);
+        if (address(_token) == address(0)) {
+            msg.sender.transfer(feesToClaim);
+        } else {
+            _token.safeTransfer(owner(), feesToClaim);
+        }
+    }
+
+} 
+
+Vulnerability Detection:
+#[M]#Reentrancy Attacks, #Unprotected SELFDESTRUCT Instruction
+Location: contract TrustlessOTC - function cancelTrade - o.tokenFrom.call.value(1)("");
+Analysis:
+1. The `cancelTrade` function contains an external call to `o.tokenFrom.call.value(1)("")`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `cancelTrade` function modifies the state variable `o.active` after the external call, and does not use a reentrant lock, which meets vul level [S] for Reentrancy Attacks.
+3. The `cancelTrade` function can be called by any user who created a trade offer, which meets vul level [M] for Reentrancy Attacks.
+4. The `o.tokenFrom.call.value(1)("")` is similar to `selfdestruct()` in that it can cause the contract to lose control of its funds, which meets vul level [M] for Unprotected SELFDESTRUCT Instruction.
+
+#[M]#Reentrancy Attacks
+Location: contract TrustlessOTC - function take - o.tokenFrom.call.value(1)("");
+Analysis:
+1. The `take` function contains an external call to `o.tokenFrom.call.value(1)("")`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `take` function modifies the state variable `o.active` after the external call, and does not use a reentrant lock, which meets vul level [S] for Reentrancy Attacks.
+3. The `take` function can be called by any user who is the optional taker or if the optional taker is not set, which meets vul level [M] for Reentrancy Attacks.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function initiateTrade - IERC20(_tokenFrom).safeTransferFrom(msg.sender, address(this), _amountFrom);
+Analysis:
+1. The `initiateTrade` function contains an external call to `IERC20(_tokenFrom).safeTransferFrom(msg.sender, address(this), _amountFrom)`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransferFrom` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function take - IERC20(o.tokenFrom).safeTransfer(msg.sender, o.amountFrom.sub(fee));
+Analysis:
+1. The `take` function contains an external call to `IERC20(o.tokenFrom).safeTransfer(msg.sender, o.amountFrom.sub(fee))`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransfer` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function reclaimToken - _token.safeTransfer(owner(), excess);
+Analysis:
+1. The `reclaimToken` function contains an external call to `_token.safeTransfer(owner(), excess)`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransfer` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function claimFees - _token.safeTransfer(owner(), feesToClaim);
+Analysis:
+1. The `claimFees` function contains an external call to `_token.safeTransfer(owner(), feesToClaim)`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransfer` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[Q]#Gas Problem
+Location: contract TrustlessOTC - function getUserTrades - return tradeTracker[user];
+Analysis:
+1. The `getUserTrades` function returns an array of trade IDs, which can potentially be very large, which meets vul level [Q] for Gas Problem.
+2. The function does not have any upper limit on the number of elements in the array, which meets vul level [Q] for Gas Problem. 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: #[M]#Reentrancy Attacks
+Location: contract TrustlessOTC - function cancelTrade - o.tokenFrom.call.value(1)("");
+Analysis: 
+1. The `cancelTrade` function contains an external call to `o.tokenFrom.call.value(1)("")`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `cancelTrade` function modifies the state variable `o.active` after the external call, and does not use a reentrant lock, which meets vul level [S] for Reentrancy Attacks.
+3. The `cancelTrade` function can be called by any user who created a trade offer, which meets vul level [M] for Reentrancy Attacks.
+
+#[M]#Reentrancy Attacks
+Location: contract TrustlessOTC - function take - o.tokenFrom.call.value(1)("");
+Analysis: 
+1. The `take` function contains an external call to `o.tokenFrom.call.value(1)("")`, which meets vul level [Base] for Reentrancy Attacks.
+2. The `take` function modifies the state variable `o.active` after the external call, and does not use a reentrant lock, which meets vul level [S] for Reentrancy Attacks.
+3. The `take` function can be called by any user who is the optional taker or if the optional taker is not set, which meets vul level [M] for Reentrancy Attacks.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function initiateTrade - IERC20(_tokenFrom).safeTransferFrom(msg.sender, address(this), _amountFrom);
+Analysis: 
+1. The `initiateTrade` function contains an external call to `IERC20(_tokenFrom).safeTransferFrom(msg.sender, address(this), _amountFrom)`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransferFrom` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function take - IERC20(o.tokenFrom).safeTransfer(msg.sender, o.amountFrom.sub(fee));
+Analysis: 
+1. The `take` function contains an external call to `IERC20(o.tokenFrom).safeTransfer(msg.sender, o.amountFrom.sub(fee))`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransfer` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function reclaimToken - _token.safeTransfer(owner(), excess);
+Analysis: 
+1. The `reclaimToken` function contains an external call to `_token.safeTransfer(owner(), excess)`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransfer` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[S]#Exception Handling
+Location: contract TrustlessOTC - function claimFees - _token.safeTransfer(owner(), feesToClaim);
+Analysis: 
+1. The `claimFees` function contains an external call to `_token.safeTransfer(owner(), feesToClaim)`, which meets vul level [Base] for Exception Handling.
+2. The `safeTransfer` function is not inside a require or assert statement, which meets vul level [S] for Exception Handling.
+
+#[Q]#Gas Problem
+Location: contract TrustlessOTC - function getUserTrades - return tradeTracker[user];
+Analysis: 
+1. The `getUserTrades` function returns an array of trade IDs, which can potentially be very large, which meets vul level [Q] for Gas Problem.
+2. The function does not have any upper limit on the number of elements in the array, which meets vul level [Q] for Gas Problem.[39m
+
+['#[M]', '#Reentrancy Attacks', '#[M]', '#Reentrancy Attacks', '#[S]', '#Exception Handling', '#[S]', '#Exception Handling', '#[S]', '#Exception Handling', '#[S]', '#Exception Handling', '#[Q]', '#Gas Problem']
+[31mLLM Response: ['Exception Handling', 'Reentrancy Attacks', '[Q]', '[M]', '[S]', 'Gas Problem'][39m
+

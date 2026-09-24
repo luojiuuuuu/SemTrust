@@ -1,0 +1,10 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Reentrancy**:  In the `WithdrawToHolder` function, there is a call to `_addr.call.value(_wei)` without checking the return value. This can lead to reentrancy attacks. 
+2. **Unchecked Return Values**:  In the `WithdrawToHolder` function, the return value of `_addr.call.value(_wei)` is not checked. This can lead to unexpected behavior if the call fails. 
+3. **Use of `msg.sender` in the `Token` contract**:  The `Token` contract has an `owner` variable that is set to `msg.sender` in its constructor. This means that the owner of the `Token` contract is the same as the owner of the `TokenBank` contract. This can lead to unintended consequences if the `TokenBank` contract is transferred to a different owner. 
+4. **Lack of Access Control**:  The `TokenBank` contract allows anyone to call the `Deposit` function, which can lead to unauthorized deposits. 
+5. **Use of `sha3` for Encoding**:  The `WithdrawToken` function in the `Token` contract uses `sha3` to encode the function signature. This is not necessary and can lead to errors if the function signature changes. 
+6. **Missing State Variable Initialization**:  The `TokenBank` contract does not initialize the `Holders` mapping in its constructor. This can lead to unexpected behavior if the contract is deployed without calling the `initTokenBank` function. 
+7. **Use of `this.balance` in the `Bal` function**:  The `Bal` function in the `TokenBank` contract returns `this.balance`, which is the balance of the contract. This is not necessary and can be replaced with `address(this).balance`. 
+8. **Missing `onlyOwner` modifier in the `initTokenBank` function**:  The `initTokenBank` function in the `TokenBank` contract does not have the `onlyOwner` modifier, which means that anyone can call the function. This can lead to unintended consequences if the function is called by an unauthorized party. 
+9. **Use of `msg.value` in the `Deposit` function**:  The `Deposit` function in the `TokenBank` contract

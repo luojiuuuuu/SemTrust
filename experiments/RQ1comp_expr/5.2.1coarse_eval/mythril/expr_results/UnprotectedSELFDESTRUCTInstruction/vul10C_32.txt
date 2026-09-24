@@ -1,0 +1,26 @@
+==== Unprotected Selfdestruct ====
+SWC ID: 106
+Severity: High
+Contract: SuicideEasily
+Function name: suicideSelf(address)
+PC address: 408
+Estimated Gas Usage: 232 - 327
+Any sender can cause the contract to self-destruct.
+Any sender can trigger execution of the SELFDESTRUCT instruction to destroy this contract account and withdraw its balance to an arbitrary address. Review the transaction trace generated for this issue and make sure that appropriate security controls are in place to prevent unrestricted access.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/UnprotectedSELFDESTRUCTInstruction/vul10C_32.sol:25
+
+selfdestruct(_Beneficiary)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x3df97f7f4218c0000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x1
+Caller: [ATTACKER], function: suicideSelf(address), txdata: 0x6a94ee7bdededededededededededededeadbeefdeadbeefdeadbeefdeadbeefdeadbeef, value: 0x0
+
+

@@ -1,0 +1,976 @@
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 1641
+Estimated Gas Usage: 21434 - 304699
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:790
+
+presale.contributionToken()
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x3fffffffffffffffe, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080020140804004040102020820040440800200010000000000000000000000008004020400102040080802048002100480104020000000000000000000000000204008400102021002088002044020080180010100000000000000000000000002, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404048001400201040120024040800840014001024008014020401004802040200410, value: 0x2
+Caller: [ATTACKER], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888880108104080802004408080048008401010401001408001044020011020012002, value: 0x1
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 1863
+Estimated Gas Usage: 21434 - 304699
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:793
+
+uniswapFactory.getExchange(address(contributionToken))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x80022, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001010104010101010102010101010101010401010000000000000000000000000101010101012001010101010180010101010101000000000000000000000000010101010101010101010101010101010101010100000000000000000000000040, decoded_data: , value: 0x0
+Caller: [ATTACKER], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080800101080120010101014001010801400101101008100140080101044001010101, value: 0x1
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 1863
+Estimated Gas Usage: 21434 - 304699
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:793
+
+uniswapFactory.getExchange(address(contributionToken))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x3fffffffffffffffe, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040081008020401020420004004080101202020040000000000000000000000000201400840401001804010000804081010100802000000000000000000000000040440010440010801804040010220800440022000000000000000000000000001, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001010208010401001200210101008400410100802200102042001100204100480, value: 0x2
+Caller: [ATTACKER], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010108020028001400401010804200801200202800810108040804040040201400820, value: 0x1
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 2292
+Estimated Gas Usage: 21434 - 304699
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:798
+
+uniswapExchange.ethToTokenSwapInput.value(msg.value)(_minTokens, _deadline)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008010101010001000101010101010001010100010000000000000000000000008001010101010101080101010101000101400101000000000000000000000000010108010101010101010101010101010100040100000000000000000000000001, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080801001010110010101012080800801012001010101020101011001010801010101, value: 0x1
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 2292
+Estimated Gas Usage: 21434 - 304699
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:798
+
+uniswapExchange.ethToTokenSwapInput.value(msg.value)(_minTokens, _deadline)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001010101010101010101010101010101010101040000000000000000000000000801010101010101010101010101010201010101000000000000000000000000010101010101010101010101400101010180010100000000000000000000000001, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool), txdata: 0xf7bc0d65040404040404040404040404010108010101010101018001010101010102010101010101011080010101010201010101010101010101010101080101010101010404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040101010101010101010101010101010101010101010101010101010101010101, value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010100101010101010101010401010101040101082001200101010101010101010108, value: 0x1
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 2292
+Estimated Gas Usage: 21434 - 304699
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:798
+
+uniswapExchange.ethToTokenSwapInput.value(msg.value)(_minTokens, _deadline)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x10002000000000000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x1ffffffffffffffff, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008014000080280804000020420800101010802800000000000000000000000000220080010004008802002001004010880044010000000000000000000000000000104020480400204020102101008202040081000000000000000000000000010, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080800108080140804010401002011001012002042004100208010410014010000002, value: 0x1
+Caller: [ATTACKER], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808088010801040010480011020400810012008020004010220800404021080204004, value: 0x1
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: CourtPresaleActivate
+Function name: refundToken(address,address,uint256)
+PC address: 4185
+Estimated Gas Usage: 4299 - 75831
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:772
+
+_token.balanceOf(address(this))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x3ffffffff, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef00000000000000000000000008008004014040020208040101002020200210100000000000000000000000000404084020400810804080101002080080201001000000000000000000000000084004040440082008011002040110040280802000000000000000000000000040, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008004040102020240800402024001012004404020800810808000808002000004, value: 0x1
+Caller: [ATTACKER], function: refundToken(address,address,uint256), txdata: 0x932fec40737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373731020102020040210020110200420010880080104404001040840080101010401, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool)
+PC address: 6830
+Estimated Gas Usage: 24290 - 379135
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:723
+
+uniswapFactory
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 010101010101010101010101010101010101010101010101010101010101010101010101010101010101010100010101010101010101010401100801010001010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool), txdata: 0xf7bc0d65010101010101010101010101deadbeefdeadbeefdeadbeefdeadbeefdeadbeef01010101010101011001010101010140010101014001010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101, value: 0x0
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: CourtPresaleActivate
+Function name: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool)
+PC address: 7752
+Estimated Gas Usage: 24290 - 379135
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:730
+
+uniswapExchange.tokenToTokenSwapInput(_amount, _minTokens, _minEth, _deadline, contributionTokenAddress)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010108200101010101010101010201010101010101010101010101010101010101010101012001040101010101010101080101080101010101010101010101010101, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool), txdata: 0xf7bc0d65010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101100110010101010101040101208008011040080101010101012001, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool)
+PC address: 7752
+Estimated Gas Usage: 24290 - 379135
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:730
+
+uniswapExchange.tokenToTokenSwapInput(_amount, _minTokens, _minEth, _deadline, contributionTokenAddress)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 010101010101010101010101010101010101010101010101010101010101010101010101010101010101010100010101010101010101010401100801010001010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool), txdata: 0xf7bc0d65010101010101010101010101deadbeefdeadbeefdeadbeefdeadbeefdeadbeef01010101010101011001010101010140010101014001010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 7883
+Estimated Gas Usage: 21434 - 304699
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:810
+
+presale
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010102011000800802000101010100200001010000000000000000000000000101000101010104010801014080010101010101000000000000000000000000010001010102012001010101010101040101010100000000000000000000000040, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404002014001010101018001100101100102010101012010012001010101010120, value: 0x1
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool)
+PC address: 7883
+Estimated Gas Usage: 24290 - 379135
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:810
+
+presale
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010104010101010101010101010101010101010101010101010801010120010101010201010101010101010101010101010101010101080120010101010101080401010101010101010101010101010101, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool), txdata: 0xf7bc0d65010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101018001012001100101104040010101040101010101010101080101018001200101, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8178
+Estimated Gas Usage: 21434 - 304699
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:813
+
+presale
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x40000000000000000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040100010001010801010101010201010101010000000000000000000000000101010101200101010101100101010101010101000000000000000000000000010101010101010201010101000101010101010100000000000000000000000001, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020101010140010101011001080108081001040120010801010101040101080101, value: 0x1
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool)
+PC address: 8178
+Estimated Gas Usage: 24290 - 379135
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:813
+
+presale
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010801010101010101010101100101010101010201010101010101010101010101, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool), txdata: 0xf7bc0d65010101010101010101010101000000000000000000000000000000000000000001010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010201018001041001400101800101014001010101040101800101012020010101, value: 0x0
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8344
+Estimated Gas Usage: 21434 - 304699
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:813
+
+presale.contribute(address(this), _amount)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001010101000100010101010101010001000101010000000000000000000000000101010101010101010101010100010101010101000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef00000000000000000000000001, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040101010101010101010120010101010101010101010101010101010101010101, value: 0x1
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8344
+Estimated Gas Usage: 21434 - 304699
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:813
+
+presale.contribute(address(this), _amount)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x40000000000000000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040100010001010801010101010201010101010000000000000000000000000101010101200101010101100101010101010101000000000000000000000000010101010101010201010101000101010101010100000000000000000000000001, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020101010140010101011001080108081001040120010801010101040101080101, value: 0x1
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8344
+Estimated Gas Usage: 21434 - 304699
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:813
+
+presale.contribute(address(this), _amount)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x3ffffffffffffffff, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001402080800200802000080804208001000880100000000000000000000000008080400208040220020401040110010120082080000000000000000000000000402040020040010420028002200002080840010100000000000000000000000010, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040402001401008008020010410200401011010002080100401080010401080202008, value: 0x1
+Caller: [ATTACKER], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010100101018020042040400002800280010801804001020240020401048040018002, value: 0x1
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8373
+Estimated Gas Usage: 21434 - 304699
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:814
+
+presale
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001020002020180010101000101010101010101000000000000000000000000000101010101010101042001010001010401010101000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef00000000000000000000000001, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040101010101010101010101010101010101010101010101010101010101010101, value: 0x1
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8485
+Estimated Gas Usage: 21434 - 304699
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:814
+
+presale.contributionToTokens(_amount)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x1ffffffffffffffff, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040081008400180400204802040102040040080020000000000000000000000008010102020041008014001800410201008088002000000000000000000000000100101808002084020041002400108200280800000000000000000000000000040, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010100208041080800420011040081001102001100810088040402004008001010102, value: 0x1
+Caller: [ATTACKER], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040400840020210008004010440100020202002100110408040042080400801202004, value: 0x1
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8549
+Estimated Gas Usage: 21434 - 304699
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:817
+
+bondedToken
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001020002020180010101000101010101010101000000000000000000000000000101010101010101042001010001010401010101000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef00000000000000000000000001, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040101010101010101010101010101010101010101010101010101010101010101, value: 0x1
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8611
+Estimated Gas Usage: 21434 - 304699
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:817
+
+registry
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001020002020180010101000101010101010101000000000000000000000000000101010101010101042001010001010401010101000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef00000000000000000000000001, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040101010101010101010101010101010101010101010101010101010101010101, value: 0x1
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8749
+Estimated Gas Usage: 21434 - 304699
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:817
+
+bondedToken.approve(address(registry), bondedTokensObtained)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef0000000000000000000000000101010220010180010401010001010000010101000000000000000000000000010101010101010101010101010101080101010100000000000000000000000080, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080800101010101010101010101010101010101010101010101010101010101010101, value: 0x1
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8749
+Estimated Gas Usage: 21434 - 304699
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:817
+
+bondedToken.approve(address(registry), bondedTokensObtained)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001020002020180010101000101010101010101000000000000000000000000000101010101010101042001010001010401010101000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef00000000000000000000000001, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040101010101010101010101010101010101010101010101010101010101010101, value: 0x1
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8749
+Estimated Gas Usage: 21434 - 304699
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:817
+
+bondedToken.approve(address(registry), bondedTokensObtained)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x43fffffffffffffff, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040201000200280021000100001100210080210020000000000000000000000008040021010014001000110002040022000080202000000000000000000000000088040404080404010080180010404040108020800000000000000000000000010, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020810080408080204200010808002402002400404012040104001022020104001, value: 0x1
+Caller: [ATTACKER], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040402020012002808004201002040810044001040404100001208004020802040201, value: 0x1
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 8963
+Estimated Gas Usage: 21434 - 304699
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:822
+
+registry
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x1000000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef0000000000000000000000001000010101002001010100010000010101010108000000000000000000000000010401000101010102010201010108800101010100000000000000000000000001, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080800101010101010101010101010101010101010101010101011001010101010101, value: 0x1
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 9238
+Estimated Gas Usage: 21434 - 304699
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:822
+
+registry.stakeFor(_from, bondedTokensObtained, data)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x50200000042002000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000140040101020000000101010202010001010104000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef000000000000000000000000010101010401010101010102400101010101010100000000000000000000000001, decoded_data: , value: 0x0
+Caller: [ATTACKER], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040400101010101010101010101010101010101010101010101010101010101010101, value: 0x1
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 9238
+Estimated Gas Usage: 21434 - 304699
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:822
+
+registry.stakeFor(_from, bondedTokensObtained, data)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x1000000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef0000000000000000000000001000010101002001010100010000010101010108000000000000000000000000010401000101010102010201010108800101010100000000000000000000000001, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080800101010101010101010101010101010101010101010101011001010101010101, value: 0x1
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 9238
+Estimated Gas Usage: 21434 - 304699
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:822
+
+registry.stakeFor(_from, bondedTokensObtained, data)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x137ffffffffffffff, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002044004100202020810081020808010028080080000000000000000000000000404800208040204042020100408000080400101000000000000000000000000020480010408204001800008800210804002041000000000000000000000000020, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404002100002044010000401402002020104100800080000081001018080084004, value: 0x1
+Caller: [ATTACKER], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010100120402004042008208002040210020240024020012002021020100804202020, value: 0x1
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: CourtPresaleActivate
+Function name: refundToken(address,address,uint256)
+PC address: 10157
+Estimated Gas Usage: 4299 - 75831
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:129
+
+call(
+                gas,                  // forward all gas
+                _addr,                // address
+                0,                    // no value
+                add(_calldata, 0x20), // calldata start
+                mload(_calldata),     // calldata length
+                ptr,                  // write output over free memory
+                0x20                  // uint256 return
+            )
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 010101010101010101010101deadbeefdeadbeefdeadbeefdeadbeefdeadbeef01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101, decoded_data: , value: 0x0
+Caller: [ATTACKER], function: refundToken(address,address,uint256), txdata: 0x932fec40000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef0000000000000000000000000000000000000000000000000000000000000000d000000000000000000000000000000080000008008000020180808000800001, decoded_data: ('0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef', '0x0000000000000000000000000000000000000000', 94081072505319408781651425319558925130952003724927407556447001399253744484353), value: 0x0
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: CourtPresaleActivate
+Function name: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool)
+PC address: 10157
+Estimated Gas Usage: 24290 - 379135
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:129
+
+call(
+                gas,                  // forward all gas
+                _addr,                // address
+                0,                    // no value
+                add(_calldata, 0x20), // calldata start
+                mload(_calldata),     // calldata length
+                ptr,                  // write output over free memory
+                0x20                  // uint256 return
+            )
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101800101010101010101010110080101010101200101010101010101010101010101010101010101010101010101010101018001010101010101010101010101010101010101010101010101100101010101010101010101010101010101010102, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool), txdata: 0xf7bc0d65010101010101010101010101deadbeefdeadbeefdeadbeefdeadbeefdeadbeef01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010108010110800104018080010101014001010180010101010401010101, value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: CourtPresaleActivate
+Function name: refundToken(address,address,uint256)
+PC address: 10157
+Estimated Gas Usage: 4299 - 75831
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:129
+
+call(
+                gas,                  // forward all gas
+                _addr,                // address
+                0,                    // no value
+                add(_calldata, 0x20), // calldata start
+                mload(_calldata),     // calldata length
+                ptr,                  // write output over free memory
+                0x20                  // uint256 return
+            )
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 010101010101010101010101deadbeefdeadbeefdeadbeefdeadbeefdeadbeef01010101010101010101010104400140800101010210010101010101010104010101010101010101010101014001010001010101010101010102010102010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010180, decoded_data: , value: 0x0
+Caller: [ATTACKER], function: refundToken(address,address,uint256), txdata: 0x932fec40010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101011008010101010101010101010110108001010104010104018004010880808004, value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: CourtPresaleActivate
+Function name: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool)
+PC address: 10157
+Estimated Gas Usage: 24290 - 379135
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:129
+
+call(
+                gas,                  // forward all gas
+                _addr,                // address
+                0,                    // no value
+                add(_calldata, 0x20), // calldata start
+                mload(_calldata),     // calldata length
+                ptr,                  // write output over free memory
+                0x20                  // uint256 return
+            )
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010820010101010001010101010180010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010110010110010101010101010101010401010101010101010101010101, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool), txdata: 0xf7bc0d65010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101014010101001010101010101010101010101010801014010100140802001, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 10157
+Estimated Gas Usage: 21434 - 304699
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:129
+
+call(
+                gas,                  // forward all gas
+                _addr,                // address
+                0,                    // no value
+                add(_calldata, 0x20), // calldata start
+                mload(_calldata),     // calldata length
+                ptr,                  // write output over free memory
+                0x20                  // uint256 return
+            )
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010102011000800802000101010100200001010000000000000000000000000101000101010104010801014080010101010101000000000000000000000000010001010102012001010101010101040101010100000000000000000000000040, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404002014001010101018001100101100102010101012010012001010101010120, value: 0x1
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: CourtPresaleActivate
+Function name: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool)
+PC address: 10157
+Estimated Gas Usage: 24290 - 379135
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:129
+
+call(
+                gas,                  // forward all gas
+                _addr,                // address
+                0,                    // no value
+                add(_calldata, 0x20), // calldata start
+                mload(_calldata),     // calldata length
+                ptr,                  // write output over free memory
+                0x20                  // uint256 return
+            )
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010104010101010101010101010101010101010101010101010801010120010101010201010101010101010101010101010101010101080120010101010101080401010101010101010101010101010101, decoded_data: , value: 0x0
+Caller: [CREATOR], function: contributeExternalToken(address,uint256,uint256,uint256,uint256,bool), txdata: 0xf7bc0d65010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101018001012001100101104040010101040101010101010101080101018001200101, value: 0x0
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: CourtPresaleActivate
+Function name: refundToken(address,address,uint256)
+PC address: 10157
+Estimated Gas Usage: 4299 - 75831
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:129
+
+call(
+                gas,                  // forward all gas
+                _addr,                // address
+                0,                    // no value
+                add(_calldata, 0x20), // calldata start
+                mload(_calldata),     // calldata length
+                ptr,                  // write output over free memory
+                0x20                  // uint256 return
+            )
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x1ffffffffffffffff, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef00000000000000000000000010104080800204018008402001020810402004040000000000000000000000000204802010100008101002400240100210080401000000000000000000000000044010080410020808402020204040800102041000000000000000000000000001, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000080840011080022002080400204004800408200408010008024001400420, value: 0x1
+Caller: [ATTACKER], function: refundToken(address,address,uint256), txdata: 0x932fec40737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373730202082040014010011001042008200102401004020220041010082004200802, value: 0x0
+
+==== Unprotected Ether Withdrawal ====
+SWC ID: 105
+Severity: High
+Contract: CourtPresaleActivate
+Function name: contributeEth(uint256,uint256,bool)
+PC address: 10157
+Estimated Gas Usage: 21434 - 304699
+Any sender can withdraw Ether from the contract account.
+Arbitrary senders other than the contract creator can profitably extract Ether from the contract account. Verify the business logic carefully and make sure that appropriate security controls are in place to prevent unexpected loss of funds.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ExceptionHandling/vul2B_137.sol:129
+
+call(
+                gas,                  // forward all gas
+                _addr,                // address
+                0,                    // no value
+                add(_calldata, 0x20), // calldata start
+                mload(_calldata),     // calldata length
+                ptr,                  // write output over free memory
+                0x20                  // uint256 return
+            )
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x5008000000149ffff, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020800804804080020480000480400804400404080000000000000000000000004020202020408020082080080204010201202040000000000000000000000000008004200020400008040808400410021004040100000000000000000000000008, decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040400202400208800140100801100408800402104020200801102002011008080102, value: 0x1
+Caller: [ATTACKER], function: contributeEth(uint256,uint256,bool), txdata: 0x7383e288101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101020080101402080010404408001011010200401042002808080082001800408, value: 0x1
+
+

@@ -1,0 +1,411 @@
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: ERC20Standard
+Function name: transfer(address,uint256)
+PC address: 2903
+Estimated Gas Usage: 354 - 449
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:72
+
+function transfer(address _recipient, uint _value) public onlyPayloadSize(2*32) {
+	    require(balances[msg.sender] >= _value && _value > 0);
+	    balances[msg.sender] = balances[msg.sender].sub(_value);
+	    balances[_recipient] = balances[_recipient].add(_value);
+	    emit Transfer(msg.sender, _recipient, _value);        
+        }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: transfer(address,uint256), txdata: 0xa9059cbb0000000000000000000000002010002000200000204001004000000208100480000000000000000000000000000000000000000000000000000000000000000000, decoded_data: ('0x2010002000200000204001004000000208100480', 0), value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: GozePayToken
+Function name: transfer(address,uint256)
+PC address: 3054
+Estimated Gas Usage: 332 - 427
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:72
+
+function transfer(address _recipient, uint _value) public onlyPayloadSize(2*32) {
+	    require(balances[msg.sender] >= _value && _value > 0);
+	    balances[msg.sender] = balances[msg.sender].sub(_value);
+	    balances[_recipient] = balances[_recipient].add(_value);
+	    emit Transfer(msg.sender, _recipient, _value);        
+        }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x1, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: transfer(address,uint256), txdata: 0xa9059cbb2f2f2f2f2f2f2f2f2f2f2f2f06422fe4af00af7eef182ffe2f8821fe2f48207e2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f, value: 0x0
+
+==== Unchecked return value from external call. ====
+SWC ID: 104
+Severity: Medium
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4293
+Estimated Gas Usage: 34009 - 201169
+The return value of a message call is not checked.
+External calls return a boolean value. If the callee halts with an exception, 'false' is returned and execution continues in the caller. The caller should check whether an exception happened and react accordingly to avoid unexpected behavior. For example it is often desirable to wrap external calls in require() so the transaction is reverted if the call fails.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:138
+
+admin.call.value(1)("")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x38a044650200e35, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4399
+Estimated Gas Usage: 34009 - 201169
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:139
+
+admin
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4487
+Estimated Gas Usage: 34009 - 201169
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:139
+
+balances[admin]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x3, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4510
+Estimated Gas Usage: 34009 - 201169
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:139
+
+admin
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x3, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4600
+Estimated Gas Usage: 34009 - 201169
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:139
+
+balances[admin] = balances[admin].sub(tokens.sub(tokens.div(10)))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x3, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4629
+Estimated Gas Usage: 34009 - 201169
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:140
+
+admin
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x3, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4761
+Estimated Gas Usage: 34009 - 201169
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:141
+
+totalSupply
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4780
+Estimated Gas Usage: 34009 - 201169
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:141
+
+totalSupply = totalSupply.add(tokens.div(10))
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4839
+Estimated Gas Usage: 34009 - 201169
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:145
+
+to.transfer(refund)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x40, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4839
+Estimated Gas Usage: 34009 - 201169
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:145
+
+to.transfer(refund)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x3, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4900
+Estimated Gas Usage: 34009 - 201169
+Read of persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:149
+
+admin
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4999
+Estimated Gas Usage: 29470 - 161404
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:149
+
+admin.transfer(address(this).balance)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2e0a0020800040000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x5af3107a4000
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Low
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4999
+Estimated Gas Usage: 34009 - 201169
+Write to persistent state following external call
+The contract account state is accessed after an external call to a fixed address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:149
+
+admin.transfer(address(this).balance)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: buyTokens(), txdata: 0xd0febe4c, value: 0x68155ff29875a4000
+
+==== Transaction Order Dependence ====
+SWC ID: 114
+Severity: Medium
+Contract: GozePayToken
+Function name: buyTokens()
+PC address: 4999
+Estimated Gas Usage: 29470 - 161404
+The value of the call is dependent on balance or storage write
+This can lead to race conditions. An attacker may be able to run a transaction after our transaction which can change the value of the call
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_14.sol:149
+
+admin.transfer(address(this).balance)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x222f0822216600da9, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x200001db8207d0008, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: buyTokens(), txdata: 0xd0febe4c, value: 0x5af3107a4000
+
+

@@ -1,0 +1,371 @@
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: ECTools
+Function name: isSignedBy(bytes32,string,address)
+PC address: 205
+Estimated Gas Usage: 1376 - 7063
+The arithmetic operator can overflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:85
+
+function isSignedBy(bytes32 _hashedMsg, string _sig, address _addr) public pure returns (bool) {
+        require(_addr != 0x0);
+
+        return _addr == recoverSigner(_hashedMsg, _sig);
+    }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: isSignedBy(bytes32,string,address), txdata: 0x1052506f0000000004000000000000000100400100000000000000000000002020200001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc00000000000000000000000001, value: 0x0
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: ECTools
+Function name: substring(string,uint256,uint256)
+PC address: 566
+Estimated Gas Usage: 1556 - 8934
+The arithmetic operator can overflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:161
+
+function substring(string _str, uint _startIndex, uint _endIndex) public pure returns (string) {
+        bytes memory strBytes = bytes(_str);
+        require(_startIndex <= _endIndex);
+        require(_startIndex >= 0);
+        require(_endIndex <= strBytes.length);
+
+        bytes memory result = new bytes(_endIndex - _startIndex);
+        for (uint i = _startIndex; i < _endIndex; i++) {
+            result[i - _startIndex] = strBytes[i];
+        }
+        return string(result);
+    }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x400031080, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x40, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: substring(string,uint256,uint256), txdata: 0x1dcd9b55fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd80fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe81, value: 0x0
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: ECTools
+Function name: parseInt16Char(string)
+PC address: 805
+Estimated Gas Usage: 844 - 4365
+The arithmetic operator can overflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:110
+
+function parseInt16Char(string _char) public pure returns (uint) {
+        bytes memory bresult = bytes(_char);
+        // bool decimals = false;
+        if ((bresult[0] >= 48) && (bresult[0] <= 57)) {
+            return uint(bresult[0]) - 48;
+        } else if ((bresult[0] >= 65) && (bresult[0] <= 70)) {
+            return uint(bresult[0]) - 55;
+        } else if ((bresult[0] >= 97) && (bresult[0] <= 102)) {
+            return uint(bresult[0]) - 87;
+        } else {
+            revert();
+        }
+    }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x1, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: parseInt16Char(string), txdata: 0x38b025b2ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdc, value: 0x0
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: ECTools
+Function name: toEthereumSignedMessage(string)
+PC address: 1070
+Estimated Gas Usage: 2658 - 12997
+The arithmetic operator can overflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:133
+
+function toEthereumSignedMessage(string _msg) public pure returns (bytes32) {
+        uint len = bytes(_msg).length;
+        require(len > 0);
+        bytes memory prefix = "\x19Ethereum Signed Message:\n";
+        return keccak256(abi.encodePacked(prefix, uintToString(len), _msg));
+    }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x40000000000000000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: toEthereumSignedMessage(string), txdata: 0xdae21454ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdc, value: 0x0
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: ECTools
+Function name: recoverSigner(bytes32,string)
+PC address: 1198
+Estimated Gas Usage: 1369 - 7056
+The arithmetic operator can overflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:56
+
+function recoverSigner(bytes32 _hashedMsg, string _sig) public pure returns (address) {
+        require(_hashedMsg != 0x00);
+
+        // need this for test RPC
+        bytes memory prefix = "\x19Ethereum Signed Message:\n32";
+        bytes32 prefixedHash = keccak256(abi.encodePacked(prefix, _hashedMsg));
+
+        if (bytes(_sig).length != 132) {
+            return 0x0;
+        }
+        bytes32 r;
+        bytes32 s;
+        uint8 v;
+        bytes memory sig = hexstrToBytes(substring(_sig, 2, 132));
+        assembly {
+            r := mload(add(sig, 32))
+            s := mload(add(sig, 64))
+            v := byte(0, mload(add(sig, 96)))
+        }
+        if (v < 27) {
+            v += 27;
+        }
+        if (v < 27 || v > 28) {
+            return 0x0;
+        }
+        return ecrecover(prefixedHash, v, r, s);
+    }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x1, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: recoverSigner(bytes32,string), txdata: 0xdca954190000000100000000000000000000000000000000000000000000000000000001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc, value: 0x0
+
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: ECTools
+Function name: parseInt16Char(string)
+PC address: 2330
+Estimated Gas Usage: 484 - 3259
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:110
+
+function parseInt16Char(string _char) public pure returns (uint) {
+        bytes memory bresult = bytes(_char);
+        // bool decimals = false;
+        if ((bresult[0] >= 48) && (bresult[0] <= 57)) {
+            return uint(bresult[0]) - 48;
+        } else if ((bresult[0] >= 65) && (bresult[0] <= 70)) {
+            return uint(bresult[0]) - 55;
+        } else if ((bresult[0] >= 97) && (bresult[0] <= 102)) {
+            return uint(bresult[0]) - 87;
+        } else {
+            revert();
+        }
+    }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x4ff80000080002000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: parseInt16Char(string), txdata: 0x38b025b2, value: 0x0
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: ECTools
+Function name: uintToString(uint256)
+PC address: 5035
+Estimated Gas Usage: 1624 - 5950
+The arithmetic operator can underflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:153
+
+i--
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: uintToString(uint256), txdata: 0xe93956790000000000000000000000000000000000000000000000000000000000000040, decoded_data: (64,), value: 0x0
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: LedgerChannel
+Function name: createChannel(bytes32,address,uint256,address,uint256[2])
+PC address: 12678
+Estimated Gas Usage: 56652 - 279483
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:400
+
+Channels[_lcID].token.transferFrom(msg.sender, this, _balances[1])
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x1, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createChannel(bytes32,address,uint256,address,uint256[2]), txdata: 0xaeba142c000000000000000000000000000000000000000000000000020000000000000000000000000000000000000001100180800101020020020400040420018020020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef000000000000000000000000000000000000000000000000000000000000000004, decoded_data: ('0000000000000000000000000000000000000000000000000200000000000000', '0x0110018080010102002002040004042001802002', 0, '0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef', [0, 1809251394333065553493296640760748560207343510400633813116524750123642650624]), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: LedgerChannel
+Function name: createChannel(bytes32,address,uint256,address,uint256[2])
+PC address: 12956
+Estimated Gas Usage: 42778 - 189441
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:401
+
+Channels[_lcID].erc20Balances[0] = _balances[1]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x10, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: createChannel(bytes32,address,uint256,address,uint256[2]), txdata: 0xaeba142c000000000000000000000040000000000000000000000000000000000000000000000000000000000000000080010802200480020108080201010101011008020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: LedgerChannel
+Function name: createChannel(bytes32,address,uint256,address,uint256[2])
+PC address: 12993
+Estimated Gas Usage: 42778 - 189441
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:404
+
+Channels[_lcID].sequence = 0
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x10, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: createChannel(bytes32,address,uint256,address,uint256[2]), txdata: 0xaeba142c000000000000000000000040000000000000000000000000000000000000000000000000000000000000000080010802200480020108080201010101011008020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: LedgerChannel
+Function name: createChannel(bytes32,address,uint256,address,uint256[2])
+PC address: 13028
+Estimated Gas Usage: 42778 - 189441
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:405
+
+Channels[_lcID].confirmTime = _confirmTime
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x10, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: createChannel(bytes32,address,uint256,address,uint256[2]), txdata: 0xaeba142c000000000000000000000040000000000000000000000000000000000000000000000000000000000000000080010802200480020108080201010101011008020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000deadbeefdeadbeefdeadbeefdeadbeefdeadbeef, value: 0x0
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: LedgerChannel
+Function name: createChannel(bytes32,address,uint256,address,uint256[2])
+PC address: 13032
+Estimated Gas Usage: 48002 - 214948
+The arithmetic operator can overflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5F_115.sol:408
+
+now + _confirmTime
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: createChannel(bytes32,address,uint256,address,uint256[2]), txdata: 0xaeba142c00000000000000000000000000000000000000000000008000000000000000000000000000000000000000000104010401010401014010028080010110000180a4182171241102a6c01838c1200004000a23a0200840000401702100000108040000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001, value: 0x10000000000000000
+
+

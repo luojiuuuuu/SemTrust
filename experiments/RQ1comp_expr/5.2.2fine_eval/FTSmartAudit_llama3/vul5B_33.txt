@@ -1,0 +1,11 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Reentrancy**:  The `addVideo` function calls `msg.sender.call.value(1)("");` which can lead to reentrancy attacks. This is because the contract sends Ether to the `msg.sender` before updating the `balances[msg.sender]` and `videos[_id]` mappings. An attacker can exploit this by creating a recursive call to the `addVideo` function, draining the contract's Ether. This can be mitigated by using the Checks-Effects-Interactions pattern.
+2. **Front-running**: The contract's `addVideo` and `donateVideo` functions are vulnerable to front-running attacks. An attacker can observe the contract's state before a transaction is mined and execute a similar transaction with a higher gas price, potentially draining the contract's Ether.
+3. **Integer Overflow/Underflow**: The contract's `changeAdd`, `changeFee`, and `changeBonus` functions do not check for integer overflow or underflow, which can lead to unexpected behavior or errors.
+4. **Unchecked Return Values**: The contract's `addVideo` and `donateVideo` functions do not check the return value of the `ERC20(token).transfer` calls, which can lead to errors if the token transfer fails.
+5. **Use of `msg.sender`**: The contract's `addVideo` and `donateVideo` functions use `msg.sender` to update the contract's state. This can lead to unexpected behavior if the contract is called by a contract rather than an EOA (Externally Owned Account).
+6. **Lack of Access Control**: The contract's `changeAdd`, `changeFee`, and `changeBonus` functions can be called by anyone, which can lead to unauthorized changes to the contract's parameters.
+7. **Use of `address payable`**: The contract uses `address payable` for the `owner` and `newOwner` variables, which can lead to unexpected behavior if the owner's address changes.
+8. **Lack of Event Emissions**: The contract does not emit events for changes to the `add`, `fee`, and `bonus` parameters, which can make it difficult to track changes to the contract's state.
+9. **Use of `uint256` for Ether Amounts**: The contract uses `uint256` to store Ether amounts, which can lead to precision loss if the amounts are very large.
+10. **Lack of Documentation**: The contract lacks documentation

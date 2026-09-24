@@ -1,0 +1,11 @@
+There are several vulnerabilities in the given Solidity code: 
+1. **Reentrancy**:  In the `WithdrawToHolder` function, there is a call to `_addr.call.value(_wei)` without checking the return value. This can lead to reentrancy attacks. An attacker can exploit this by creating a contract that calls back into `WithdrawToHolder` before the balance is updated, allowing them to withdraw more than their balance. 
+2. **Unchecked Return Values**:  In the `WithdrawToHolder` and `WithdrawToken` functions, there are calls to external contracts (`_addr.call.value(_wei)` and `token.call(bytes4(sha3("transfer(address,uint256)")),to,amount);`) without checking the return values. This can lead to unexpected behavior if the external call fails. 
+3. **Timestamp Manipulation**:  The `initTokenBank` function sets the owner to `msg.sender`, which can be manipulated by an attacker if they can control the timestamp of the transaction. This can lead to unexpected behavior. 
+4. **Integer Overflow/Underflow**:  The `Holders[msg.sender]+=msg.value;` line in the `Deposit` function can cause an integer overflow if the balance of the sender is very large. This can lead to unexpected behavior. 
+5. **Unchecked Low-Level Calls**:  The `WithdrawToHolder` and `WithdrawToken` functions make low-level calls to external contracts without checking the return values. This can lead to unexpected behavior if the external call fails. 
+6. **Reentrancy in Withdrawal Functions**:  The `WithdrawToHolder` and `WithdrawToken` functions can be reentrant, allowing an attacker to withdraw more than their balance. 
+7. **Lack of Access Control**:  The `initTokenBank` function sets the owner to `msg.sender`, which can be manipulated by an attacker if they can control the timestamp of the transaction. This can lead to unexpected behavior. 
+8. **Use of Deprecated Functions**:  The `sha3` function is used to generate a bytes4 value for the `WithdrawToken` function. This is deprecated in favor of `keccak256`. 
+9. **Use of `msg.sender` without Verification**:  The `owner` variable in the `Ownable` contract is set to `msg.sender` without verification. This can lead to unexpected behavior if an attacker can control the timestamp of the transaction. 
+10. **Lack of Proper Error Handling**:  The contract does

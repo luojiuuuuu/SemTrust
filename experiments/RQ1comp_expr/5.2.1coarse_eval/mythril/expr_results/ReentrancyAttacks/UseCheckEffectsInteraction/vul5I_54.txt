@@ -1,0 +1,807 @@
+==== Exception State ====
+SWC ID: 110
+Severity: Medium
+Contract: _50Win
+Function name: BetLUT(uint256)
+PC address: 1099
+Estimated Gas Usage: 1046 - 1141
+An assertion violation was triggered.
+It is possible to trigger an assertion violation. Note that Solidity assert() statements should only be used to check invariants. Review the transaction trace generated for this issue and either make sure your program logic is correct, or use require() instead of assert() if your goal is to constrain user inputs or enforce preconditions. Remember to validate inputs from both callers (for instance, via passed arguments) and callees (for instance, via return values).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:18
+
+address[] public BetLUT
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: BetLUT(uint256), txdata: 0x14f960676767676767676767676767676767676767676767676767676767676767676767, decoded_data: (46770922319386541680893378258411194152497287923768541553192671187510009227111,), value: 0x0
+
+==== Dependence on tx.origin ====
+SWC ID: 115
+Severity: Low
+Contract: _50Win
+Function name: setRefRate(uint256)
+PC address: 1237
+Estimated Gas Usage: 1121 - 1546
+Use of tx.origin as a part of authorization control.
+The tx.origin environment variable has been found to influence a control flow decision. Note that using tx.origin as a security control might cause a situation where a user inadvertently authorizes a smart contract to perform an action on their behalf. It is recommended to use msg.sender instead.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:97
+
+require(msg.sender==_chef, "!chef")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: setRefRate(uint256), txdata: 0x35b6bba3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3, decoded_data: (74016119786990352368792433554573054823854931374507497797770926248195451495331,), value: 0x0
+
+==== Dependence on tx.origin ====
+SWC ID: 115
+Severity: Low
+Contract: _50Win
+Function name: setTipRate(uint256)
+PC address: 1574
+Estimated Gas Usage: 1165 - 1590
+Use of tx.origin as a part of authorization control.
+The tx.origin environment variable has been found to influence a control flow decision. Note that using tx.origin as a security control might cause a situation where a user inadvertently authorizes a smart contract to perform an action on their behalf. It is recommended to use msg.sender instead.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:96
+
+require(msg.sender==_chef, "!chef")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: setTipRate(uint256), txdata: 0x5822198f1010101010101010101010108040800108100420800410022008400210000010, decoded_data: (7265385991361016183439748079616983332591659204102612140428792899333322178576,), value: 0x0
+
+==== Dependence on tx.origin ====
+SWC ID: 115
+Severity: Low
+Contract: _50Win
+Function name: setCancelRate(uint256)
+PC address: 1898
+Estimated Gas Usage: 1187 - 1612
+Use of tx.origin as a part of authorization control.
+The tx.origin environment variable has been found to influence a control flow decision. Note that using tx.origin as a security control might cause a situation where a user inadvertently authorizes a smart contract to perform an action on their behalf. It is recommended to use msg.sender instead.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:98
+
+require(msg.sender==_chef, "!chef")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: setCancelRate(uint256), txdata: 0x5c42e4af8080808080808080808080800001022010800280808080401000040804011004, decoded_data: (58123087930888129467517984631078375409959963796022931929695145266815875223556,), value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 2717
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:75
+
+Bets[msg.sender].betFor
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 2784
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:75
+
+Bets[msg.sender].value
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== Dependence on tx.origin ====
+SWC ID: 115
+Severity: Low
+Contract: _50Win
+Function name: takeBet(address)
+PC address: 2917
+Estimated Gas Usage: 288 - 383
+Use of tx.origin as a part of authorization control.
+The tx.origin environment variable has been found to influence a control flow decision. Note that using tx.origin as a security control might cause a situation where a user inadvertently authorizes a smart contract to perform an action on their behalf. It is recommended to use msg.sender instead.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:79
+
+require(tx.origin == msg.sender, "Humans only")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x800, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: takeBet(address), txdata: 0x932a2a6f2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a, value: 0x0
+
+==== Dependence on predictable environment variable ====
+SWC ID: 120
+Severity: Low
+Contract: _50Win
+Function name: takeBet(address)
+PC address: 3627
+Estimated Gas Usage: 6121 - 9801
+A control flow decision is made based on The block.number environment variable.
+The block.number environment variable is used to determine a control flow decision. Note that the values of variables like coinbase, gaslimit, block number and timestamp are predictable and can be manipulated by a malicious miner. Also keep in mind that attackers know hashes of earlier blocks. Don't use any of those environment variables as sources of randomness and be aware that use of these variables introduces a certain level of trust into miners.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:86
+
+if(winNum==bet.betFor) require(send(with, win, tips, bet.referrer), 'Reward failed');//creator win
+        else require(send(msg.sender, win, tips, bet.referrer), 'Reward failed')
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000088001804040010240010080800408200401, decoded_data: (0, '0x4000088001804040010240010080800408200401'), value: 0x1
+Caller: [SOMEGUY], function: takeBet(address), txdata: 0x932a2a6f6b6b6b6b6b6b6b6b6b6b6b6baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, value: 0x1
+
+==== Dependence on tx.origin ====
+SWC ID: 115
+Severity: Low
+Contract: _50Win
+Function name: createBet(uint256,address)
+PC address: 4353
+Estimated Gas Usage: 319 - 414
+Use of tx.origin as a part of authorization control.
+The tx.origin environment variable has been found to influence a control flow decision. Note that using tx.origin as a security control might cause a situation where a user inadvertently authorizes a smart contract to perform an action on their behalf. It is recommended to use msg.sender instead.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:64
+
+require(msg.sender != ref, "!self ref")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x100000, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x0, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0, '0x0000000000000000000000000000000000000000'), value: 0x1
+
+==== External Call To User-Supplied Address ====
+SWC ID: 107
+Severity: Low
+Contract: _50Win
+Function name: cancelBet()
+PC address: 5573
+Estimated Gas Usage: 57797 - 256305
+A call to a user-supplied address is executed.
+An external message call to an address specified by the caller is executed. Note that the callee account might contain arbitrary code and could re-enter any function within this contract. Reentering the contract in an intermediate state may lead to unexpected behaviour. Make sure that no state modifications are executed after this call and/or reentrancy guards are in place.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:36
+
+address(to).call{value : amt-tips}("")
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x1010002, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x1cf4e80a0010001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0, '0x0000000000000000000000000000000000000000'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6037
+Estimated Gas Usage: 57797 - 256305
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:52
+
+BetLUT.length
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x10ae742968a4524b, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x40000000000000000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0, '0x0000000000000000000000000000000000000000'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6074
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:53
+
+BetLUT[i]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6096
+Estimated Gas Usage: 57797 - 256305
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:53
+
+BetLUT[i]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x10ae742968a4524b, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x40000000000000000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, decoded_data: (0, '0x0000000000000000000000000000000000000000'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== Dependence on tx.origin ====
+SWC ID: 115
+Severity: Low
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6153
+Estimated Gas Usage: 7244 - 42520
+Use of tx.origin as a part of authorization control.
+The tx.origin environment variable has been found to influence a control flow decision. Note that using tx.origin as a security control might cause a situation where a user inadvertently authorizes a smart contract to perform an action on their behalf. It is recommended to use msg.sender instead.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:53
+
+if (BetLUT[i] == addr) {
+                delete Bets[addr];
+                BetLUT[i] = BetLUT[BetLUT.length - 1];
+                BetLUT.pop();
+                break;
+            }
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x20000000000030039, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0xa20b00008826000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000101200408202000800110020408100008200108, decoded_data: (0, '0x0101200408202000800110020408100008200108'), value: 0x1
+Caller: [CREATOR], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6229
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:54
+
+delete Bets[addr]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6256
+Estimated Gas Usage: 57858 - 256649
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:54
+
+delete Bets[addr]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6268
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:54
+
+delete Bets[addr]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6295
+Estimated Gas Usage: 57858 - 256649
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:54
+
+delete Bets[addr]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6303
+Estimated Gas Usage: 57858 - 256649
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:54
+
+delete Bets[addr]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6311
+Estimated Gas Usage: 57858 - 256649
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:54
+
+delete Bets[addr]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6319
+Estimated Gas Usage: 57858 - 256649
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:54
+
+delete Bets[addr]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6329
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:55
+
+BetLUT.length
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6334
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:55
+
+BetLUT[BetLUT.length - 1]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6356
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:55
+
+BetLUT[BetLUT.length - 1]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6390
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:55
+
+BetLUT[i]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6416
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:55
+
+BetLUT[i] = BetLUT[BetLUT.length - 1]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6469
+Estimated Gas Usage: 57858 - 256649
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:55
+
+BetLUT[i] = BetLUT[BetLUT.length - 1]
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6474
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:56
+
+BetLUT.pop()
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6505
+Estimated Gas Usage: 57858 - 256649
+Read of persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:56
+
+BetLUT.pop()
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6532
+Estimated Gas Usage: 57858 - 256649
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:56
+
+BetLUT.pop()
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+==== State access after external call ====
+SWC ID: 107
+Severity: Medium
+Contract: _50Win
+Function name: cancelBet()
+PC address: 6534
+Estimated Gas Usage: 57858 - 256649
+Write to persistent state following external call
+The contract account state is accessed after an external call to a user defined address. To prevent reentrancy issues, consider accessing the state only before the call, especially if the callee is untrusted. Alternatively, a reentrancy lock can be used to prevent untrusted callees from re-entering the contract in an intermediate state.
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5I_54.sol:56
+
+BetLUT.pop()
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x20100000000000001, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: createBet(uint256,address), txdata: 0xa21d6b2b00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000400, decoded_data: (1, '0x0000000000000000000000000000000000000400'), value: 0x1
+Caller: [ATTACKER], function: cancelBet(), txdata: 0x7b6d79f1, value: 0x0
+
+

@@ -1,0 +1,12 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Reentrancy**:  The `ifillArray` function is vulnerable to reentrancy attacks. It calls itself recursively when `listAddresses.length < 1500`, which can lead to a stack overflow if the condition is not met. This can be exploited by an attacker to drain the contract's funds. 
+2. **Unchecked Return Values**:  The `ifillArray` function does not check the return value of `listAddresses = new address[](0);`. This can lead to unexpected behavior if the allocation fails. 
+3. **Gas Limit**:  The `ifillArray` function can consume a significant amount of gas, especially when `listAddresses.length < 1500`. This can lead to a gas limit exceeded error, preventing the function from executing. 
+4. **Unbounded Loop**:  The `ifillArray` function contains an unbounded loop (`for(uint i=0;i<350;i++)`). This can lead to a stack overflow if the loop is executed too many times. 
+5. **Unnecessary State Changes**:  The `ifillArray` function modifies the `listAddresses` state variable unnecessarily. It resets the array to an empty array when `listAddresses.length >= 1500`, which can be avoided by simply not pushing new elements to the array. 
+6. **Lack of Access Control**:  The `ifillArray` function is publicly accessible, allowing any user to call it. This can lead to unintended consequences, such as a user calling the function repeatedly to drain the contract's funds. 
+7. **Use of `msg.sender`**:  The `ifillArray` function uses `msg.sender` to populate the `listAddresses` array. This can lead to unexpected behavior if the contract is called by an attacker. 
+
+It's recommended to refactor the `ifillArray` function to avoid these vulnerabilities. This can be achieved by using a more efficient data structure, adding access control, and ensuring that the function does not modify the state unnecessarily. Additionally, the use of `msg.sender` should be reviewed to ensure it is safe and intended.  Note: The `^0.4.25` version of Solidity is outdated and should not be used for new deployments. It's recommended to use a newer version of Solidity for new contracts. 
+References:
+* Reentrancy: https://blog.trailofbits.com/2016/08/31

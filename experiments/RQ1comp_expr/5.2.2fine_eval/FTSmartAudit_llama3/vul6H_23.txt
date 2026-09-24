@@ -1,0 +1,23 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Uninitialized Mapping**:  The mapping `n` is used in the `check` function without being initialized. This can lead to unexpected behavior and potential errors. In Solidity, uninitialized storage variables are set to their default value, which is 0 for uint. Therefore, the assertion `assert(n[a] == 0)` will always pass, even if `a` is not a key in the `n` mapping. This can lead to a false sense of security, as the contract may behave as intended but still be vulnerable to attacks.
+2. **Missing Initialization**: The constructor initializes `m[10]` but not `n`. This means that `n` is not initialized, and its default value is 0. If the contract is used in a scenario where `n` needs to be initialized, this can lead to unexpected behavior.
+3. **Unbounded Loop**: The `check` function does not have a loop bound, which can lead to an infinite loop if `a` is not a key in the `n` mapping. This can cause the contract to run out of gas and fail.
+4. **Reentrancy**: The `check` function uses the `assert` keyword, which can lead to reentrancy attacks. If the assertion fails, the contract will revert, but if the assertion is true, the contract will continue executing. This can lead to reentrancy if the contract is called recursively.
+5. **Lack of Access Control**: The `check` function is publicly accessible, which means that anyone can call it. This can lead to unauthorized access to the contract's state and potentially allow an attacker to manipulate the contract's behavior.
+
+To address these vulnerabilities, the contract should be modified to initialize `n` in the constructor, add bounds to the loop in the `check` function, and restrict access to the `check` function using access control mechanisms such as the `onlyOwner` modifier. Additionally, the use of `assert` should be avoided in favor of `require` for better error handling. ```solidity
+pragma solidity ^0.4.22;
+
+contract TwoMappings{
+
+    mapping(uint=>uint) m;
+    mapping(uint=>uint) n;
+
+    constructor(){
+        m[10] = 100;
+        n[10] = 100; // Initialize n
+    }
+
+    function check(uint a) public {
+        require(a > 0, "Invalid input");
+        require(n[a

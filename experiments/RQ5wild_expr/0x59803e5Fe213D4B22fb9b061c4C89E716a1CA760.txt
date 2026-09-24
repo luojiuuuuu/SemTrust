@@ -1,0 +1,5232 @@
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+// SPDX-License-Identifier: MIT
+
+pragma solidity 0.8.20;
+
+/**
+
+* @title IGovernable Interface
+
+* @notice This is an interface used by the AxelarGateway contract to manage governance and mint limiter roles.
+
+*/
+
+interface IGovernable {
+
+    error NotGovernance();
+
+    error NotMintLimiter();
+
+    error InvalidGovernance();
+
+    error InvalidMintLimiter();
+
+    event GovernanceTransferred(address indexed previousGovernance, address indexed newGovernance);
+
+    event MintLimiterTransferred(address indexed previousGovernance, address indexed newGovernance);
+
+    /**
+
+    * @notice Returns the governance address.
+
+    * @return address of the governance
+
+    */
+
+    function governance() external view returns (address);
+
+    /**
+
+    * @notice Returns the mint limiter address.
+
+    * @return address of the mint limiter
+
+    */
+
+    function mintLimiter() external view returns (address);
+
+    /**
+
+    * @notice Transfer the governance role to another address.
+
+    * @param newGovernance The new governance address
+
+    */
+
+    function transferGovernance(address newGovernance) external;
+
+    /**
+
+    * @notice Transfer the mint limiter role to another address.
+
+    * @param newGovernance The new mint limiter address
+
+    */
+
+    function transferMintLimiter(address newGovernance) external;
+
+}
+
+// General interface for upgradable contracts
+
+interface IContractIdentifier {
+
+    /**
+
+    * @notice Returns the contract ID. It can be used as a check during upgrades.
+
+    * @dev Meant to be overridden in derived contracts.
+
+    * @return bytes32 The contract ID
+
+    */
+
+    function contractId() external pure returns (bytes32);
+
+}
+
+interface IImplementation is IContractIdentifier {
+
+    error NotProxy();
+
+    function setup(bytes calldata data) external;
+
+}
+
+/**
+
+* @title IOwnable Interface
+
+* @notice IOwnable is an interface that abstracts the implementation of a
+
+* contract with ownership control features. It's commonly used in upgradable
+
+* contracts and includes the functionality to get current owner, transfer
+
+* ownership, and propose and accept ownership.
+
+*/
+
+interface IOwnable {
+
+    error NotOwner();
+
+    error InvalidOwner();
+
+    error InvalidOwnerAddress();
+
+    event OwnershipTransferStarted(address indexed newOwner);
+
+    event OwnershipTransferred(address indexed newOwner);
+
+    /**
+
+    * @notice Returns the current owner of the contract.
+
+    * @return address The address of the current owner
+
+    */
+
+    function owner() external view returns (address);
+
+    /**
+
+    * @notice Returns the address of the pending owner of the contract.
+
+    * @return address The address of the pending owner
+
+    */
+
+    function pendingOwner() external view returns (address);
+
+    /**
+
+    * @notice Transfers ownership of the contract to a new address
+
+    * @param newOwner The address to transfer ownership to
+
+    */
+
+    function transferOwnership(address newOwner) external;
+
+    /**
+
+    * @notice Proposes to transfer the contract's ownership to a new address.
+
+    * The new owner needs to accept the ownership explicitly.
+
+    * @param newOwner The address to transfer ownership to
+
+    */
+
+    function proposeOwnership(address newOwner) external;
+
+    /**
+
+    * @notice Transfers ownership to the pending owner.
+
+    * @dev Can only be called by the pending owner
+
+    */
+
+    function acceptOwnership() external;
+
+}
+
+// General interface for upgradable contracts
+
+interface IUpgradable is IOwnable, IImplementation {
+
+    error InvalidCodeHash();
+
+    error InvalidImplementation();
+
+    error SetupFailed();
+
+    event Upgraded(address indexed newImplementation);
+
+    function implementation() external view returns (address);
+
+    function upgrade(
+
+    address newImplementation,
+
+    bytes32 newImplementationCodeHash,
+
+    bytes calldata params
+
+    ) external;
+
+}
+
+/**
+
+* @title IAxelarGasService Interface
+
+* @notice This is an interface for the AxelarGasService contract which manages gas payments
+
+* and refunds for cross-chain communication on the Axelar network.
+
+* @dev This interface inherits IUpgradable
+
+*/
+
+interface IAxelarGasService is IUpgradable {
+
+    error NothingReceived();
+
+    error InvalidAddress();
+
+    error NotCollector();
+
+    error InvalidAmounts();
+
+    event GasPaidForContractCall(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event GasPaidForContractCallWithToken(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    string symbol,
+
+    uint256 amount,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeGasPaidForContractCall(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeGasPaidForContractCallWithToken(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    string symbol,
+
+    uint256 amount,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event GasPaidForExpressCall(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event GasPaidForExpressCallWithToken(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    string symbol,
+
+    uint256 amount,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeGasPaidForExpressCall(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeGasPaidForExpressCallWithToken(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    string symbol,
+
+    uint256 amount,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event GasAdded(
+
+    bytes32 indexed txHash,
+
+    uint256 indexed logIndex,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeGasAdded(bytes32 indexed txHash, uint256 indexed logIndex, uint256 gasFeeAmount, address refundAddress);
+
+    event ExpressGasAdded(
+
+    bytes32 indexed txHash,
+
+    uint256 indexed logIndex,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeExpressGasAdded(
+
+    bytes32 indexed txHash,
+
+    uint256 indexed logIndex,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event Refunded(
+
+    bytes32 indexed txHash,
+
+    uint256 indexed logIndex,
+
+    address payable receiver,
+
+    address token,
+
+    uint256 amount
+
+    );
+
+    /**
+
+    * @notice Pay for gas using ERC20 tokens for a contract call on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call
+
+    * @param gasToken The address of the ERC20 token used to pay for gas
+
+    * @param gasFeeAmount The amount of tokens to pay for gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payGasForContractCall(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Pay for gas using ERC20 tokens for a contract call with tokens on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call with tokens will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call with tokens
+
+    * @param symbol The symbol of the token to be sent with the call
+
+    * @param amount The amount of tokens to be sent with the call
+
+    * @param gasToken The address of the ERC20 token used to pay for gas
+
+    * @param gasFeeAmount The amount of tokens to pay for gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payGasForContractCallWithToken(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    string calldata symbol,
+
+    uint256 amount,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Pay for gas using native currency for a contract call on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payNativeGasForContractCall(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Pay for gas using native currency for a contract call with tokens on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call with tokens will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call with tokens
+
+    * @param symbol The symbol of the token to be sent with the call
+
+    * @param amount The amount of tokens to be sent with the call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payNativeGasForContractCallWithToken(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    string calldata symbol,
+
+    uint256 amount,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Pay for gas using ERC20 tokens for an express contract call on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to express execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call
+
+    * @param gasToken The address of the ERC20 token used to pay for gas
+
+    * @param gasFeeAmount The amount of tokens to pay for gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payGasForExpressCall(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Pay for gas using ERC20 tokens for an express contract call with tokens on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to express execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call with tokens will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call with tokens
+
+    * @param symbol The symbol of the token to be sent with the call
+
+    * @param amount The amount of tokens to be sent with the call
+
+    * @param gasToken The address of the ERC20 token used to pay for gas
+
+    * @param gasFeeAmount The amount of tokens to pay for gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payGasForExpressCallWithToken(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    string calldata symbol,
+
+    uint256 amount,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Pay for gas using native currency for an express contract call on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to express execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payNativeGasForExpressCall(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Pay for gas using native currency for an express contract call with tokens on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to express execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call with tokens will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call with tokens
+
+    * @param symbol The symbol of the token to be sent with the call
+
+    * @param amount The amount of tokens to be sent with the call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payNativeGasForExpressCallWithToken(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    string calldata symbol,
+
+    uint256 amount,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Add additional gas payment using ERC20 tokens after initiating a cross-chain call.
+
+    * @dev This function can be called on the source chain after calling the gateway to execute a remote contract.
+
+    * @param txHash The transaction hash of the cross-chain call
+
+    * @param logIndex The log index for the cross-chain call
+
+    * @param gasToken The ERC20 token address used to add gas
+
+    * @param gasFeeAmount The amount of tokens to add as gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function addGas(
+
+    bytes32 txHash,
+
+    uint256 logIndex,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Add additional gas payment using native currency after initiating a cross-chain call.
+
+    * @dev This function can be called on the source chain after calling the gateway to execute a remote contract.
+
+    * @param txHash The transaction hash of the cross-chain call
+
+    * @param logIndex The log index for the cross-chain call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function addNativeGas(
+
+    bytes32 txHash,
+
+    uint256 logIndex,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Add additional gas payment using ERC20 tokens after initiating an express cross-chain call.
+
+    * @dev This function can be called on the source chain after calling the gateway to express execute a remote contract.
+
+    * @param txHash The transaction hash of the cross-chain call
+
+    * @param logIndex The log index for the cross-chain call
+
+    * @param gasToken The ERC20 token address used to add gas
+
+    * @param gasFeeAmount The amount of tokens to add as gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function addExpressGas(
+
+    bytes32 txHash,
+
+    uint256 logIndex,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Add additional gas payment using native currency after initiating an express cross-chain call.
+
+    * @dev This function can be called on the source chain after calling the gateway to express execute a remote contract.
+
+    * @param txHash The transaction hash of the cross-chain call
+
+    * @param logIndex The log index for the cross-chain call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function addNativeExpressGas(
+
+    bytes32 txHash,
+
+    uint256 logIndex,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Allows the gasCollector to collect accumulated fees from the contract.
+
+    * @dev Use address(0) as the token address for native currency.
+
+    * @param receiver The address to receive the collected fees
+
+    * @param tokens Array of token addresses to be collected
+
+    * @param amounts Array of amounts to be collected for each respective token address
+
+    */
+
+    function collectFees(
+
+    address payable receiver,
+
+    address[] calldata tokens,
+
+    uint256[] calldata amounts
+
+    ) external;
+
+    /**
+
+    * @notice Refunds gas payment to the receiver in relation to a specific cross-chain transaction.
+
+    * @dev Only callable by the gasCollector.
+
+    * @dev Use address(0) as the token address to refund native currency.
+
+    * @param txHash The transaction hash of the cross-chain call
+
+    * @param logIndex The log index for the cross-chain call
+
+    * @param receiver The address to receive the refund
+
+    * @param token The token address to be refunded
+
+    * @param amount The amount to refund
+
+    */
+
+    function refund(
+
+    bytes32 txHash,
+
+    uint256 logIndex,
+
+    address payable receiver,
+
+    address token,
+
+    uint256 amount
+
+    ) external;
+
+    /**
+
+    * @notice Returns the address of the designated gas collector.
+
+    * @return address of the gas collector
+
+    */
+
+    function gasCollector() external returns (address);
+
+}
+
+interface IAxelarExecutable {
+
+    error InvalidAddress();
+
+    error NotApprovedByGateway();
+
+    function gateway() external view returns (IAxelarGateway);
+
+    function execute(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload
+
+    ) external;
+
+    function executeWithToken(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload,
+
+    string calldata tokenSymbol,
+
+    uint256 amount
+
+    ) external;
+
+}
+
+interface IAxelarGateway is IImplementation, IGovernable {
+
+    /**********\
+
+    |* Errors *|
+
+    \**********/
+
+    error NotSelf();
+
+    error InvalidCodeHash();
+
+    error SetupFailed();
+
+    error InvalidAuthModule();
+
+    error InvalidTokenDeployer();
+
+    error InvalidAmount();
+
+    error InvalidChainId();
+
+    error InvalidCommands();
+
+    error TokenDoesNotExist(string symbol);
+
+    error TokenAlreadyExists(string symbol);
+
+    error TokenDeployFailed(string symbol);
+
+    error TokenContractDoesNotExist(address token);
+
+    error BurnFailed(string symbol);
+
+    error MintFailed(string symbol);
+
+    error InvalidSetMintLimitsParams();
+
+    error ExceedMintLimit(string symbol);
+
+    /**********\
+
+    |* Events *|
+
+    \**********/
+
+    event TokenSent(
+
+    address indexed sender,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    string symbol,
+
+    uint256 amount
+
+    );
+
+    event ContractCall(
+
+    address indexed sender,
+
+    string destinationChain,
+
+    string destinationContractAddress,
+
+    bytes32 indexed payloadHash,
+
+    bytes payload
+
+    );
+
+    event ContractCallWithToken(
+
+    address indexed sender,
+
+    string destinationChain,
+
+    string destinationContractAddress,
+
+    bytes32 indexed payloadHash,
+
+    bytes payload,
+
+    string symbol,
+
+    uint256 amount
+
+    );
+
+    event Executed(bytes32 indexed commandId);
+
+    event TokenDeployed(string symbol, address tokenAddresses);
+
+    event ContractCallApproved(
+
+    bytes32 indexed commandId,
+
+    string sourceChain,
+
+    string sourceAddress,
+
+    address indexed contractAddress,
+
+    bytes32 indexed payloadHash,
+
+    bytes32 sourceTxHash,
+
+    uint256 sourceEventIndex
+
+    );
+
+    event ContractCallApprovedWithMint(
+
+    bytes32 indexed commandId,
+
+    string sourceChain,
+
+    string sourceAddress,
+
+    address indexed contractAddress,
+
+    bytes32 indexed payloadHash,
+
+    string symbol,
+
+    uint256 amount,
+
+    bytes32 sourceTxHash,
+
+    uint256 sourceEventIndex
+
+    );
+
+    event ContractCallExecuted(bytes32 indexed commandId);
+
+    event TokenMintLimitUpdated(string symbol, uint256 limit);
+
+    event OperatorshipTransferred(bytes newOperatorsData);
+
+    event Upgraded(address indexed implementation);
+
+    /********************\
+
+    |* Public Functions *|
+
+    \********************/
+
+    function sendToken(
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    string calldata symbol,
+
+    uint256 amount
+
+    ) external;
+
+    function callContract(
+
+    string calldata destinationChain,
+
+    string calldata contractAddress,
+
+    bytes calldata payload
+
+    ) external;
+
+    function callContractWithToken(
+
+    string calldata destinationChain,
+
+    string calldata contractAddress,
+
+    bytes calldata payload,
+
+    string calldata symbol,
+
+    uint256 amount
+
+    ) external;
+
+    function isContractCallApproved(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    address contractAddress,
+
+    bytes32 payloadHash
+
+    ) external view returns (bool);
+
+    function isContractCallAndMintApproved(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    address contractAddress,
+
+    bytes32 payloadHash,
+
+    string calldata symbol,
+
+    uint256 amount
+
+    ) external view returns (bool);
+
+    function validateContractCall(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes32 payloadHash
+
+    ) external returns (bool);
+
+    function validateContractCallAndMint(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes32 payloadHash,
+
+    string calldata symbol,
+
+    uint256 amount
+
+    ) external returns (bool);
+
+    /***********\
+
+    |* Getters *|
+
+    \***********/
+
+    function authModule() external view returns (address);
+
+    function tokenDeployer() external view returns (address);
+
+    function tokenMintLimit(string memory symbol) external view returns (uint256);
+
+    function tokenMintAmount(string memory symbol) external view returns (uint256);
+
+    function allTokensFrozen() external view returns (bool);
+
+    function implementation() external view returns (address);
+
+    function tokenAddresses(string memory symbol) external view returns (address);
+
+    function tokenFrozen(string memory symbol) external view returns (bool);
+
+    function isCommandExecuted(bytes32 commandId) external view returns (bool);
+
+    /************************\
+
+    |* Governance Functions *|
+
+    \************************/
+
+    function setTokenMintLimits(string[] calldata symbols, uint256[] calldata limits) external;
+
+    function upgrade(
+
+    address newImplementation,
+
+    bytes32 newImplementationCodeHash,
+
+    bytes calldata setupParams
+
+    ) external;
+
+    /**********************\
+
+    |* External Functions *|
+
+    \**********************/
+
+    function execute(bytes calldata input) external;
+
+}
+
+contract AxelarExecutable is IAxelarExecutable {
+
+    IAxelarGateway public immutable gateway;
+
+    constructor(address gateway_) {
+
+        if (gateway_ == address(0)) revert InvalidAddress();
+
+        gateway = IAxelarGateway(gateway_);
+
+    }
+
+    function execute(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload
+
+    ) external {
+
+        bytes32 payloadHash = keccak256(payload);
+
+        if (!gateway.validateContractCall(commandId, sourceChain, sourceAddress, payloadHash))
+
+        revert NotApprovedByGateway();
+
+        _execute(sourceChain, sourceAddress, payload);
+
+    }
+
+    function executeWithToken(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload,
+
+    string calldata tokenSymbol,
+
+    uint256 amount
+
+    ) external {
+
+        bytes32 payloadHash = keccak256(payload);
+
+        if (
+
+        !gateway.validateContractCallAndMint(
+
+        commandId,
+
+        sourceChain,
+
+        sourceAddress,
+
+        payloadHash,
+
+        tokenSymbol,
+
+        amount
+
+        )
+
+        ) revert NotApprovedByGateway();
+
+        _executeWithToken(sourceChain, sourceAddress, payload, tokenSymbol, amount);
+
+    }
+
+    function _execute(
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload
+
+    ) internal virtual {}
+
+    function _executeWithToken(
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload,
+
+    string calldata tokenSymbol,
+
+    uint256 amount
+
+    ) internal virtual {}
+
+}
+
+/**
+
+* @title Owner
+
+* @dev Set & change owner
+
+*/
+
+contract Ownable {
+
+    address private owner;
+
+    // event for EVM logging
+
+    event OwnerSet(address indexed oldOwner, address indexed newOwner);
+
+    // modifier to check if caller is owner
+
+    /**
+
+    * @dev Set contract deployer as owner
+
+    */
+
+    constructor() {
+
+        owner = msg.sender; // 'msg.sender' is sender of current call, contract deployer for a constructor
+
+        emit OwnerSet(address(0), owner);
+
+    }
+
+    /**
+
+    * @dev Change owner
+
+    * @param newOwner address of new owner
+
+    */
+
+    function changeOwner(address newOwner)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+        // changes to the state and to Ether balances are reverted.
+
+        // This used to consume all gas in old EVM versions, but not anymore.
+
+        // It is often a good idea to use 'require' to check if functions are called correctly.
+
+        // As a second argument, you can also provide an explanation about what went wrong.
+
+        require(msg.sender == owner, "Caller is not owner");
+
+        emit OwnerSet(owner, newOwner);
+
+        owner = newOwner;
+    }
+
+    /**
+
+    * @dev Return owner address
+
+    * @return address of owner
+
+    */
+
+    function getOwner() external view returns (address) {
+
+        return owner;
+
+    }
+
+}
+
+interface IERC20 {
+
+    function totalSupply() external view returns (uint256);
+
+    function symbol() external view returns(string memory);
+
+    function name() external view returns(string memory);
+
+    /**
+
+    * @dev Returns the amount of tokens owned by `account`.
+
+    */
+
+    function balanceOf(address account) external view returns (uint256);
+
+    /**
+
+    * @dev Returns the number of decimal places
+
+    */
+
+    function decimals() external view returns (uint8);
+
+    /**
+
+    * @dev Moves `amount` tokens from the caller's account to `recipient`.
+
+    *
+
+    * Returns a boolean value indicating whether the operation succeeded.
+
+    *
+
+    * Emits a {Transfer} event.
+
+    */
+
+    function transfer(address recipient, uint256 amount) external returns (bool);
+
+    /**
+
+    * @dev Returns the remaining number of tokens that `spender` will be
+
+    * allowed to spend on behalf of `owner` through {transferFrom}. This is
+
+    * zero by default.
+
+    *
+
+    * This value changes when {approve} or {transferFrom} are called.
+
+    */
+
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    /**
+
+    * @dev Sets `amount` as the allowance of `spender` over the caller's tokens.
+
+    *
+
+    * Returns a boolean value indicating whether the operation succeeded.
+
+    *
+
+    * IMPORTANT: Beware that changing an allowance with this method brings the risk
+
+    * that someone may use both the old and the new allowance by unfortunate
+
+    * transaction ordering. One possible solution to mitigate this race
+
+    * condition is to first reduce the spender's allowance to 0 and set the
+
+    * desired value afterwards:
+
+    * https://github.com/ethereum/EIPs/issues/20#issuecomment-263524729
+
+    *
+
+    * Emits an {Approval} event.
+
+    */
+
+    function approve(address spender, uint256 amount) external returns (bool);
+
+    /**
+
+    * @dev Moves `amount` tokens from `sender` to `recipient` using the
+
+    * allowance mechanism. `amount` is then deducted from the caller's
+
+    * allowance.
+
+    *
+
+    * Returns a boolean value indicating whether the operation succeeded.
+
+    *
+
+    * Emits a {Transfer} event.
+
+    */
+
+    function transferFrom(address sender, address recipient, uint256 amount) external returns (bool);
+
+    /**
+
+    * @dev Emitted when `value` tokens are moved from one account (`from`) to
+
+    * another (`to`).
+
+    *
+
+    * Note that `value` may be zero.
+
+    */
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    /**
+
+    * @dev Emitted when the allowance of a `spender` for an `owner` is set by
+
+    * a call to {approve}. `value` is the new allowance.
+
+    */
+
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+
+}
+
+// helper methods for interacting with ERC20 tokens and sending ETH that do not consistently return true/false
+
+library TransferHelper {
+
+    function safeApprove(
+
+    address token,
+
+    address to,
+
+    uint256 value
+
+    ) internal {
+
+        // bytes4(keccak256(bytes('approve(address,uint256)')));
+
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0x095ea7b3, to, value));
+
+        require(
+
+        success && (data.length == 0 || abi.decode(data, (bool))),
+
+        'TransferHelper::safeApprove: approve failed'
+
+        );
+
+    }
+
+    function safeTransfer(
+
+    address token,
+
+    address to,
+
+    uint256 value
+
+    ) internal {
+
+        // bytes4(keccak256(bytes('transfer(address,uint256)')));
+
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0xa9059cbb, to, value));
+
+        require(
+
+        success && (data.length == 0 || abi.decode(data, (bool))),
+
+        'TransferHelper::safeTransfer: transfer failed'
+
+        );
+
+    }
+
+    function safeTransferFrom(
+
+    address token,
+
+    address from,
+
+    address to,
+
+    uint256 value
+
+    ) internal {
+
+        // bytes4(keccak256(bytes('transferFrom(address,address,uint256)')));
+
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0x23b872dd, from, to, value));
+
+        require(
+
+        success && (data.length == 0 || abi.decode(data, (bool))),
+
+        'TransferHelper::transferFrom: transferFrom failed'
+
+        );
+
+    }
+
+    function safeTransferETH(address to, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        (bool success, ) = to.call{value: value
+    }(new bytes(0));
+
+    require(success, 'TransferHelper::safeTransferETH: ETH transfer failed');
+
+}
+
+}
+
+/**
+
+The Bridge Token Source Contract holds the tokens
+
+While the wrapped version of these tokens exist on other chains
+
+The BridgeTokenDest contract should tell the BridgeTokenSrc contract to release tokens to an address
+
+And the BridgeTokenDest contract should ensure that it follows the appropriate rules
+
+This contract should only receive messages from the source chain and source address of the token wrapper
+
+*/
+
+contract BridgeTokenDest is AxelarExecutable, Ownable, IERC20 {
+
+// total supply
+
+uint256 private _totalSupply;
+
+// token data
+
+string private _name;
+
+string private _symbol;
+
+uint8  private immutable _decimals;
+
+// balances and allowances
+
+mapping (address => uint256) private _balances;
+
+mapping (address => mapping (address => uint256)) private _allowances;
+
+/**
+
+Axelar Gas Service Contract
+
+*/
+
+IAxelarGasService public immutable gasService;
+
+/**
+
+Source Chain for BridgeTokenSource
+
+*/
+
+string public sourceChain;
+
+/**
+
+Source Address for BridgeTokenSource
+
+*/
+
+string public sourceAddress;
+
+/**
+
+Min Gas Required
+
+*/
+
+uint256 public minGas;
+
+/**
+
+Gas Fee For Platform
+
+*/
+
+uint256 public platformFee;
+
+/**
+
+Fee Recipient
+
+*/
+
+address public upchargeFeeReceiver;
+
+// permissions
+
+struct Permissions {
+
+    bool isFeeExempt;
+
+    bool isLiquidityPool;
+
+}
+
+mapping ( address => Permissions ) public permissions;
+
+// Fees
+
+uint256 public buyFee = 1000;
+
+uint256 public sellFee = 1000;
+
+uint256 public transferFee = 0;
+
+uint256 public constant FEE_DENOMINATOR = 10_000;
+
+// Fee Recipient
+
+address public feeRecipient;
+
+bool public autoTrigger;
+
+// Bridging Blocked
+
+bool public bridgingBlocked;
+
+// Max totals
+
+uint256 public MAX_TOTAL_SUPPLY = 95_000_000 * 10**18;
+
+constructor(
+
+/** Axelar */
+
+address gateway_,
+
+address gasService_,
+
+/** Wrapped Token Info */
+
+string memory name_,
+
+string memory symbol_,
+
+uint8 decimals_,
+
+/** Platform */
+
+uint256 minGas_,
+
+uint256 platformFee_,
+
+address upchargeFeeReceiver_,
+
+/** Source Bridge */
+
+string memory sourceChain_,
+
+string memory sourceAddress_
+
+) AxelarExecutable(gateway_) {
+
+    // set token info
+
+    _name = name_;
+
+    _symbol = symbol_;
+
+    _decimals = decimals_;
+
+    // set gas service info
+
+    gasService = IAxelarGasService(gasService_);
+
+    // set bridge info
+
+    minGas = minGas_;
+
+    platformFee = platformFee_;
+
+    upchargeFeeReceiver = upchargeFeeReceiver_;
+
+    // set chain and address
+
+    sourceChain = sourceChain_;
+
+    sourceAddress = sourceAddress_;
+
+    // emit event
+
+    emit Transfer(address(0), msg.sender, 0);
+
+}
+
+function withdrawForeignToken(address token_, address to, uint256 amount)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    TransferHelper.safeTransfer(token_, to, amount);
+}
+
+function withdrawETH(address to, uint256 amount)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    TransferHelper.safeTransferETH(to, amount);
+}
+
+function setMinGas(uint256 minGas_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    minGas = minGas_;
+}
+
+function setPlatformFee(uint256 platformFee_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    platformFee = platformFee_;
+}
+
+function setUpchargeFeeReceiver(address upchargeFeeReceiver_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    upchargeFeeReceiver = upchargeFeeReceiver_;
+}
+
+function setFeeExempt(address account, bool isFeeExempt)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    permissions[account].isFeeExempt = isFeeExempt;
+}
+
+function setLiquidityPool(address account, bool isLiquidityPool)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    permissions[account].isLiquidityPool = isLiquidityPool;
+}
+
+function setFeeRecipient(address feeRecipient_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    feeRecipient = feeRecipient_;
+}
+
+function setBuyFee(uint256 buyFee_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    buyFee = buyFee_;
+}
+
+function setSellFee(uint256 sellFee_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    sellFee = sellFee_;
+}
+
+function setTransferFee(uint256 transferFee_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    transferFee = transferFee_;
+}
+
+function setAutoTrigger(bool autoTrigger_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    autoTrigger = autoTrigger_;
+}
+
+function setBridgingBlocked(bool bridgingBlocked_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    bridgingBlocked = bridgingBlocked_;
+}
+
+function setMaxTotalSupply(uint256 maxTotalSupply_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    MAX_TOTAL_SUPPLY = maxTotalSupply_;
+}
+
+function totalSupply() external view override returns (uint256) { return _totalSupply; }
+
+function balanceOf(address account) public view override returns (uint256) { return _balances[account]; }
+
+function allowance(address holder, address spender) external view override returns (uint256) { return _allowances[holder][spender]; }
+
+function name()) external view override { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+    return _name;
+}
+
+function symbol()) external view override { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+    return _symbol;
+}
+
+function decimals() external view override returns (uint8) {
+
+    return _decimals;
+
+}
+
+function approve(address spender, uint256 amount) public override returns (bool) {
+
+    _allowances[msg.sender][spender] = amount;
+
+    emit Approval(msg.sender, spender, amount);
+
+    return true;
+
+}
+
+/** Transfer Function */
+
+function transfer(address recipient, uint256 amount) external override returns (bool) {
+
+    return _transferFrom(msg.sender, recipient, amount);
+
+}
+
+/** Transfer Function */
+
+function transferFrom(address sender, address recipient, uint256 amount) external override returns (bool) {
+
+    require(
+
+    _allowances[sender][msg.sender] >= amount,
+
+    'Insufficient Allowance'
+
+    );
+
+    _allowances[sender][msg.sender] -= amount;
+
+    return _transferFrom(sender, recipient, amount);
+
+}
+
+/**
+
+Used To Burn Tokens On This Chain, and Unlock them on the destination chain
+
+*/
+
+function bridgeBack(
+
+address to,
+
+uint256 amount
+
+) external payable {
+
+    require(
+
+    amount > 0,
+
+    'Zero Amount'
+
+    );
+
+    require(
+
+    to != address(0),
+
+    'Zero Recipient'
+
+    );
+
+    require(
+
+    msg.value >= ( minGas + platformFee ),
+
+    'Min Gas'
+
+    );
+
+    require(
+
+    _balances[msg.sender] >= amount,
+
+    'Insufficient Balance'
+
+    );
+
+    require(
+
+    bridgingBlocked == false,
+
+    'Bridging Blocked'
+
+    );
+
+    // send platform fee to owner
+
+    if (platformFee > 0) {
+
+        TransferHelper.safeTransferETH(upchargeFeeReceiver, platformFee);
+
+    }
+
+    // subtract platform fee from value
+
+    uint256 gasForCall = msg.value - platformFee;
+
+    // burn internal tokens
+
+    _burn(msg.sender, amount);
+
+    // create payload using the amount burned
+
+    bytes memory payload = abi.encode(to, amount);
+
+    // pass payload into gasService, paying the gas
+
+    // NOTE: take fee out of gas sent
+
+    gasService.payNativeGasForContractCall{value: gasForCall} (
+
+    address(this),
+
+    sourceChain,
+
+    sourceAddress,
+
+    payload,
+
+    msg.sender
+
+    );
+
+    // Call Contract On The Gateway
+
+    gateway.callContract(sourceChain, sourceAddress, payload);
+
+}
+
+/**
+
+* @notice Add additional gas payment using native currency after initiating a cross-chain call.
+
+* @dev This function can be called on the source chain after calling the gateway to execute a remote contract.
+
+* @param txHash The transaction hash of the cross-chain call
+
+* @param logIndex The log index for the cross-chain call
+
+* @param refundAddress The address where refunds, if any, should be sent
+
+*/
+
+function addNativeGas(
+
+bytes32 txHash,
+
+uint256 logIndex,
+
+address refundAddress
+
+) external payable {
+
+    gasService.addNativeGas{value: msg.value}(txHash, logIndex, refundAddress);
+
+}
+
+/**
+
+* @notice Add additional gas payment using native currency after initiating an express cross-chain call.
+
+* @dev This function can be called on the source chain after calling the gateway to express execute a remote contract.
+
+* @param txHash The transaction hash of the cross-chain call
+
+* @param logIndex The log index for the cross-chain call
+
+* @param refundAddress The address where refunds, if any, should be sent
+
+*/
+
+function addNativeExpressGas(
+
+bytes32 txHash,
+
+uint256 logIndex,
+
+address refundAddress
+
+) external payable {
+
+    gasService.addNativeExpressGas{value: msg.value}(txHash, logIndex, refundAddress);
+
+}
+
+function _transferFrom(address sender, address recipient, uint256 amount) internal returns (bool) {
+
+    require(
+
+    sender != address(0),
+
+    'Zero Sender'
+
+    );
+
+    require(
+
+    recipient != address(0),
+
+    'Zero Recipient'
+
+    );
+
+    require(
+
+    amount > 0,
+
+    'Zero Amount'
+
+    );
+
+    require(
+
+    _balances[sender] >= amount,
+
+    'Insufficient Balance'
+
+    );
+
+    // decrement sender balance
+
+    _balances[sender] -= amount;
+
+    // fee for transaction
+
+    (uint256 fee) = getTax(sender, recipient, amount);
+
+    // give amount to recipient less fee
+
+    uint256 sendAmount = amount - fee;
+
+    require(sendAmount > 0, 'Zero Amount');
+
+    // allocate balance
+
+    unchecked {
+
+        _balances[recipient] += sendAmount;
+
+    }
+
+    emit Transfer(sender, recipient, sendAmount);
+
+    // allocate fee if any
+
+    if (fee > 0) {
+
+        // if recipient field is valid
+
+        bool isValidRecipient = feeRecipient != address(0) && feeRecipient != address(this);
+
+        // allocate amount to recipient
+
+        address feeRecipient_ = isValidRecipient ? feeRecipient : address(this);
+
+        // allocate fee
+
+        unchecked {
+
+            _balances[feeRecipient_] += fee;
+
+        }
+
+        emit Transfer(sender, feeRecipient_, fee);
+
+        // if valid and trigger is enabled, trigger tokenomics mid transfer
+
+        if (autoTrigger && isValidRecipient) {
+
+            (bool success,) = feeRecipient_.call(
+
+            abi.encodeWithSelector(bytes4(keccak256(bytes('trigger()'))))
+
+            );
+
+            success;
+
+        }
+
+    }
+
+    // emit Transfer Event
+
+    return true;
+
+}
+
+function getTax(address sender, address recipient, uint256 amount) public view returns (uint256) {
+
+    if ( permissions[sender].isFeeExempt || permissions[recipient].isFeeExempt ) {
+
+        return 0;
+
+    }
+
+    return
+
+    permissions[recipient].isLiquidityPool ? (amount * sellFee) / FEE_DENOMINATOR :
+
+    permissions[sender].isLiquidityPool ? (amount * buyFee) / FEE_DENOMINATOR :
+
+    (amount * transferFee) / FEE_DENOMINATOR;
+
+}
+
+function _burn(address account, uint256 amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+    require(
+
+    account != address(0),
+
+    'Zero Address'
+
+    );
+
+    require(
+
+    amount > 0,
+
+    'Zero Amount'
+
+    );
+
+    require(
+
+    amount <= _balances[account],
+
+    'Insufficient Balance'
+
+    );
+
+    _balances[account] -= amount;
+
+    _totalSupply -= amount;
+
+    emit Transfer(account, address(0), amount);
+}
+
+function _mint(address account, uint256 amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+    require(
+
+    account != address(0),
+
+    'Zero Address'
+
+    );
+
+    require(
+
+    amount > 0,
+
+    'Zero Amount'
+
+    );
+
+    unchecked {
+
+        _balances[account] += amount;
+
+        _totalSupply += amount;
+    }
+
+    require(
+
+    _totalSupply <= MAX_TOTAL_SUPPLY,
+
+    'Exceeds Max Total Supply'
+
+    );
+
+    emit Transfer(address(0), account, amount);
+
+}
+
+function _execute(
+
+string calldata sourceChain_,
+
+string calldata sourceAddress_,
+
+bytes calldata payload_
+
+) internal override {
+
+    require(
+
+    keccak256(bytes(sourceChain_)) == keccak256(bytes(sourceChain)),
+
+    'Invalid Source Chain'
+
+    );
+
+    require(
+
+    keccak256(bytes(sourceAddress_)) == keccak256(bytes(sourceAddress)),
+
+    'Invalid Source Address'
+
+    );
+
+    require(
+
+    bridgingBlocked == false,
+
+    'Bridging Blocked'
+
+    );
+
+    // decode recipient and amount from payload
+
+    (address to, uint256 amount) = abi.decode(payload_, (address, uint256));
+
+    // mint tokens for user
+
+    _mint(to, amount);
+
+}
+
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+content='' additional_kwargs={'tool_calls': [{'id': 'call_HFyrS0XbqjfvE5dOlXyZJnJB', 'function': {'arguments': '{"vul": "[Base]Exception Handling", "vul_location": "contract BridgeTokenDest - function _transferFrom - token.call", "vul_analysis": "1. The function _transferFrom uses the call() function for external calls, which meets the base level for Exception Handling."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_ms6Tsl4WO3zlhZCmbK6vza65', 'function': {'arguments': '{"vul": "[Base]Exception Handling", "vul_location": "contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call", "vul_analysis": "1. The function bridgeBack uses the call() function for external calls, which meets the base level for Exception Handling."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_msxjEoDgxGGUWszxZHHVRWzx', 'function': {'arguments': '{"vul": "[Base]Reentrancy Attacks", "vul_location": "contract BridgeTokenDest - function _transferFrom - token.call", "vul_analysis": "1. The function _transferFrom uses the call() function for external calls, which meets the base level for Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_ZWbJQ6g2f8uGQTfgsvLx8zHj', 'function': {'arguments': '{"vul": "[Base]Reentrancy Attacks", "vul_location": "contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call", "vul_analysis": "1. The function bridgeBack uses the call() function for external calls, which meets the base level for Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 298, 'prompt_tokens': 13316, 'total_tokens': 13614, 'prompt_tokens_details': {'cached_tokens': 1792, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_cbf1785567', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-f9f8cc92-59eb-40b6-9bc6-07907cd6bbd4-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '[Base]Exception Handling', 'vul_location': 'contract BridgeTokenDest - function _transferFrom - token.call', 'vul_analysis': '1. The function _transferFrom uses the call() function for external calls, which meets the base level for Exception Handling.'}, 'id': 'call_HFyrS0XbqjfvE5dOlXyZJnJB'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Exception Handling', 'vul_location': 'contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call', 'vul_analysis': '1. The function bridgeBack uses the call() function for external calls, which meets the base level for Exception Handling.'}, 'id': 'call_ms6Tsl4WO3zlhZCmbK6vza65'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Reentrancy Attacks', 'vul_location': 'contract BridgeTokenDest - function _transferFrom - token.call', 'vul_analysis': '1. The function _transferFrom uses the call() function for external calls, which meets the base level for Reentrancy Attacks.'}, 'id': 'call_msxjEoDgxGGUWszxZHHVRWzx'}, {'name': 'normalized_output', 'args': {'vul': '[Base]Reentrancy Attacks', 'vul_location': 'contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call', 'vul_analysis': '1. The function bridgeBack uses the call() function for external calls, which meets the base level for Reentrancy Attacks.'}, 'id': 'call_ZWbJQ6g2f8uGQTfgsvLx8zHj'}] usage_metadata={'input_tokens': 13316, 'output_tokens': 298, 'total_tokens': 13614}
+[32mThink: [Base]Exception Handling
+Location: contract BridgeTokenDest - function _transferFrom - token.call
+Analysis: 1. The function _transferFrom uses the call() function for external calls, which meets the base level for Exception Handling.
+
+[Base]Exception Handling
+Location: contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call
+Analysis: 1. The function bridgeBack uses the call() function for external calls, which meets the base level for Exception Handling.
+
+[Base]Reentrancy Attacks
+Location: contract BridgeTokenDest - function _transferFrom - token.call
+Analysis: 1. The function _transferFrom uses the call() function for external calls, which meets the base level for Reentrancy Attacks.
+
+[Base]Reentrancy Attacks
+Location: contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call
+Analysis: 1. The function bridgeBack uses the call() function for external calls, which meets the base level for Reentrancy Attacks.
+
+[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+// SPDX-License-Identifier: MIT
+
+pragma solidity 0.8.20;
+
+/**
+
+* @title IGovernable Interface
+
+* @notice This is an interface used by the AxelarGateway contract to manage governance and mint limiter roles.
+
+*/
+
+interface IGovernable {
+
+    error NotGovernance();
+
+    error NotMintLimiter();
+
+    error InvalidGovernance();
+
+    error InvalidMintLimiter();
+
+    event GovernanceTransferred(address indexed previousGovernance, address indexed newGovernance);
+
+    event MintLimiterTransferred(address indexed previousGovernance, address indexed newGovernance);
+
+    /**
+
+    * @notice Returns the governance address.
+
+    * @return address of the governance
+
+    */
+
+    function governance() external view returns (address);
+
+    /**
+
+    * @notice Returns the mint limiter address.
+
+    * @return address of the mint limiter
+
+    */
+
+    function mintLimiter() external view returns (address);
+
+    /**
+
+    * @notice Transfer the governance role to another address.
+
+    * @param newGovernance The new governance address
+
+    */
+
+    function transferGovernance(address newGovernance) external;
+
+    /**
+
+    * @notice Transfer the mint limiter role to another address.
+
+    * @param newGovernance The new mint limiter address
+
+    */
+
+    function transferMintLimiter(address newGovernance) external;
+
+}
+
+// General interface for upgradable contracts
+
+interface IContractIdentifier {
+
+    /**
+
+    * @notice Returns the contract ID. It can be used as a check during upgrades.
+
+    * @dev Meant to be overridden in derived contracts.
+
+    * @return bytes32 The contract ID
+
+    */
+
+    function contractId() external pure returns (bytes32);
+
+}
+
+interface IImplementation is IContractIdentifier {
+
+    error NotProxy();
+
+    function setup(bytes calldata data) external;
+
+}
+
+/**
+
+* @title IOwnable Interface
+
+* @notice IOwnable is an interface that abstracts the implementation of a
+
+* contract with ownership control features. It's commonly used in upgradable
+
+* contracts and includes the functionality to get current owner, transfer
+
+* ownership, and propose and accept ownership.
+
+*/
+
+interface IOwnable {
+
+    error NotOwner();
+
+    error InvalidOwner();
+
+    error InvalidOwnerAddress();
+
+    event OwnershipTransferStarted(address indexed newOwner);
+
+    event OwnershipTransferred(address indexed newOwner);
+
+    /**
+
+    * @notice Returns the current owner of the contract.
+
+    * @return address The address of the current owner
+
+    */
+
+    function owner() external view returns (address);
+
+    /**
+
+    * @notice Returns the address of the pending owner of the contract.
+
+    * @return address The address of the pending owner
+
+    */
+
+    function pendingOwner() external view returns (address);
+
+    /**
+
+    * @notice Transfers ownership of the contract to a new address
+
+    * @param newOwner The address to transfer ownership to
+
+    */
+
+    function transferOwnership(address newOwner) external;
+
+    /**
+
+    * @notice Proposes to transfer the contract's ownership to a new address.
+
+    * The new owner needs to accept the ownership explicitly.
+
+    * @param newOwner The address to transfer ownership to
+
+    */
+
+    function proposeOwnership(address newOwner) external;
+
+    /**
+
+    * @notice Transfers ownership to the pending owner.
+
+    * @dev Can only be called by the pending owner
+
+    */
+
+    function acceptOwnership() external;
+
+}
+
+// General interface for upgradable contracts
+
+interface IUpgradable is IOwnable, IImplementation {
+
+    error InvalidCodeHash();
+
+    error InvalidImplementation();
+
+    error SetupFailed();
+
+    event Upgraded(address indexed newImplementation);
+
+    function implementation() external view returns (address);
+
+    function upgrade(
+
+    address newImplementation,
+
+    bytes32 newImplementationCodeHash,
+
+    bytes calldata params
+
+    ) external;
+
+}
+
+/**
+
+* @title IAxelarGasService Interface
+
+* @notice This is an interface for the AxelarGasService contract which manages gas payments
+
+* and refunds for cross-chain communication on the Axelar network.
+
+* @dev This interface inherits IUpgradable
+
+*/
+
+interface IAxelarGasService is IUpgradable {
+
+    error NothingReceived();
+
+    error InvalidAddress();
+
+    error NotCollector();
+
+    error InvalidAmounts();
+
+    event GasPaidForContractCall(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event GasPaidForContractCallWithToken(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    string symbol,
+
+    uint256 amount,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeGasPaidForContractCall(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeGasPaidForContractCallWithToken(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    string symbol,
+
+    uint256 amount,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event GasPaidForExpressCall(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event GasPaidForExpressCallWithToken(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    string symbol,
+
+    uint256 amount,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeGasPaidForExpressCall(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeGasPaidForExpressCallWithToken(
+
+    address indexed sourceAddress,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    bytes32 indexed payloadHash,
+
+    string symbol,
+
+    uint256 amount,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event GasAdded(
+
+    bytes32 indexed txHash,
+
+    uint256 indexed logIndex,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeGasAdded(bytes32 indexed txHash, uint256 indexed logIndex, uint256 gasFeeAmount, address refundAddress);
+
+    event ExpressGasAdded(
+
+    bytes32 indexed txHash,
+
+    uint256 indexed logIndex,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event NativeExpressGasAdded(
+
+    bytes32 indexed txHash,
+
+    uint256 indexed logIndex,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    );
+
+    event Refunded(
+
+    bytes32 indexed txHash,
+
+    uint256 indexed logIndex,
+
+    address payable receiver,
+
+    address token,
+
+    uint256 amount
+
+    );
+
+    /**
+
+    * @notice Pay for gas using ERC20 tokens for a contract call on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call
+
+    * @param gasToken The address of the ERC20 token used to pay for gas
+
+    * @param gasFeeAmount The amount of tokens to pay for gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payGasForContractCall(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Pay for gas using ERC20 tokens for a contract call with tokens on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call with tokens will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call with tokens
+
+    * @param symbol The symbol of the token to be sent with the call
+
+    * @param amount The amount of tokens to be sent with the call
+
+    * @param gasToken The address of the ERC20 token used to pay for gas
+
+    * @param gasFeeAmount The amount of tokens to pay for gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payGasForContractCallWithToken(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    string calldata symbol,
+
+    uint256 amount,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Pay for gas using native currency for a contract call on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payNativeGasForContractCall(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Pay for gas using native currency for a contract call with tokens on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call with tokens will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call with tokens
+
+    * @param symbol The symbol of the token to be sent with the call
+
+    * @param amount The amount of tokens to be sent with the call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payNativeGasForContractCallWithToken(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    string calldata symbol,
+
+    uint256 amount,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Pay for gas using ERC20 tokens for an express contract call on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to express execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call
+
+    * @param gasToken The address of the ERC20 token used to pay for gas
+
+    * @param gasFeeAmount The amount of tokens to pay for gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payGasForExpressCall(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Pay for gas using ERC20 tokens for an express contract call with tokens on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to express execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call with tokens will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call with tokens
+
+    * @param symbol The symbol of the token to be sent with the call
+
+    * @param amount The amount of tokens to be sent with the call
+
+    * @param gasToken The address of the ERC20 token used to pay for gas
+
+    * @param gasFeeAmount The amount of tokens to pay for gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payGasForExpressCallWithToken(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    string calldata symbol,
+
+    uint256 amount,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Pay for gas using native currency for an express contract call on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to express execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payNativeGasForExpressCall(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Pay for gas using native currency for an express contract call with tokens on a destination chain.
+
+    * @dev This function is called on the source chain before calling the gateway to express execute a remote contract.
+
+    * @param sender The address making the payment
+
+    * @param destinationChain The target chain where the contract call with tokens will be made
+
+    * @param destinationAddress The target address on the destination chain
+
+    * @param payload Data payload for the contract call with tokens
+
+    * @param symbol The symbol of the token to be sent with the call
+
+    * @param amount The amount of tokens to be sent with the call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function payNativeGasForExpressCallWithToken(
+
+    address sender,
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    bytes calldata payload,
+
+    string calldata symbol,
+
+    uint256 amount,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Add additional gas payment using ERC20 tokens after initiating a cross-chain call.
+
+    * @dev This function can be called on the source chain after calling the gateway to execute a remote contract.
+
+    * @param txHash The transaction hash of the cross-chain call
+
+    * @param logIndex The log index for the cross-chain call
+
+    * @param gasToken The ERC20 token address used to add gas
+
+    * @param gasFeeAmount The amount of tokens to add as gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function addGas(
+
+    bytes32 txHash,
+
+    uint256 logIndex,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Add additional gas payment using native currency after initiating a cross-chain call.
+
+    * @dev This function can be called on the source chain after calling the gateway to execute a remote contract.
+
+    * @param txHash The transaction hash of the cross-chain call
+
+    * @param logIndex The log index for the cross-chain call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function addNativeGas(
+
+    bytes32 txHash,
+
+    uint256 logIndex,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Add additional gas payment using ERC20 tokens after initiating an express cross-chain call.
+
+    * @dev This function can be called on the source chain after calling the gateway to express execute a remote contract.
+
+    * @param txHash The transaction hash of the cross-chain call
+
+    * @param logIndex The log index for the cross-chain call
+
+    * @param gasToken The ERC20 token address used to add gas
+
+    * @param gasFeeAmount The amount of tokens to add as gas
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function addExpressGas(
+
+    bytes32 txHash,
+
+    uint256 logIndex,
+
+    address gasToken,
+
+    uint256 gasFeeAmount,
+
+    address refundAddress
+
+    ) external;
+
+    /**
+
+    * @notice Add additional gas payment using native currency after initiating an express cross-chain call.
+
+    * @dev This function can be called on the source chain after calling the gateway to express execute a remote contract.
+
+    * @param txHash The transaction hash of the cross-chain call
+
+    * @param logIndex The log index for the cross-chain call
+
+    * @param refundAddress The address where refunds, if any, should be sent
+
+    */
+
+    function addNativeExpressGas(
+
+    bytes32 txHash,
+
+    uint256 logIndex,
+
+    address refundAddress
+
+    ) external payable;
+
+    /**
+
+    * @notice Allows the gasCollector to collect accumulated fees from the contract.
+
+    * @dev Use address(0) as the token address for native currency.
+
+    * @param receiver The address to receive the collected fees
+
+    * @param tokens Array of token addresses to be collected
+
+    * @param amounts Array of amounts to be collected for each respective token address
+
+    */
+
+    function collectFees(
+
+    address payable receiver,
+
+    address[] calldata tokens,
+
+    uint256[] calldata amounts
+
+    ) external;
+
+    /**
+
+    * @notice Refunds gas payment to the receiver in relation to a specific cross-chain transaction.
+
+    * @dev Only callable by the gasCollector.
+
+    * @dev Use address(0) as the token address to refund native currency.
+
+    * @param txHash The transaction hash of the cross-chain call
+
+    * @param logIndex The log index for the cross-chain call
+
+    * @param receiver The address to receive the refund
+
+    * @param token The token address to be refunded
+
+    * @param amount The amount to refund
+
+    */
+
+    function refund(
+
+    bytes32 txHash,
+
+    uint256 logIndex,
+
+    address payable receiver,
+
+    address token,
+
+    uint256 amount
+
+    ) external;
+
+    /**
+
+    * @notice Returns the address of the designated gas collector.
+
+    * @return address of the gas collector
+
+    */
+
+    function gasCollector() external returns (address);
+
+}
+
+interface IAxelarExecutable {
+
+    error InvalidAddress();
+
+    error NotApprovedByGateway();
+
+    function gateway() external view returns (IAxelarGateway);
+
+    function execute(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload
+
+    ) external;
+
+    function executeWithToken(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload,
+
+    string calldata tokenSymbol,
+
+    uint256 amount
+
+    ) external;
+
+}
+
+interface IAxelarGateway is IImplementation, IGovernable {
+
+    /**********\
+
+    |* Errors *|
+
+    \**********/
+
+    error NotSelf();
+
+    error InvalidCodeHash();
+
+    error SetupFailed();
+
+    error InvalidAuthModule();
+
+    error InvalidTokenDeployer();
+
+    error InvalidAmount();
+
+    error InvalidChainId();
+
+    error InvalidCommands();
+
+    error TokenDoesNotExist(string symbol);
+
+    error TokenAlreadyExists(string symbol);
+
+    error TokenDeployFailed(string symbol);
+
+    error TokenContractDoesNotExist(address token);
+
+    error BurnFailed(string symbol);
+
+    error MintFailed(string symbol);
+
+    error InvalidSetMintLimitsParams();
+
+    error ExceedMintLimit(string symbol);
+
+    /**********\
+
+    |* Events *|
+
+    \**********/
+
+    event TokenSent(
+
+    address indexed sender,
+
+    string destinationChain,
+
+    string destinationAddress,
+
+    string symbol,
+
+    uint256 amount
+
+    );
+
+    event ContractCall(
+
+    address indexed sender,
+
+    string destinationChain,
+
+    string destinationContractAddress,
+
+    bytes32 indexed payloadHash,
+
+    bytes payload
+
+    );
+
+    event ContractCallWithToken(
+
+    address indexed sender,
+
+    string destinationChain,
+
+    string destinationContractAddress,
+
+    bytes32 indexed payloadHash,
+
+    bytes payload,
+
+    string symbol,
+
+    uint256 amount
+
+    );
+
+    event Executed(bytes32 indexed commandId);
+
+    event TokenDeployed(string symbol, address tokenAddresses);
+
+    event ContractCallApproved(
+
+    bytes32 indexed commandId,
+
+    string sourceChain,
+
+    string sourceAddress,
+
+    address indexed contractAddress,
+
+    bytes32 indexed payloadHash,
+
+    bytes32 sourceTxHash,
+
+    uint256 sourceEventIndex
+
+    );
+
+    event ContractCallApprovedWithMint(
+
+    bytes32 indexed commandId,
+
+    string sourceChain,
+
+    string sourceAddress,
+
+    address indexed contractAddress,
+
+    bytes32 indexed payloadHash,
+
+    string symbol,
+
+    uint256 amount,
+
+    bytes32 sourceTxHash,
+
+    uint256 sourceEventIndex
+
+    );
+
+    event ContractCallExecuted(bytes32 indexed commandId);
+
+    event TokenMintLimitUpdated(string symbol, uint256 limit);
+
+    event OperatorshipTransferred(bytes newOperatorsData);
+
+    event Upgraded(address indexed implementation);
+
+    /********************\
+
+    |* Public Functions *|
+
+    \********************/
+
+    function sendToken(
+
+    string calldata destinationChain,
+
+    string calldata destinationAddress,
+
+    string calldata symbol,
+
+    uint256 amount
+
+    ) external;
+
+    function callContract(
+
+    string calldata destinationChain,
+
+    string calldata contractAddress,
+
+    bytes calldata payload
+
+    ) external;
+
+    function callContractWithToken(
+
+    string calldata destinationChain,
+
+    string calldata contractAddress,
+
+    bytes calldata payload,
+
+    string calldata symbol,
+
+    uint256 amount
+
+    ) external;
+
+    function isContractCallApproved(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    address contractAddress,
+
+    bytes32 payloadHash
+
+    ) external view returns (bool);
+
+    function isContractCallAndMintApproved(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    address contractAddress,
+
+    bytes32 payloadHash,
+
+    string calldata symbol,
+
+    uint256 amount
+
+    ) external view returns (bool);
+
+    function validateContractCall(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes32 payloadHash
+
+    ) external returns (bool);
+
+    function validateContractCallAndMint(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes32 payloadHash,
+
+    string calldata symbol,
+
+    uint256 amount
+
+    ) external returns (bool);
+
+    /***********\
+
+    |* Getters *|
+
+    \***********/
+
+    function authModule() external view returns (address);
+
+    function tokenDeployer() external view returns (address);
+
+    function tokenMintLimit(string memory symbol) external view returns (uint256);
+
+    function tokenMintAmount(string memory symbol) external view returns (uint256);
+
+    function allTokensFrozen() external view returns (bool);
+
+    function implementation() external view returns (address);
+
+    function tokenAddresses(string memory symbol) external view returns (address);
+
+    function tokenFrozen(string memory symbol) external view returns (bool);
+
+    function isCommandExecuted(bytes32 commandId) external view returns (bool);
+
+    /************************\
+
+    |* Governance Functions *|
+
+    \************************/
+
+    function setTokenMintLimits(string[] calldata symbols, uint256[] calldata limits) external;
+
+    function upgrade(
+
+    address newImplementation,
+
+    bytes32 newImplementationCodeHash,
+
+    bytes calldata setupParams
+
+    ) external;
+
+    /**********************\
+
+    |* External Functions *|
+
+    \**********************/
+
+    function execute(bytes calldata input) external;
+
+}
+
+contract AxelarExecutable is IAxelarExecutable {
+
+    IAxelarGateway public immutable gateway;
+
+    constructor(address gateway_) {
+
+        if (gateway_ == address(0)) revert InvalidAddress();
+
+        gateway = IAxelarGateway(gateway_);
+
+    }
+
+    function execute(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload
+
+    ) external {
+
+        bytes32 payloadHash = keccak256(payload);
+
+        if (!gateway.validateContractCall(commandId, sourceChain, sourceAddress, payloadHash))
+
+        revert NotApprovedByGateway();
+
+        _execute(sourceChain, sourceAddress, payload);
+
+    }
+
+    function executeWithToken(
+
+    bytes32 commandId,
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload,
+
+    string calldata tokenSymbol,
+
+    uint256 amount
+
+    ) external {
+
+        bytes32 payloadHash = keccak256(payload);
+
+        if (
+
+        !gateway.validateContractCallAndMint(
+
+        commandId,
+
+        sourceChain,
+
+        sourceAddress,
+
+        payloadHash,
+
+        tokenSymbol,
+
+        amount
+
+        )
+
+        ) revert NotApprovedByGateway();
+
+        _executeWithToken(sourceChain, sourceAddress, payload, tokenSymbol, amount);
+
+    }
+
+    function _execute(
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload
+
+    ) internal virtual {}
+
+    function _executeWithToken(
+
+    string calldata sourceChain,
+
+    string calldata sourceAddress,
+
+    bytes calldata payload,
+
+    string calldata tokenSymbol,
+
+    uint256 amount
+
+    ) internal virtual {}
+
+}
+
+/**
+
+* @title Owner
+
+* @dev Set & change owner
+
+*/
+
+contract Ownable {
+
+    address private owner;
+
+    // event for EVM logging
+
+    event OwnerSet(address indexed oldOwner, address indexed newOwner);
+
+    // modifier to check if caller is owner
+
+    /**
+
+    * @dev Set contract deployer as owner
+
+    */
+
+    constructor() {
+
+        owner = msg.sender; // 'msg.sender' is sender of current call, contract deployer for a constructor
+
+        emit OwnerSet(address(0), owner);
+
+    }
+
+    /**
+
+    * @dev Change owner
+
+    * @param newOwner address of new owner
+
+    */
+
+    function changeOwner(address newOwner)) public { // public functions are part of the contract interface and can be either called internally or via message calls.
+        // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+        // changes to the state and to Ether balances are reverted.
+
+        // This used to consume all gas in old EVM versions, but not anymore.
+
+        // It is often a good idea to use 'require' to check if functions are called correctly.
+
+        // As a second argument, you can also provide an explanation about what went wrong.
+
+        require(msg.sender == owner, "Caller is not owner");
+
+        emit OwnerSet(owner, newOwner);
+
+        owner = newOwner;
+    }
+
+    /**
+
+    * @dev Return owner address
+
+    * @return address of owner
+
+    */
+
+    function getOwner() external view returns (address) {
+
+        return owner;
+
+    }
+
+}
+
+interface IERC20 {
+
+    function totalSupply() external view returns (uint256);
+
+    function symbol() external view returns(string memory);
+
+    function name() external view returns(string memory);
+
+    /**
+
+    * @dev Returns the amount of tokens owned by `account`.
+
+    */
+
+    function balanceOf(address account) external view returns (uint256);
+
+    /**
+
+    * @dev Returns the number of decimal places
+
+    */
+
+    function decimals() external view returns (uint8);
+
+    /**
+
+    * @dev Moves `amount` tokens from the caller's account to `recipient`.
+
+    *
+
+    * Returns a boolean value indicating whether the operation succeeded.
+
+    *
+
+    * Emits a {Transfer} event.
+
+    */
+
+    function transfer(address recipient, uint256 amount) external returns (bool);
+
+    /**
+
+    * @dev Returns the remaining number of tokens that `spender` will be
+
+    * allowed to spend on behalf of `owner` through {transferFrom}. This is
+
+    * zero by default.
+
+    *
+
+    * This value changes when {approve} or {transferFrom} are called.
+
+    */
+
+    function allowance(address owner, address spender) external view returns (uint256);
+
+    /**
+
+    * @dev Sets `amount` as the allowance of `spender` over the caller's tokens.
+
+    *
+
+    * Returns a boolean value indicating whether the operation succeeded.
+
+    *
+
+    * IMPORTANT: Beware that changing an allowance with this method brings the risk
+
+    * that someone may use both the old and the new allowance by unfortunate
+
+    * transaction ordering. One possible solution to mitigate this race
+
+    * condition is to first reduce the spender's allowance to 0 and set the
+
+    * desired value afterwards:
+
+    * https://github.com/ethereum/EIPs/issues/20#issuecomment-263524729
+
+    *
+
+    * Emits an {Approval} event.
+
+    */
+
+    function approve(address spender, uint256 amount) external returns (bool);
+
+    /**
+
+    * @dev Moves `amount` tokens from `sender` to `recipient` using the
+
+    * allowance mechanism. `amount` is then deducted from the caller's
+
+    * allowance.
+
+    *
+
+    * Returns a boolean value indicating whether the operation succeeded.
+
+    *
+
+    * Emits a {Transfer} event.
+
+    */
+
+    function transferFrom(address sender, address recipient, uint256 amount) external returns (bool);
+
+    /**
+
+    * @dev Emitted when `value` tokens are moved from one account (`from`) to
+
+    * another (`to`).
+
+    *
+
+    * Note that `value` may be zero.
+
+    */
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
+    /**
+
+    * @dev Emitted when the allowance of a `spender` for an `owner` is set by
+
+    * a call to {approve}. `value` is the new allowance.
+
+    */
+
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+
+}
+
+// helper methods for interacting with ERC20 tokens and sending ETH that do not consistently return true/false
+
+library TransferHelper {
+
+    function safeApprove(
+
+    address token,
+
+    address to,
+
+    uint256 value
+
+    ) internal {
+
+        // bytes4(keccak256(bytes('approve(address,uint256)')));
+
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0x095ea7b3, to, value));
+
+        require(
+
+        success && (data.length == 0 || abi.decode(data, (bool))),
+
+        'TransferHelper::safeApprove: approve failed'
+
+        );
+
+    }
+
+    function safeTransfer(
+
+    address token,
+
+    address to,
+
+    uint256 value
+
+    ) internal {
+
+        // bytes4(keccak256(bytes('transfer(address,uint256)')));
+
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0xa9059cbb, to, value));
+
+        require(
+
+        success && (data.length == 0 || abi.decode(data, (bool))),
+
+        'TransferHelper::safeTransfer: transfer failed'
+
+        );
+
+    }
+
+    function safeTransferFrom(
+
+    address token,
+
+    address from,
+
+    address to,
+
+    uint256 value
+
+    ) internal {
+
+        // bytes4(keccak256(bytes('transferFrom(address,address,uint256)')));
+
+        (bool success, bytes memory data) = token.call(abi.encodeWithSelector(0x23b872dd, from, to, value));
+
+        require(
+
+        success && (data.length == 0 || abi.decode(data, (bool))),
+
+        'TransferHelper::transferFrom: transferFrom failed'
+
+        );
+
+    }
+
+    function safeTransferETH(address to, uint256 value)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+        (bool success, ) = to.call{value: value
+    }(new bytes(0));
+
+    require(success, 'TransferHelper::safeTransferETH: ETH transfer failed');
+
+}
+
+}
+
+/**
+
+The Bridge Token Source Contract holds the tokens
+
+While the wrapped version of these tokens exist on other chains
+
+The BridgeTokenDest contract should tell the BridgeTokenSrc contract to release tokens to an address
+
+And the BridgeTokenDest contract should ensure that it follows the appropriate rules
+
+This contract should only receive messages from the source chain and source address of the token wrapper
+
+*/
+
+contract BridgeTokenDest is AxelarExecutable, Ownable, IERC20 {
+
+// total supply
+
+uint256 private _totalSupply;
+
+// token data
+
+string private _name;
+
+string private _symbol;
+
+uint8  private immutable _decimals;
+
+// balances and allowances
+
+mapping (address => uint256) private _balances;
+
+mapping (address => mapping (address => uint256)) private _allowances;
+
+/**
+
+Axelar Gas Service Contract
+
+*/
+
+IAxelarGasService public immutable gasService;
+
+/**
+
+Source Chain for BridgeTokenSource
+
+*/
+
+string public sourceChain;
+
+/**
+
+Source Address for BridgeTokenSource
+
+*/
+
+string public sourceAddress;
+
+/**
+
+Min Gas Required
+
+*/
+
+uint256 public minGas;
+
+/**
+
+Gas Fee For Platform
+
+*/
+
+uint256 public platformFee;
+
+/**
+
+Fee Recipient
+
+*/
+
+address public upchargeFeeReceiver;
+
+// permissions
+
+struct Permissions {
+
+    bool isFeeExempt;
+
+    bool isLiquidityPool;
+
+}
+
+mapping ( address => Permissions ) public permissions;
+
+// Fees
+
+uint256 public buyFee = 1000;
+
+uint256 public sellFee = 1000;
+
+uint256 public transferFee = 0;
+
+uint256 public constant FEE_DENOMINATOR = 10_000;
+
+// Fee Recipient
+
+address public feeRecipient;
+
+bool public autoTrigger;
+
+// Bridging Blocked
+
+bool public bridgingBlocked;
+
+// Max totals
+
+uint256 public MAX_TOTAL_SUPPLY = 95_000_000 * 10**18;
+
+constructor(
+
+/** Axelar */
+
+address gateway_,
+
+address gasService_,
+
+/** Wrapped Token Info */
+
+string memory name_,
+
+string memory symbol_,
+
+uint8 decimals_,
+
+/** Platform */
+
+uint256 minGas_,
+
+uint256 platformFee_,
+
+address upchargeFeeReceiver_,
+
+/** Source Bridge */
+
+string memory sourceChain_,
+
+string memory sourceAddress_
+
+) AxelarExecutable(gateway_) {
+
+    // set token info
+
+    _name = name_;
+
+    _symbol = symbol_;
+
+    _decimals = decimals_;
+
+    // set gas service info
+
+    gasService = IAxelarGasService(gasService_);
+
+    // set bridge info
+
+    minGas = minGas_;
+
+    platformFee = platformFee_;
+
+    upchargeFeeReceiver = upchargeFeeReceiver_;
+
+    // set chain and address
+
+    sourceChain = sourceChain_;
+
+    sourceAddress = sourceAddress_;
+
+    // emit event
+
+    emit Transfer(address(0), msg.sender, 0);
+
+}
+
+function withdrawForeignToken(address token_, address to, uint256 amount)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    TransferHelper.safeTransfer(token_, to, amount);
+}
+
+function withdrawETH(address to, uint256 amount)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    TransferHelper.safeTransferETH(to, amount);
+}
+
+function setMinGas(uint256 minGas_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    minGas = minGas_;
+}
+
+function setPlatformFee(uint256 platformFee_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    platformFee = platformFee_;
+}
+
+function setUpchargeFeeReceiver(address upchargeFeeReceiver_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    upchargeFeeReceiver = upchargeFeeReceiver_;
+}
+
+function setFeeExempt(address account, bool isFeeExempt)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    permissions[account].isFeeExempt = isFeeExempt;
+}
+
+function setLiquidityPool(address account, bool isLiquidityPool)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    permissions[account].isLiquidityPool = isLiquidityPool;
+}
+
+function setFeeRecipient(address feeRecipient_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    feeRecipient = feeRecipient_;
+}
+
+function setBuyFee(uint256 buyFee_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    buyFee = buyFee_;
+}
+
+function setSellFee(uint256 sellFee_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    sellFee = sellFee_;
+}
+
+function setTransferFee(uint256 transferFee_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    transferFee = transferFee_;
+}
+
+function setAutoTrigger(bool autoTrigger_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    autoTrigger = autoTrigger_;
+}
+
+function setBridgingBlocked(bool bridgingBlocked_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    bridgingBlocked = bridgingBlocked_;
+}
+
+function setMaxTotalSupply(uint256 maxTotalSupply_)) external { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions.
+    // If the first argument of 'require' evaluates to 'false', execution terminates and all
+
+    // changes to the state and to Ether balances are reverted.
+
+    // This used to consume all gas in old EVM versions, but not anymore.
+
+    // It is often a good idea to use 'require' to check if functions are called correctly.
+
+    // As a second argument, you can also provide an explanation about what went wrong.
+
+    require(msg.sender == owner, "Caller is not owner");
+
+    MAX_TOTAL_SUPPLY = maxTotalSupply_;
+}
+
+function totalSupply() external view override returns (uint256) { return _totalSupply; }
+
+function balanceOf(address account) public view override returns (uint256) { return _balances[account]; }
+
+function allowance(address holder, address spender) external view override returns (uint256) { return _allowances[holder][spender]; }
+
+function name()) external view override { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+    return _name;
+}
+
+function symbol()) external view override { // external functions are part of the contract interface, which means they can be called from other contracts and via transactions. // modifier "view" disallows modification of state.
+    return _symbol;
+}
+
+function decimals() external view override returns (uint8) {
+
+    return _decimals;
+
+}
+
+function approve(address spender, uint256 amount) public override returns (bool) {
+
+    _allowances[msg.sender][spender] = amount;
+
+    emit Approval(msg.sender, spender, amount);
+
+    return true;
+
+}
+
+/** Transfer Function */
+
+function transfer(address recipient, uint256 amount) external override returns (bool) {
+
+    return _transferFrom(msg.sender, recipient, amount);
+
+}
+
+/** Transfer Function */
+
+function transferFrom(address sender, address recipient, uint256 amount) external override returns (bool) {
+
+    require(
+
+    _allowances[sender][msg.sender] >= amount,
+
+    'Insufficient Allowance'
+
+    );
+
+    _allowances[sender][msg.sender] -= amount;
+
+    return _transferFrom(sender, recipient, amount);
+
+}
+
+/**
+
+Used To Burn Tokens On This Chain, and Unlock them on the destination chain
+
+*/
+
+function bridgeBack(
+
+address to,
+
+uint256 amount
+
+) external payable {
+
+    require(
+
+    amount > 0,
+
+    'Zero Amount'
+
+    );
+
+    require(
+
+    to != address(0),
+
+    'Zero Recipient'
+
+    );
+
+    require(
+
+    msg.value >= ( minGas + platformFee ),
+
+    'Min Gas'
+
+    );
+
+    require(
+
+    _balances[msg.sender] >= amount,
+
+    'Insufficient Balance'
+
+    );
+
+    require(
+
+    bridgingBlocked == false,
+
+    'Bridging Blocked'
+
+    );
+
+    // send platform fee to owner
+
+    if (platformFee > 0) {
+
+        TransferHelper.safeTransferETH(upchargeFeeReceiver, platformFee);
+
+    }
+
+    // subtract platform fee from value
+
+    uint256 gasForCall = msg.value - platformFee;
+
+    // burn internal tokens
+
+    _burn(msg.sender, amount);
+
+    // create payload using the amount burned
+
+    bytes memory payload = abi.encode(to, amount);
+
+    // pass payload into gasService, paying the gas
+
+    // NOTE: take fee out of gas sent
+
+    gasService.payNativeGasForContractCall{value: gasForCall} (
+
+    address(this),
+
+    sourceChain,
+
+    sourceAddress,
+
+    payload,
+
+    msg.sender
+
+    );
+
+    // Call Contract On The Gateway
+
+    gateway.callContract(sourceChain, sourceAddress, payload);
+
+}
+
+/**
+
+* @notice Add additional gas payment using native currency after initiating a cross-chain call.
+
+* @dev This function can be called on the source chain after calling the gateway to execute a remote contract.
+
+* @param txHash The transaction hash of the cross-chain call
+
+* @param logIndex The log index for the cross-chain call
+
+* @param refundAddress The address where refunds, if any, should be sent
+
+*/
+
+function addNativeGas(
+
+bytes32 txHash,
+
+uint256 logIndex,
+
+address refundAddress
+
+) external payable {
+
+    gasService.addNativeGas{value: msg.value}(txHash, logIndex, refundAddress);
+
+}
+
+/**
+
+* @notice Add additional gas payment using native currency after initiating an express cross-chain call.
+
+* @dev This function can be called on the source chain after calling the gateway to express execute a remote contract.
+
+* @param txHash The transaction hash of the cross-chain call
+
+* @param logIndex The log index for the cross-chain call
+
+* @param refundAddress The address where refunds, if any, should be sent
+
+*/
+
+function addNativeExpressGas(
+
+bytes32 txHash,
+
+uint256 logIndex,
+
+address refundAddress
+
+) external payable {
+
+    gasService.addNativeExpressGas{value: msg.value}(txHash, logIndex, refundAddress);
+
+}
+
+function _transferFrom(address sender, address recipient, uint256 amount) internal returns (bool) {
+
+    require(
+
+    sender != address(0),
+
+    'Zero Sender'
+
+    );
+
+    require(
+
+    recipient != address(0),
+
+    'Zero Recipient'
+
+    );
+
+    require(
+
+    amount > 0,
+
+    'Zero Amount'
+
+    );
+
+    require(
+
+    _balances[sender] >= amount,
+
+    'Insufficient Balance'
+
+    );
+
+    // decrement sender balance
+
+    _balances[sender] -= amount;
+
+    // fee for transaction
+
+    (uint256 fee) = getTax(sender, recipient, amount);
+
+    // give amount to recipient less fee
+
+    uint256 sendAmount = amount - fee;
+
+    require(sendAmount > 0, 'Zero Amount');
+
+    // allocate balance
+
+    unchecked {
+
+        _balances[recipient] += sendAmount;
+
+    }
+
+    emit Transfer(sender, recipient, sendAmount);
+
+    // allocate fee if any
+
+    if (fee > 0) {
+
+        // if recipient field is valid
+
+        bool isValidRecipient = feeRecipient != address(0) && feeRecipient != address(this);
+
+        // allocate amount to recipient
+
+        address feeRecipient_ = isValidRecipient ? feeRecipient : address(this);
+
+        // allocate fee
+
+        unchecked {
+
+            _balances[feeRecipient_] += fee;
+
+        }
+
+        emit Transfer(sender, feeRecipient_, fee);
+
+        // if valid and trigger is enabled, trigger tokenomics mid transfer
+
+        if (autoTrigger && isValidRecipient) {
+
+            (bool success,) = feeRecipient_.call(
+
+            abi.encodeWithSelector(bytes4(keccak256(bytes('trigger()'))))
+
+            );
+
+            success;
+
+        }
+
+    }
+
+    // emit Transfer Event
+
+    return true;
+
+}
+
+function getTax(address sender, address recipient, uint256 amount) public view returns (uint256) {
+
+    if ( permissions[sender].isFeeExempt || permissions[recipient].isFeeExempt ) {
+
+        return 0;
+
+    }
+
+    return
+
+    permissions[recipient].isLiquidityPool ? (amount * sellFee) / FEE_DENOMINATOR :
+
+    permissions[sender].isLiquidityPool ? (amount * buyFee) / FEE_DENOMINATOR :
+
+    (amount * transferFee) / FEE_DENOMINATOR;
+
+}
+
+function _burn(address account, uint256 amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+    require(
+
+    account != address(0),
+
+    'Zero Address'
+
+    );
+
+    require(
+
+    amount > 0,
+
+    'Zero Amount'
+
+    );
+
+    require(
+
+    amount <= _balances[account],
+
+    'Insufficient Balance'
+
+    );
+
+    _balances[account] -= amount;
+
+    _totalSupply -= amount;
+
+    emit Transfer(account, address(0), amount);
+}
+
+function _mint(address account, uint256 amount)) internal { // internal functions can only be accessed from within the current contract or contracts deriving from it. They cannot be accessed externally. Since they are not exposed to the outside through the contract¡¯s ABI, they can take parameters of internal types like mappings or storage references.
+    require(
+
+    account != address(0),
+
+    'Zero Address'
+
+    );
+
+    require(
+
+    amount > 0,
+
+    'Zero Amount'
+
+    );
+
+    unchecked {
+
+        _balances[account] += amount;
+
+        _totalSupply += amount;
+    }
+
+    require(
+
+    _totalSupply <= MAX_TOTAL_SUPPLY,
+
+    'Exceeds Max Total Supply'
+
+    );
+
+    emit Transfer(address(0), account, amount);
+
+}
+
+function _execute(
+
+string calldata sourceChain_,
+
+string calldata sourceAddress_,
+
+bytes calldata payload_
+
+) internal override {
+
+    require(
+
+    keccak256(bytes(sourceChain_)) == keccak256(bytes(sourceChain)),
+
+    'Invalid Source Chain'
+
+    );
+
+    require(
+
+    keccak256(bytes(sourceAddress_)) == keccak256(bytes(sourceAddress)),
+
+    'Invalid Source Address'
+
+    );
+
+    require(
+
+    bridgingBlocked == false,
+
+    'Bridging Blocked'
+
+    );
+
+    // decode recipient and amount from payload
+
+    (address to, uint256 amount) = abi.decode(payload_, (address, uint256));
+
+    // mint tokens for user
+
+    _mint(to, amount);
+
+}
+
+} 
+
+Vulnerability Detection:
+[Base]Exception Handling
+Location: contract BridgeTokenDest - function _transferFrom - token.call
+Analysis: 1. The function _transferFrom uses the call() function for external calls, which meets the base level for Exception Handling.
+
+[Base]Exception Handling
+Location: contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call
+Analysis: 1. The function bridgeBack uses the call() function for external calls, which meets the base level for Exception Handling.
+
+[Base]Reentrancy Attacks
+Location: contract BridgeTokenDest - function _transferFrom - token.call
+Analysis: 1. The function _transferFrom uses the call() function for external calls, which meets the base level for Reentrancy Attacks.
+
+[Base]Reentrancy Attacks
+Location: contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call
+Analysis: 1. The function bridgeBack uses the call() function for external calls, which meets the base level for Reentrancy Attacks.
+
+ 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: #[Base]Exception Handling
+Location: contract BridgeTokenDest - function _transferFrom - token.call
+Analysis: 1. The function _transferFrom uses the call() function for external calls, which meets the base level for Exception Handling.
+
+#[Base]Exception Handling
+Location: contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call
+Analysis: 1. The function bridgeBack uses the call() function for external calls, which meets the base level for Exception Handling.
+
+#[Base]Reentrancy Attacks
+Location: contract BridgeTokenDest - function _transferFrom - token.call
+Analysis: 1. The function _transferFrom uses the call() function for external calls, which meets the base level for Reentrancy Attacks.
+
+#[Base]Reentrancy Attacks
+Location: contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call
+Analysis: 1. The function bridgeBack uses the call() function for external calls, which meets the base level for Reentrancy Attacks.
+
+[39m
+
+<class 'langchain_core.messages.ai.AIMessage'>
+content='' additional_kwargs={'tool_calls': [{'id': 'call_fJGeh5bdsyCk5QR9fyk7JxbV', 'function': {'arguments': '{"vul": "#[Base]Exception Handling", "vul_location": "contract BridgeTokenDest - function _transferFrom - token.call", "vul_analysis": "1. The function _transferFrom uses the call() function for external calls, which meets the base level for Exception Handling."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_xRNzG7F0odsLwmtDp6IS6vnG', 'function': {'arguments': '{"vul": "#[Base]Exception Handling", "vul_location": "contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call", "vul_analysis": "1. The function bridgeBack uses the call() function for external calls, which meets the base level for Exception Handling."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_tlhFNtKMh8cfMY4EQVwj7K43', 'function': {'arguments': '{"vul": "#[Base]Reentrancy Attacks", "vul_location": "contract BridgeTokenDest - function _transferFrom - token.call", "vul_analysis": "1. The function _transferFrom uses the call() function for external calls, which meets the base level for Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}, {'id': 'call_JOuQHRxltrNG22D2htfKGTsN', 'function': {'arguments': '{"vul": "#[Base]Reentrancy Attacks", "vul_location": "contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call", "vul_analysis": "1. The function bridgeBack uses the call() function for external calls, which meets the base level for Reentrancy Attacks."}', 'name': 'normalized_output'}, 'type': 'function'}]} response_metadata={'token_usage': {'completion_tokens': 298, 'prompt_tokens': 13160, 'total_tokens': 13458, 'prompt_tokens_details': {'cached_tokens': 1024, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}}, 'model_name': 'gpt-4o', 'system_fingerprint': 'fp_f33640a400', 'finish_reason': 'tool_calls', 'logprobs': None} id='run-904c9a33-912e-4e83-b380-8c49a473732f-0' tool_calls=[{'name': 'normalized_output', 'args': {'vul': '#[Base]Exception Handling', 'vul_location': 'contract BridgeTokenDest - function _transferFrom - token.call', 'vul_analysis': '1. The function _transferFrom uses the call() function for external calls, which meets the base level for Exception Handling.'}, 'id': 'call_fJGeh5bdsyCk5QR9fyk7JxbV'}, {'name': 'normalized_output', 'args': {'vul': '#[Base]Exception Handling', 'vul_location': 'contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call', 'vul_analysis': '1. The function bridgeBack uses the call() function for external calls, which meets the base level for Exception Handling.'}, 'id': 'call_xRNzG7F0odsLwmtDp6IS6vnG'}, {'name': 'normalized_output', 'args': {'vul': '#[Base]Reentrancy Attacks', 'vul_location': 'contract BridgeTokenDest - function _transferFrom - token.call', 'vul_analysis': '1. The function _transferFrom uses the call() function for external calls, which meets the base level for Reentrancy Attacks.'}, 'id': 'call_tlhFNtKMh8cfMY4EQVwj7K43'}, {'name': 'normalized_output', 'args': {'vul': '#[Base]Reentrancy Attacks', 'vul_location': 'contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call', 'vul_analysis': '1. The function bridgeBack uses the call() function for external calls, which meets the base level for Reentrancy Attacks.'}, 'id': 'call_JOuQHRxltrNG22D2htfKGTsN'}] usage_metadata={'input_tokens': 13160, 'output_tokens': 298, 'total_tokens': 13458}
+[['#[Base]Exception Handling', 'contract BridgeTokenDest - function _transferFrom - token.call'], ['#[Base]Exception Handling', 'contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call'], ['#[Base]Reentrancy Attacks', 'contract BridgeTokenDest - function _transferFrom - token.call'], ['#[Base]Reentrancy Attacks', 'contract BridgeTokenDest - function bridgeBack - upchargeFeeReceiver.call']]
+[0, 0, 0, 0]
+[1, 1, 1, 1]
+
+
+
+[32mResults Proc: [39m
+
+[31mLLM Response: [][39m
+

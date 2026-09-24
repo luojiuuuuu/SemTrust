@@ -1,0 +1,63 @@
+vuls:
+  vul1:
+    name: Unprotected SELFDESTRUCT Instruction
+    detection: 
+      Base:
+      S: The test code contains either the selfdestruct() or suicide() instruction. 
+      #M: Functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel.
+      M: The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel.
+      Q:
+  vul2:
+    name: Exception Handling
+    detection:
+      #Base: The test code uses Low-level Call functions (call(), delegatecall(), staticcall(), and send()) for external calls.
+      Base: The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2.
+      #S: Satisfies one of the following two conditions (1) Low-level Call functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc.  
+      S: Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc.  
+      M:
+      Q:
+  vul3:
+    name: Unexpected Ether balance
+    detection:
+      Base:
+      #S: The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account).
+      S: The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=".
+      #M: At least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables or transfer operations. (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables or transfer operations.
+      M: The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()).
+      Q:
+  vul4:
+    name: Reentrancy Attacks
+    detection:
+      Base: There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls.
+      #S: Satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero.
+      S: On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero.
+      M: On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made.
+      Q:
+  vul5:
+    name: Hash Collisions With Multiple Variable Length Arguments
+    detection:
+      Base: Test code includes the abi.encodePacked() function.
+      S: The abi.encodePacked() function parameter is an array of variable length.
+      M:
+      Q:
+  vul6:
+    name: Delegatecall to Untrusted Callee
+    detection:
+      Base:
+      S: The test code contains the delegatecall() instruction.
+      M: The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. 
+      Q: The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account.
+  vul7:
+    name: Assert Violation
+    detection:
+      Base:
+      S:
+      M: Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail).
+      Q:
+  vul8:
+    name: Gas Problem
+    detection:
+      Base:
+      S:
+      M:
+      Q: The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.

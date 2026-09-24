@@ -1,0 +1,10 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Reentrancy**:  The `Collect` function is vulnerable to reentrancy attacks. It uses `msg.sender.call.value(_am)()` to send Ether, which can be exploited by a malicious contract to re-enter the `Collect` function before `acc.balance -= _am;` is executed, potentially allowing the attacker to drain the contract's funds. This can be mitigated by using the Checks-Effects-Interactions pattern. 
+2. **Timestamp Manipulation**:  The `Put` function uses `now + _lockTime` to set the unlock time for the user's balance. An attacker could potentially manipulate the timestamp by calling `block.timestamp` before sending a transaction, allowing them to set a later unlock time. This can be mitigated by using `block.timestamp` directly instead of `now`. 
+3. **Uninitialized State Variable**:  The `intitalized` state variable is not initialized in the contract's constructor, which can lead to unexpected behavior. It's recommended to initialize it to `false` in the constructor. 
+4. **Reentrancy in the fallback function**:  The fallback function (`function() public payable`) calls `Put(0)`, which can lead to reentrancy attacks. This can be mitigated by removing the fallback function or using the Checks-Effects-Interactions pattern. 
+5. **Use of `throw`**:  The contract uses `throw` to revert transactions. It's recommended to use `revert` instead, as it provides more information about the error. 
+6. **Use of `now`**:  The contract uses `now` to get the current timestamp. It's recommended to use `block.timestamp` instead, as it's more accurate and less prone to manipulation. 
+7. **Missing Access Control**:  The contract lacks access control, which can lead to unauthorized changes to the contract's state. It's recommended to add access control mechanisms, such as only allowing the contract owner to modify certain state variables. 
+8. **Use of `msg.value`**:  The contract uses `msg.value` to get the amount of Ether sent with the transaction. It's recommended to use `msg.gas` instead, as it's more secure and less prone to manipulation. 
+9. **Missing Function

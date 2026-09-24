@@ -1,0 +1,86 @@
+2026-01-19 22:49:33,369 - Main     - INFO - [1mInitializing seed to 1[0m
+2026-01-19 22:49:33,454 - Fuzzer   - INFO - [1mFuzzing contract [1mTimelock[0m[0m
+2026-01-19 22:49:33,462 - Fuzzer   - INFO - === ConFuzzius: Initial Seed Pool (Generation 0) ===
+  #1: executeTransaction()
+  #2: GRACE_PERIOD()
+  #3: queueTransaction()
+  #4: acceptAdmin()
+  #5: admin_initialized()
+  #6: MINIMUM_DELAY()
+  #7: receive()
+  #8: pendingAdmin()
+  #9: setDelay()
+  #10: delay()
+  #11: queuedTransactions()
+  #12: cancelTransaction()
+  #13: setPendingAdmin()
+  #14: MAXIMUM_DELAY()
+  #15: admin()
+  #16: executeTransaction()
+  #17: GRACE_PERIOD()
+  #18: queueTransaction()
+  #19: acceptAdmin()
+  #20: admin_initialized()
+  #21: MINIMUM_DELAY()
+  #22: fallback()
+  #23: pendingAdmin()
+  #24: setDelay()
+  #25: delay()
+  #26: queuedTransactions()
+  #27: cancelTransaction()
+  #28: setPendingAdmin()
+  #29: MAXIMUM_DELAY()
+  #30: admin()
+=== End of Initial Seed Pool ===
+2026-01-19 22:49:33,659 - Analysis - INFO - [1mGeneration number 0 	 Code coverage: 57.37% (2351/4098) 	 Branch coverage: 55.88% (114/204) 	 Transactions: 31 (30 unique)   	 Time: 0.1971421241760254[0m
+2026-01-19 22:49:34,066 - engine.EvolutionaryFuzzingEngine - ERROR - ValueError exception is catched
+Traceback (most recent call last):
+  File "D:\ConFuzzius_orignal\fuzzer\engine\engine.py", line 181, in run
+    a.register_step(g=g, population=self.population, engine=self)
+  File "D:\ConFuzzius_orignal\fuzzer\engine\analysis\execution_trace_analysis.py", line 66, in register_step
+    self.execute(population, engine)
+  File "D:\ConFuzzius_orignal\fuzzer\engine\analysis\execution_trace_analysis.py", line 58, in execute
+    self.execution_function(individual, self.env)
+  File "D:\ConFuzzius_orignal\fuzzer\engine\analysis\execution_trace_analysis.py", line 167, in execution_function
+    env.detector_executor.run_detectors(previous_instruction, instruction, env.results["errors"],
+  File "D:\ConFuzzius_orignal\fuzzer\detectors\__init__.py", line 132, in run_detectors
+    pc, index, type = self.integer_overflow_detector.detect_integer_overflow(mfe, tainted_record, previous_instruction, current_instruction, individual, transaction_index)
+  File "D:\ConFuzzius_orignal\fuzzer\detectors\integer_overflow.py", line 31, in detect_integer_overflow
+    for _argument_index in [int(a.split("_")[-1]) for a in index.split() if a.startswith("calldataload_"+str(transaction_index)+"_")]:
+  File "D:\ConFuzzius_orignal\fuzzer\detectors\integer_overflow.py", line 31, in <listcomp>
+    for _argument_index in [int(a.split("_")[-1]) for a in index.split() if a.startswith("calldataload_"+str(transaction_index)+"_")]:
+ValueError: invalid literal for int() with base 10: '2))'
+2026-01-19 22:49:34,067 - Analysis - INFO - [1m-----------------------------------------------------[0m
+2026-01-19 22:49:34,067 - Analysis - INFO - Number of generations: 	 1
+2026-01-19 22:49:34,067 - Analysis - INFO - Number of transactions: 	 60 (46 unique)
+2026-01-19 22:49:34,067 - Analysis - INFO - Transactions per second: 	 99
+2026-01-19 22:49:34,067 - Analysis - INFO - Total code coverage: 	 60.76% (2490/4098)
+2026-01-19 22:49:34,067 - Analysis - INFO - Total branch coverage: 	 61.27% (125/204)
+2026-01-19 22:49:34,067 - Analysis - INFO - Total execution time: 	 0.61 seconds
+2026-01-19 22:49:34,067 - Analysis - INFO - Total memory consumption: 	 150.72 MB
+Traceback (most recent call last):
+  File "D:\ConFuzzius_orignal\fuzzer\main.py", line 403, in <module>
+    main()
+  File "D:\ConFuzzius_orignal\fuzzer\main.py", line 246, in main
+    Fuzzer(contract_name, contract["abi"], contract['evm']['bytecode']['object'], contract['evm']['deployedBytecode']['object'], instrumented_evm, blockchain_state, solver, args, seed, source_map).run()
+  File "D:\ConFuzzius_orignal\fuzzer\main.py", line 179, in run
+    engine.run(ng=settings.GENERATIONS)
+  File "D:\ConFuzzius_orignal\fuzzer\engine\engine.py", line 47, in profiled_func
+    result = func(*args, **kwargs)
+  File "D:\ConFuzzius_orignal\fuzzer\engine\engine.py", line 188, in run
+    raise e
+  File "D:\ConFuzzius_orignal\fuzzer\engine\engine.py", line 181, in run
+    a.register_step(g=g, population=self.population, engine=self)
+  File "D:\ConFuzzius_orignal\fuzzer\engine\analysis\execution_trace_analysis.py", line 66, in register_step
+    self.execute(population, engine)
+  File "D:\ConFuzzius_orignal\fuzzer\engine\analysis\execution_trace_analysis.py", line 58, in execute
+    self.execution_function(individual, self.env)
+  File "D:\ConFuzzius_orignal\fuzzer\engine\analysis\execution_trace_analysis.py", line 167, in execution_function
+    env.detector_executor.run_detectors(previous_instruction, instruction, env.results["errors"],
+  File "D:\ConFuzzius_orignal\fuzzer\detectors\__init__.py", line 132, in run_detectors
+    pc, index, type = self.integer_overflow_detector.detect_integer_overflow(mfe, tainted_record, previous_instruction, current_instruction, individual, transaction_index)
+  File "D:\ConFuzzius_orignal\fuzzer\detectors\integer_overflow.py", line 31, in detect_integer_overflow
+    for _argument_index in [int(a.split("_")[-1]) for a in index.split() if a.startswith("calldataload_"+str(transaction_index)+"_")]:
+  File "D:\ConFuzzius_orignal\fuzzer\detectors\integer_overflow.py", line 31, in <listcomp>
+    for _argument_index in [int(a.split("_")[-1]) for a in index.split() if a.startswith("calldataload_"+str(transaction_index)+"_")]:
+ValueError: invalid literal for int() with base 10: '2))'

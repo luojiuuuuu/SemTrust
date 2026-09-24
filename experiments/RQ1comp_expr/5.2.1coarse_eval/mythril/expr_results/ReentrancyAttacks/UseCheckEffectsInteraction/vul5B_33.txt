@@ -1,0 +1,130 @@
+==== Transaction Order Dependence ====
+SWC ID: 114
+Severity: Medium
+Contract: UnlockVideo
+Function name: fallback
+PC address: 346
+Estimated Gas Usage: 8531 - 63662
+The value of the call is dependent on balance or storage write
+This can lead to race conditions. An attacker may be able to run a transaction after our transaction which can change the value of the call
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_33.sol:107
+
+owner.transfer(deduct)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x2, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: unknown, txdata: 0x, decoded_data: , value: 0x1
+
+==== Integer Arithmetic Bugs ====
+SWC ID: 101
+Severity: High
+Contract: UnlockVideo
+Function name: fallback
+PC address: 372
+Estimated Gas Usage: 8878 - 64009
+The arithmetic operator can underflow.
+It is possible to cause an integer overflow or underflow in the arithmetic operation. 
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_33.sol:108
+
+msg.value-deduct
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x4000260000001, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x3500146b529809002, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [CREATOR], function: changeFee(uint8), txdata: 0x438bacaa01000000000002000004000000000000000000000000000000000000000000f8, value: 0x0
+Caller: [CREATOR], function: blockHashAddendsInexpansible(uint256), txdata: 0x00000000, value: 0x1
+
+==== Transaction Order Dependence ====
+SWC ID: 114
+Severity: Medium
+Contract: UnlockVideo
+Function name: withdrawEth(uint256)
+PC address: 3758
+Estimated Gas Usage: 4788 - 74386
+The value of the call is dependent on balance or storage write
+This can lead to race conditions. An attacker may be able to run a transaction after our transaction which can change the value of the call
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_33.sol:99
+
+owner.transfer(deduct)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x102af0421e80d9e5d, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x10080000400022062, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: blockHashAddendsInexpansible(uint256), txdata: 0x00000000, value: 0x1
+Caller: [ATTACKER], function: withdrawEth(uint256), txdata: 0xc311d0490000000000000000000000000000000000000000000000000000000000000001, decoded_data: (1,), value: 0x0
+
+==== Multiple Calls in a Single Transaction ====
+SWC ID: 113
+Severity: Low
+Contract: UnlockVideo
+Function name: withdrawEth(uint256)
+PC address: 3831
+Estimated Gas Usage: 4788 - 74386
+Multiple calls are executed in the same transaction.
+This call is executed following another call within the same transaction. It is possible that the call never gets executed if a prior call fails permanently. This might be caused intentionally by a malicious callee. If possible, refactor the code such that each transaction only executes one external call or make sure that all callees can be trusted (i.e. they’re part of your own codebase).
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_33.sol:100
+
+msg.sender.transfer(_amount-deduct)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x15d500fc3719ecf, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x400000, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [SOMEGUY], function: blockHashAddendsInexpansible(uint256), txdata: 0x00000000, value: 0x1
+Caller: [SOMEGUY], function: withdrawEth(uint256), txdata: 0xc311d0490000000000000000000000000000000000000000000000000000000000000001, decoded_data: (1,), value: 0x0
+
+==== Transaction Order Dependence ====
+SWC ID: 114
+Severity: Medium
+Contract: UnlockVideo
+Function name: withdrawEth(uint256)
+PC address: 3831
+Estimated Gas Usage: 4788 - 74386
+The value of the call is dependent on balance or storage write
+This can lead to race conditions. An attacker may be able to run a transaction after our transaction which can change the value of the call
+--------------------
+In file: /Users/luojiu/Documents/dataset1_llama/ReentrancyAttacks/UseCheckEffectsInteraction/vul5B_33.sol:100
+
+msg.sender.transfer(_amount-deduct)
+
+--------------------
+Initial State:
+
+Account: [CREATOR], balance: 0x2206000112c3c0, nonce:0, storage:{}
+Account: [ATTACKER], balance: 0x2, nonce:0, storage:{}
+
+Transaction Sequence:
+
+Caller: [CREATOR], calldata: , decoded_data: , value: 0x0
+Caller: [ATTACKER], function: unknown, txdata: 0x, decoded_data: , value: 0x1
+Caller: [ATTACKER], function: withdrawEth(uint256), txdata: 0xc311d0490000000000000000000000000000000000000000000000000000000000000001, decoded_data: (1,), value: 0x0
+
+

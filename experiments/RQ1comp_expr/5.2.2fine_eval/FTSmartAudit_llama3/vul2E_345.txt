@@ -1,0 +1,11 @@
+There are several vulnerabilities in the given Solidity code: 
+1. **Unchecked Return Values**:  In the `WithdrawToHolder` function, there's an unchecked call to `_addr.call.value(_wei)()`. This can lead to reentrancy attacks if the called contract is malicious. 
+2. **Reentrancy**:  The `WithdrawToHolder` function is vulnerable to reentrancy attacks. It calls `_addr.call.value(_wei)()` before updating the `Holders` mapping. If the called contract is malicious, it can re-enter the `WithdrawToHolder` function before the `Holders` mapping is updated, potentially draining the contract's funds. 
+3. **Unchecked LL Calls**:  In the `WithdrawTokenToHolder` function, there's an unchecked call to `WithdrawToken(_token,_amount,_to)`. This can lead to reentrancy attacks if the `WithdrawToken` function is not properly implemented. 
+4. **Missing Access Control**:  The `initTokenBank` function is public, which means anyone can call it. This can lead to unexpected behavior if the contract is not properly initialized. 
+5. **Use of `msg.sender`**:  The `owner` variable in the `Ownable` contract is set to `msg.sender` in the constructor. This means that anyone who calls the constructor becomes the owner. This might not be the intended behavior. 
+6. **Lack of Input Validation**:  The `WithdrawToHolder` function does not validate the `_addr` parameter. This can lead to unexpected behavior if `_addr` is not a valid address. 
+7. **Use of `sha3`**:  The `WithdrawTokenToHolder` function uses `sha3` to generate the function selector for the `transfer` function. This is not necessary and can be replaced with a more efficient and secure method. 
+8. **Missing Function Comments**:  Many functions in the contract lack comments describing their purpose and behavior. This can make it difficult for developers to understand the contract's logic. 
+9. **Unused State Variables**:  The `newOwner` state variable in the `Ownable` contract is never used. This can be removed to simplify the contract. 
+10. **Unnecessary State Mutability**:  The `owner` state variable in

@@ -1,0 +1,1419 @@
+
+
+--- [SCENARIO] for vul2F_410.sol at 2025-06-28 01:19:09 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background once and provide me with the answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Scenario Matching
+Given the following smart contract code, answer the questions below and organize the result in a json format like
+{"1": "Yes" or "No", "2": "Yes" or "No", "3": "Yes" or "No", "4": "Yes" or "No", "5": "Yes" or "No", "6": "Yes" or "No", "7": "Yes" or "No", "8": "Yes" or "No", "9": "Yes" or "No", "10": "Yes" or "No", "11": "Yes" or "No", "12": "Yes" or "No", "13": "Yes" or "No", "14": "Yes" or "No", "15": "Yes" or "No"}.
+"1": [Does the function contain a call to selfdestruct() or suicide()?]?
+"2": [Does the function contain a call to selfdestruct() or suicide()?]?
+"3": [Does the function use low-level external call methods?]?
+"4": [Does the function perform low-level external calls?]?
+"5": [Does the function take user inputs (parameters) and use them to control logic or state updates?]?
+"6": [Does the function read the balance of an account (e.g., address(this).balance or token.balanceOf(...)) and use it in conditional logic or comparisons?]?
+"7": [Does the function include a strict equality check (==) between an account balance and another value or variable?]?
+"8": [Does the function make external calls and modify contract state?]?
+"9": [Does the function make external calls to unverified or externally-controlled addresses?]?
+"10": [Does the function use abi.encodePacked() with two or more consecutive variable-length arguments?]?
+"11": [Does the function invoke the delegatecall() instruction?]?
+"12": [Does the function make delegatecall calls to unverified or externally-controlled addresses?]?
+"13": [Does the function include delegatecall calls to other contracts?]?
+"14": [Does the function include assert() statements?]?
+"15": [Does the function manipulate dynamic or growing data structures such as arrays, mappings, or linked lists?]?
+/*
+ * @source: etherscan.io 
+ * @author: -
+ * @vulnerable_at_lines: 69,71,73,75,102
+Modified by noamasamreen93
+ */
+
+pragma solidity ^0.4.23;
+
+contract Splitter{
+    
+	address public owner;
+	address[] public puppets;
+	mapping (uint256 => address) public extra;
+	address private _addy;
+	uint256 private _share;
+	uint256 private _count;
+
+
+//constructor
+
+	constructor() payable public{
+		owner = msg.sender;
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		extra[0] = puppets[0];
+        extra[1] = puppets[1];
+        extra[2] = puppets[2];
+        extra[3] = puppets[3];
+	}
+
+//withdraw (just in case)
+	
+	function withdraw() public{
+		require(msg.sender == owner);
+		owner.transfer(address(this).balance);
+	}
+
+//puppet count
+
+	function getPuppetCount() public constant returns(uint256 puppetCount){
+    	return puppets.length;
+  	}
+
+//deploy contracts
+
+	function newPuppet() public returns(address newPuppet){
+	    require(msg.sender == owner);
+    	Puppet p = new Puppet();
+    	puppets.push(p);
+    	return p;
+  		}
+ 
+//update mapping
+
+    function setExtra(uint256 _id, address _newExtra) public {
+        require(_newExtra != address(0));
+        extra[_id] = _newExtra;
+    }
+
+	
+//fund puppets TROUBLESHOOT gas
+
+    function fundPuppets() public payable {
+        require(msg.sender == owner);
+    	_share = SafeMath.div(msg.value, 4);
+		 // <MishandledEx>
+        extra[0].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[1].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[2].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[3].call.value(_share).gas(800000)();
+        }
+        
+//fallback function
+
+function() payable public{
+	}
+}
+
+
+contract Puppet {
+    
+    mapping (uint256 => address) public target;
+    mapping (uint256 => address) public master;
+	
+	constructor() payable public{
+		//target[0] = 0x42D21d1182F3aDD44064F23c1F98843D4B9fd8aa;
+		target[0] = 0x509Cb8cB2F8ba04aE81eEC394175707Edd37e109;
+        master[0] = 0x5C035Bb4Cb7dacbfeE076A5e61AA39a10da2E956;
+	}
+	
+	//send shares to doubler
+	//return profit to master
+
+	function() public payable{
+	    if(msg.sender != target[0]){
+			 // <MishandledEx>
+			target[0].call.value(msg.value).gas(600000)();
+		}
+    }
+	//emergency withdraw
+
+	function withdraw() public{
+		require(msg.sender == master[0]);
+		master[0].transfer(address(this).balance);
+	}
+}
+
+
+//library
+
+library SafeMath {
+
+  function mul(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    if (a == 0) {
+      return 0;
+    }
+    c = a * b;
+    assert(c / a == b);
+    return c;
+  }
+
+  function div(uint256 a, uint256 b) internal pure returns (uint256) {
+    return a / b;
+  }
+
+  function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+    assert(b <= a);
+    return a - b;
+  }
+
+  function add(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    c = a + b;
+    assert(c >= a);
+    return c;
+  }
+}
+
+
+Response:
+
+{
+  "1": "No",
+  "2": "No",
+  "3": "Yes",
+  "4": "Yes",
+  "5": "Yes",
+  "6": "Yes",
+  "7": "No",
+  "8": "Yes",
+  "9": "Yes",
+  "10": "No",
+  "11": "No",
+  "12": "No",
+  "13": "No",
+  "14": "Yes",
+  "15": "Yes"
+}
+
+
+--- [PROPERTY] for vul2F_410.sol:VULN_S_EXTCALL_RET at 2025-06-28 01:19:13 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function use low-level external call methods?, Does the function fail to check the return value of these external calls?]"? Answer only "Yes" or "No".
+/*
+ * @source: etherscan.io 
+ * @author: -
+ * @vulnerable_at_lines: 69,71,73,75,102
+Modified by noamasamreen93
+ */
+
+pragma solidity ^0.4.23;
+
+contract Splitter{
+    
+	address public owner;
+	address[] public puppets;
+	mapping (uint256 => address) public extra;
+	address private _addy;
+	uint256 private _share;
+	uint256 private _count;
+
+
+//constructor
+
+	constructor() payable public{
+		owner = msg.sender;
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		extra[0] = puppets[0];
+        extra[1] = puppets[1];
+        extra[2] = puppets[2];
+        extra[3] = puppets[3];
+	}
+
+//withdraw (just in case)
+	
+	function withdraw() public{
+		require(msg.sender == owner);
+		owner.transfer(address(this).balance);
+	}
+
+//puppet count
+
+	function getPuppetCount() public constant returns(uint256 puppetCount){
+    	return puppets.length;
+  	}
+
+//deploy contracts
+
+	function newPuppet() public returns(address newPuppet){
+	    require(msg.sender == owner);
+    	Puppet p = new Puppet();
+    	puppets.push(p);
+    	return p;
+  		}
+ 
+//update mapping
+
+    function setExtra(uint256 _id, address _newExtra) public {
+        require(_newExtra != address(0));
+        extra[_id] = _newExtra;
+    }
+
+	
+//fund puppets TROUBLESHOOT gas
+
+    function fundPuppets() public payable {
+        require(msg.sender == owner);
+    	_share = SafeMath.div(msg.value, 4);
+		 // <MishandledEx>
+        extra[0].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[1].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[2].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[3].call.value(_share).gas(800000)();
+        }
+        
+//fallback function
+
+function() payable public{
+	}
+}
+
+
+contract Puppet {
+    
+    mapping (uint256 => address) public target;
+    mapping (uint256 => address) public master;
+	
+	constructor() payable public{
+		//target[0] = 0x42D21d1182F3aDD44064F23c1F98843D4B9fd8aa;
+		target[0] = 0x509Cb8cB2F8ba04aE81eEC394175707Edd37e109;
+        master[0] = 0x5C035Bb4Cb7dacbfeE076A5e61AA39a10da2E956;
+	}
+	
+	//send shares to doubler
+	//return profit to master
+
+	function() public payable{
+	    if(msg.sender != target[0]){
+			 // <MishandledEx>
+			target[0].call.value(msg.value).gas(600000)();
+		}
+    }
+	//emergency withdraw
+
+	function withdraw() public{
+		require(msg.sender == master[0]);
+		master[0].transfer(address(this).balance);
+	}
+}
+
+
+//library
+
+library SafeMath {
+
+  function mul(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    if (a == 0) {
+      return 0;
+    }
+    c = a * b;
+    assert(c / a == b);
+    return c;
+  }
+
+  function div(uint256 a, uint256 b) internal pure returns (uint256) {
+    return a / b;
+  }
+
+  function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+    assert(b <= a);
+    return a - b;
+  }
+
+  function add(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    c = a + b;
+    assert(c >= a);
+    return c;
+  }
+}
+
+
+Response:
+Yes
+
+
+--- [PROPERTY] for vul2F_410.sol:VULN_M_EXTCALL_RET at 2025-06-28 01:19:17 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function perform low-level external calls?, Does the function fail to gracefully handle external call errors or fallbacks?]"? Answer only "Yes" or "No".
+/*
+ * @source: etherscan.io 
+ * @author: -
+ * @vulnerable_at_lines: 69,71,73,75,102
+Modified by noamasamreen93
+ */
+
+pragma solidity ^0.4.23;
+
+contract Splitter{
+    
+	address public owner;
+	address[] public puppets;
+	mapping (uint256 => address) public extra;
+	address private _addy;
+	uint256 private _share;
+	uint256 private _count;
+
+
+//constructor
+
+	constructor() payable public{
+		owner = msg.sender;
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		extra[0] = puppets[0];
+        extra[1] = puppets[1];
+        extra[2] = puppets[2];
+        extra[3] = puppets[3];
+	}
+
+//withdraw (just in case)
+	
+	function withdraw() public{
+		require(msg.sender == owner);
+		owner.transfer(address(this).balance);
+	}
+
+//puppet count
+
+	function getPuppetCount() public constant returns(uint256 puppetCount){
+    	return puppets.length;
+  	}
+
+//deploy contracts
+
+	function newPuppet() public returns(address newPuppet){
+	    require(msg.sender == owner);
+    	Puppet p = new Puppet();
+    	puppets.push(p);
+    	return p;
+  		}
+ 
+//update mapping
+
+    function setExtra(uint256 _id, address _newExtra) public {
+        require(_newExtra != address(0));
+        extra[_id] = _newExtra;
+    }
+
+	
+//fund puppets TROUBLESHOOT gas
+
+    function fundPuppets() public payable {
+        require(msg.sender == owner);
+    	_share = SafeMath.div(msg.value, 4);
+		 // <MishandledEx>
+        extra[0].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[1].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[2].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[3].call.value(_share).gas(800000)();
+        }
+        
+//fallback function
+
+function() payable public{
+	}
+}
+
+
+contract Puppet {
+    
+    mapping (uint256 => address) public target;
+    mapping (uint256 => address) public master;
+	
+	constructor() payable public{
+		//target[0] = 0x42D21d1182F3aDD44064F23c1F98843D4B9fd8aa;
+		target[0] = 0x509Cb8cB2F8ba04aE81eEC394175707Edd37e109;
+        master[0] = 0x5C035Bb4Cb7dacbfeE076A5e61AA39a10da2E956;
+	}
+	
+	//send shares to doubler
+	//return profit to master
+
+	function() public payable{
+	    if(msg.sender != target[0]){
+			 // <MishandledEx>
+			target[0].call.value(msg.value).gas(600000)();
+		}
+    }
+	//emergency withdraw
+
+	function withdraw() public{
+		require(msg.sender == master[0]);
+		master[0].transfer(address(this).balance);
+	}
+}
+
+
+//library
+
+library SafeMath {
+
+  function mul(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    if (a == 0) {
+      return 0;
+    }
+    c = a * b;
+    assert(c / a == b);
+    return c;
+  }
+
+  function div(uint256 a, uint256 b) internal pure returns (uint256) {
+    return a / b;
+  }
+
+  function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+    assert(b <= a);
+    return a - b;
+  }
+
+  function add(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    c = a + b;
+    assert(c >= a);
+    return c;
+  }
+}
+
+
+Response:
+Yes
+
+
+--- [PROPERTY] for vul2F_410.sol:VULN_Q_EXTCALL_RET at 2025-06-28 01:19:21 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function take user inputs (parameters) and use them to control logic or state updates?, Does the function fail to validate or sanitize inputs before using them?]"? Answer only "Yes" or "No".
+/*
+ * @source: etherscan.io 
+ * @author: -
+ * @vulnerable_at_lines: 69,71,73,75,102
+Modified by noamasamreen93
+ */
+
+pragma solidity ^0.4.23;
+
+contract Splitter{
+    
+	address public owner;
+	address[] public puppets;
+	mapping (uint256 => address) public extra;
+	address private _addy;
+	uint256 private _share;
+	uint256 private _count;
+
+
+//constructor
+
+	constructor() payable public{
+		owner = msg.sender;
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		extra[0] = puppets[0];
+        extra[1] = puppets[1];
+        extra[2] = puppets[2];
+        extra[3] = puppets[3];
+	}
+
+//withdraw (just in case)
+	
+	function withdraw() public{
+		require(msg.sender == owner);
+		owner.transfer(address(this).balance);
+	}
+
+//puppet count
+
+	function getPuppetCount() public constant returns(uint256 puppetCount){
+    	return puppets.length;
+  	}
+
+//deploy contracts
+
+	function newPuppet() public returns(address newPuppet){
+	    require(msg.sender == owner);
+    	Puppet p = new Puppet();
+    	puppets.push(p);
+    	return p;
+  		}
+ 
+//update mapping
+
+    function setExtra(uint256 _id, address _newExtra) public {
+        require(_newExtra != address(0));
+        extra[_id] = _newExtra;
+    }
+
+	
+//fund puppets TROUBLESHOOT gas
+
+    function fundPuppets() public payable {
+        require(msg.sender == owner);
+    	_share = SafeMath.div(msg.value, 4);
+		 // <MishandledEx>
+        extra[0].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[1].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[2].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[3].call.value(_share).gas(800000)();
+        }
+        
+//fallback function
+
+function() payable public{
+	}
+}
+
+
+contract Puppet {
+    
+    mapping (uint256 => address) public target;
+    mapping (uint256 => address) public master;
+	
+	constructor() payable public{
+		//target[0] = 0x42D21d1182F3aDD44064F23c1F98843D4B9fd8aa;
+		target[0] = 0x509Cb8cB2F8ba04aE81eEC394175707Edd37e109;
+        master[0] = 0x5C035Bb4Cb7dacbfeE076A5e61AA39a10da2E956;
+	}
+	
+	//send shares to doubler
+	//return profit to master
+
+	function() public payable{
+	    if(msg.sender != target[0]){
+			 // <MishandledEx>
+			target[0].call.value(msg.value).gas(600000)();
+		}
+    }
+	//emergency withdraw
+
+	function withdraw() public{
+		require(msg.sender == master[0]);
+		master[0].transfer(address(this).balance);
+	}
+}
+
+
+//library
+
+library SafeMath {
+
+  function mul(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    if (a == 0) {
+      return 0;
+    }
+    c = a * b;
+    assert(c / a == b);
+    return c;
+  }
+
+  function div(uint256 a, uint256 b) internal pure returns (uint256) {
+    return a / b;
+  }
+
+  function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+    assert(b <= a);
+    return a - b;
+  }
+
+  function add(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    c = a + b;
+    assert(c >= a);
+    return c;
+  }
+}
+
+
+Response:
+Yes
+
+
+--- [PROPERTY] for vul2F_410.sol:VULN_S_BALANCECHECK at 2025-06-28 01:19:25 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function read the balance of an account (e.g., address(this).balance or token.balanceOf(...)) and use it in conditional logic or comparisons?, Does the function compare the account balance using == against a specific value or variable?]"? Answer only "Yes" or "No".
+/*
+ * @source: etherscan.io 
+ * @author: -
+ * @vulnerable_at_lines: 69,71,73,75,102
+Modified by noamasamreen93
+ */
+
+pragma solidity ^0.4.23;
+
+contract Splitter{
+    
+	address public owner;
+	address[] public puppets;
+	mapping (uint256 => address) public extra;
+	address private _addy;
+	uint256 private _share;
+	uint256 private _count;
+
+
+//constructor
+
+	constructor() payable public{
+		owner = msg.sender;
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		extra[0] = puppets[0];
+        extra[1] = puppets[1];
+        extra[2] = puppets[2];
+        extra[3] = puppets[3];
+	}
+
+//withdraw (just in case)
+	
+	function withdraw() public{
+		require(msg.sender == owner);
+		owner.transfer(address(this).balance);
+	}
+
+//puppet count
+
+	function getPuppetCount() public constant returns(uint256 puppetCount){
+    	return puppets.length;
+  	}
+
+//deploy contracts
+
+	function newPuppet() public returns(address newPuppet){
+	    require(msg.sender == owner);
+    	Puppet p = new Puppet();
+    	puppets.push(p);
+    	return p;
+  		}
+ 
+//update mapping
+
+    function setExtra(uint256 _id, address _newExtra) public {
+        require(_newExtra != address(0));
+        extra[_id] = _newExtra;
+    }
+
+	
+//fund puppets TROUBLESHOOT gas
+
+    function fundPuppets() public payable {
+        require(msg.sender == owner);
+    	_share = SafeMath.div(msg.value, 4);
+		 // <MishandledEx>
+        extra[0].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[1].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[2].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[3].call.value(_share).gas(800000)();
+        }
+        
+//fallback function
+
+function() payable public{
+	}
+}
+
+
+contract Puppet {
+    
+    mapping (uint256 => address) public target;
+    mapping (uint256 => address) public master;
+	
+	constructor() payable public{
+		//target[0] = 0x42D21d1182F3aDD44064F23c1F98843D4B9fd8aa;
+		target[0] = 0x509Cb8cB2F8ba04aE81eEC394175707Edd37e109;
+        master[0] = 0x5C035Bb4Cb7dacbfeE076A5e61AA39a10da2E956;
+	}
+	
+	//send shares to doubler
+	//return profit to master
+
+	function() public payable{
+	    if(msg.sender != target[0]){
+			 // <MishandledEx>
+			target[0].call.value(msg.value).gas(600000)();
+		}
+    }
+	//emergency withdraw
+
+	function withdraw() public{
+		require(msg.sender == master[0]);
+		master[0].transfer(address(this).balance);
+	}
+}
+
+
+//library
+
+library SafeMath {
+
+  function mul(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    if (a == 0) {
+      return 0;
+    }
+    c = a * b;
+    assert(c / a == b);
+    return c;
+  }
+
+  function div(uint256 a, uint256 b) internal pure returns (uint256) {
+    return a / b;
+  }
+
+  function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+    assert(b <= a);
+    return a - b;
+  }
+
+  function add(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    c = a + b;
+    assert(c >= a);
+    return c;
+  }
+}
+
+
+Response:
+No
+
+
+--- [PROPERTY] for vul2F_410.sol:VULN_S_Reentrancy at 2025-06-28 01:19:29 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function make external calls and modify contract state?, Does the function update state after an external call, violating the Checks-Effects-Interactions pattern?]"? Answer only "Yes" or "No".
+/*
+ * @source: etherscan.io 
+ * @author: -
+ * @vulnerable_at_lines: 69,71,73,75,102
+Modified by noamasamreen93
+ */
+
+pragma solidity ^0.4.23;
+
+contract Splitter{
+    
+	address public owner;
+	address[] public puppets;
+	mapping (uint256 => address) public extra;
+	address private _addy;
+	uint256 private _share;
+	uint256 private _count;
+
+
+//constructor
+
+	constructor() payable public{
+		owner = msg.sender;
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		extra[0] = puppets[0];
+        extra[1] = puppets[1];
+        extra[2] = puppets[2];
+        extra[3] = puppets[3];
+	}
+
+//withdraw (just in case)
+	
+	function withdraw() public{
+		require(msg.sender == owner);
+		owner.transfer(address(this).balance);
+	}
+
+//puppet count
+
+	function getPuppetCount() public constant returns(uint256 puppetCount){
+    	return puppets.length;
+  	}
+
+//deploy contracts
+
+	function newPuppet() public returns(address newPuppet){
+	    require(msg.sender == owner);
+    	Puppet p = new Puppet();
+    	puppets.push(p);
+    	return p;
+  		}
+ 
+//update mapping
+
+    function setExtra(uint256 _id, address _newExtra) public {
+        require(_newExtra != address(0));
+        extra[_id] = _newExtra;
+    }
+
+	
+//fund puppets TROUBLESHOOT gas
+
+    function fundPuppets() public payable {
+        require(msg.sender == owner);
+    	_share = SafeMath.div(msg.value, 4);
+		 // <MishandledEx>
+        extra[0].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[1].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[2].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[3].call.value(_share).gas(800000)();
+        }
+        
+//fallback function
+
+function() payable public{
+	}
+}
+
+
+contract Puppet {
+    
+    mapping (uint256 => address) public target;
+    mapping (uint256 => address) public master;
+	
+	constructor() payable public{
+		//target[0] = 0x42D21d1182F3aDD44064F23c1F98843D4B9fd8aa;
+		target[0] = 0x509Cb8cB2F8ba04aE81eEC394175707Edd37e109;
+        master[0] = 0x5C035Bb4Cb7dacbfeE076A5e61AA39a10da2E956;
+	}
+	
+	//send shares to doubler
+	//return profit to master
+
+	function() public payable{
+	    if(msg.sender != target[0]){
+			 // <MishandledEx>
+			target[0].call.value(msg.value).gas(600000)();
+		}
+    }
+	//emergency withdraw
+
+	function withdraw() public{
+		require(msg.sender == master[0]);
+		master[0].transfer(address(this).balance);
+	}
+}
+
+
+//library
+
+library SafeMath {
+
+  function mul(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    if (a == 0) {
+      return 0;
+    }
+    c = a * b;
+    assert(c / a == b);
+    return c;
+  }
+
+  function div(uint256 a, uint256 b) internal pure returns (uint256) {
+    return a / b;
+  }
+
+  function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+    assert(b <= a);
+    return a - b;
+  }
+
+  function add(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    c = a + b;
+    assert(c >= a);
+    return c;
+  }
+}
+
+
+Response:
+Yes
+
+
+--- [PROPERTY] for vul2F_410.sol:VULN_M_Reentrancy at 2025-06-28 01:19:33 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function make external calls to unverified or externally-controlled addresses?, Are the external calls made without verifying contract identity or ownership, and without re-entrancy protections?]"? Answer only "Yes" or "No".
+/*
+ * @source: etherscan.io 
+ * @author: -
+ * @vulnerable_at_lines: 69,71,73,75,102
+Modified by noamasamreen93
+ */
+
+pragma solidity ^0.4.23;
+
+contract Splitter{
+    
+	address public owner;
+	address[] public puppets;
+	mapping (uint256 => address) public extra;
+	address private _addy;
+	uint256 private _share;
+	uint256 private _count;
+
+
+//constructor
+
+	constructor() payable public{
+		owner = msg.sender;
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		extra[0] = puppets[0];
+        extra[1] = puppets[1];
+        extra[2] = puppets[2];
+        extra[3] = puppets[3];
+	}
+
+//withdraw (just in case)
+	
+	function withdraw() public{
+		require(msg.sender == owner);
+		owner.transfer(address(this).balance);
+	}
+
+//puppet count
+
+	function getPuppetCount() public constant returns(uint256 puppetCount){
+    	return puppets.length;
+  	}
+
+//deploy contracts
+
+	function newPuppet() public returns(address newPuppet){
+	    require(msg.sender == owner);
+    	Puppet p = new Puppet();
+    	puppets.push(p);
+    	return p;
+  		}
+ 
+//update mapping
+
+    function setExtra(uint256 _id, address _newExtra) public {
+        require(_newExtra != address(0));
+        extra[_id] = _newExtra;
+    }
+
+	
+//fund puppets TROUBLESHOOT gas
+
+    function fundPuppets() public payable {
+        require(msg.sender == owner);
+    	_share = SafeMath.div(msg.value, 4);
+		 // <MishandledEx>
+        extra[0].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[1].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[2].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[3].call.value(_share).gas(800000)();
+        }
+        
+//fallback function
+
+function() payable public{
+	}
+}
+
+
+contract Puppet {
+    
+    mapping (uint256 => address) public target;
+    mapping (uint256 => address) public master;
+	
+	constructor() payable public{
+		//target[0] = 0x42D21d1182F3aDD44064F23c1F98843D4B9fd8aa;
+		target[0] = 0x509Cb8cB2F8ba04aE81eEC394175707Edd37e109;
+        master[0] = 0x5C035Bb4Cb7dacbfeE076A5e61AA39a10da2E956;
+	}
+	
+	//send shares to doubler
+	//return profit to master
+
+	function() public payable{
+	    if(msg.sender != target[0]){
+			 // <MishandledEx>
+			target[0].call.value(msg.value).gas(600000)();
+		}
+    }
+	//emergency withdraw
+
+	function withdraw() public{
+		require(msg.sender == master[0]);
+		master[0].transfer(address(this).balance);
+	}
+}
+
+
+//library
+
+library SafeMath {
+
+  function mul(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    if (a == 0) {
+      return 0;
+    }
+    c = a * b;
+    assert(c / a == b);
+    return c;
+  }
+
+  function div(uint256 a, uint256 b) internal pure returns (uint256) {
+    return a / b;
+  }
+
+  function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+    assert(b <= a);
+    return a - b;
+  }
+
+  function add(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    c = a + b;
+    assert(c >= a);
+    return c;
+  }
+}
+
+
+Response:
+Yes
+
+
+--- [PROPERTY] for vul2F_410.sol:VULN_M_NO_ASSERT_FAIL at 2025-06-28 01:19:37 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function include assert() statements?, Could any assert() statement fail due to user-controlled inputs or unstable logic?]"? Answer only "Yes" or "No".
+/*
+ * @source: etherscan.io 
+ * @author: -
+ * @vulnerable_at_lines: 69,71,73,75,102
+Modified by noamasamreen93
+ */
+
+pragma solidity ^0.4.23;
+
+contract Splitter{
+    
+	address public owner;
+	address[] public puppets;
+	mapping (uint256 => address) public extra;
+	address private _addy;
+	uint256 private _share;
+	uint256 private _count;
+
+
+//constructor
+
+	constructor() payable public{
+		owner = msg.sender;
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		extra[0] = puppets[0];
+        extra[1] = puppets[1];
+        extra[2] = puppets[2];
+        extra[3] = puppets[3];
+	}
+
+//withdraw (just in case)
+	
+	function withdraw() public{
+		require(msg.sender == owner);
+		owner.transfer(address(this).balance);
+	}
+
+//puppet count
+
+	function getPuppetCount() public constant returns(uint256 puppetCount){
+    	return puppets.length;
+  	}
+
+//deploy contracts
+
+	function newPuppet() public returns(address newPuppet){
+	    require(msg.sender == owner);
+    	Puppet p = new Puppet();
+    	puppets.push(p);
+    	return p;
+  		}
+ 
+//update mapping
+
+    function setExtra(uint256 _id, address _newExtra) public {
+        require(_newExtra != address(0));
+        extra[_id] = _newExtra;
+    }
+
+	
+//fund puppets TROUBLESHOOT gas
+
+    function fundPuppets() public payable {
+        require(msg.sender == owner);
+    	_share = SafeMath.div(msg.value, 4);
+		 // <MishandledEx>
+        extra[0].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[1].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[2].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[3].call.value(_share).gas(800000)();
+        }
+        
+//fallback function
+
+function() payable public{
+	}
+}
+
+
+contract Puppet {
+    
+    mapping (uint256 => address) public target;
+    mapping (uint256 => address) public master;
+	
+	constructor() payable public{
+		//target[0] = 0x42D21d1182F3aDD44064F23c1F98843D4B9fd8aa;
+		target[0] = 0x509Cb8cB2F8ba04aE81eEC394175707Edd37e109;
+        master[0] = 0x5C035Bb4Cb7dacbfeE076A5e61AA39a10da2E956;
+	}
+	
+	//send shares to doubler
+	//return profit to master
+
+	function() public payable{
+	    if(msg.sender != target[0]){
+			 // <MishandledEx>
+			target[0].call.value(msg.value).gas(600000)();
+		}
+    }
+	//emergency withdraw
+
+	function withdraw() public{
+		require(msg.sender == master[0]);
+		master[0].transfer(address(this).balance);
+	}
+}
+
+
+//library
+
+library SafeMath {
+
+  function mul(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    if (a == 0) {
+      return 0;
+    }
+    c = a * b;
+    assert(c / a == b);
+    return c;
+  }
+
+  function div(uint256 a, uint256 b) internal pure returns (uint256) {
+    return a / b;
+  }
+
+  function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+    assert(b <= a);
+    return a - b;
+  }
+
+  function add(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    c = a + b;
+    assert(c >= a);
+    return c;
+  }
+}
+
+
+Response:
+No
+
+
+--- [PROPERTY] for vul2F_410.sol:VULN_Q_MANAGE_GAS at 2025-06-28 01:19:40 ---
+
+Prompt:
+System: You are a smart contract auditor. You will be asked questions related to code properties. You can mimic answering them in the background five times and provide me with the most frequently appearing answer. Furthermore, please strictly adhere to the output format specified in the question; there is no need to explain your answer.
+Property Matching
+Does the following smart contract code "[Does the function manipulate dynamic or growing data structures such as arrays, mappings, or linked lists?, Does the function fail to ensure that enough gas is available or that the data size is bounded?]"? Answer only "Yes" or "No".
+/*
+ * @source: etherscan.io 
+ * @author: -
+ * @vulnerable_at_lines: 69,71,73,75,102
+Modified by noamasamreen93
+ */
+
+pragma solidity ^0.4.23;
+
+contract Splitter{
+    
+	address public owner;
+	address[] public puppets;
+	mapping (uint256 => address) public extra;
+	address private _addy;
+	uint256 private _share;
+	uint256 private _count;
+
+
+//constructor
+
+	constructor() payable public{
+		owner = msg.sender;
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		newPuppet();
+		extra[0] = puppets[0];
+        extra[1] = puppets[1];
+        extra[2] = puppets[2];
+        extra[3] = puppets[3];
+	}
+
+//withdraw (just in case)
+	
+	function withdraw() public{
+		require(msg.sender == owner);
+		owner.transfer(address(this).balance);
+	}
+
+//puppet count
+
+	function getPuppetCount() public constant returns(uint256 puppetCount){
+    	return puppets.length;
+  	}
+
+//deploy contracts
+
+	function newPuppet() public returns(address newPuppet){
+	    require(msg.sender == owner);
+    	Puppet p = new Puppet();
+    	puppets.push(p);
+    	return p;
+  		}
+ 
+//update mapping
+
+    function setExtra(uint256 _id, address _newExtra) public {
+        require(_newExtra != address(0));
+        extra[_id] = _newExtra;
+    }
+
+	
+//fund puppets TROUBLESHOOT gas
+
+    function fundPuppets() public payable {
+        require(msg.sender == owner);
+    	_share = SafeMath.div(msg.value, 4);
+		 // <MishandledEx>
+        extra[0].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[1].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[2].call.value(_share).gas(800000)();
+		 // <MishandledEx>
+        extra[3].call.value(_share).gas(800000)();
+        }
+        
+//fallback function
+
+function() payable public{
+	}
+}
+
+
+contract Puppet {
+    
+    mapping (uint256 => address) public target;
+    mapping (uint256 => address) public master;
+	
+	constructor() payable public{
+		//target[0] = 0x42D21d1182F3aDD44064F23c1F98843D4B9fd8aa;
+		target[0] = 0x509Cb8cB2F8ba04aE81eEC394175707Edd37e109;
+        master[0] = 0x5C035Bb4Cb7dacbfeE076A5e61AA39a10da2E956;
+	}
+	
+	//send shares to doubler
+	//return profit to master
+
+	function() public payable{
+	    if(msg.sender != target[0]){
+			 // <MishandledEx>
+			target[0].call.value(msg.value).gas(600000)();
+		}
+    }
+	//emergency withdraw
+
+	function withdraw() public{
+		require(msg.sender == master[0]);
+		master[0].transfer(address(this).balance);
+	}
+}
+
+
+//library
+
+library SafeMath {
+
+  function mul(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    if (a == 0) {
+      return 0;
+    }
+    c = a * b;
+    assert(c / a == b);
+    return c;
+  }
+
+  function div(uint256 a, uint256 b) internal pure returns (uint256) {
+    return a / b;
+  }
+
+  function sub(uint256 a, uint256 b) internal pure returns (uint256) {
+    assert(b <= a);
+    return a - b;
+  }
+
+  function add(uint256 a, uint256 b) internal pure returns (uint256 c) {
+    c = a + b;
+    assert(c >= a);
+    return c;
+  }
+}
+
+
+Response:
+Yes

@@ -1,0 +1,1258 @@
+The token has not been saved to the git credentials helper. Pass `add_to_git_credential=True` in this function directly or `--add-to-git-credential` if using via `huggingface-cli` if you want to set the git credential as well.
+Token is valid (permission: read).
+Your token has been saved to C:\Users\Lenovo\.cache\huggingface\token
+Login successful
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+// <ORACLIZE_API>
+/*
+Copyright (c) 2015-2016 Oraclize srl, Thomas Bertani
+
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+*/
+
+contract OraclizeI {
+    address public cbAddress;
+    function query(uint _timestamp, string _datasource, string _arg) returns (bytes32 _id);
+    function query_withGasLimit(uint _timestamp, string _datasource, string _arg, uint _gaslimit) returns (bytes32 _id);
+    function query2(uint _timestamp, string _datasource, string _arg1, string _arg2) returns (bytes32 _id);
+    function query2_withGasLimit(uint _timestamp, string _datasource, string _arg1, string _arg2, uint _gaslimit) returns (bytes32 _id);
+    function getPrice(string _datasource) returns (uint _dsprice);
+    function getPrice(string _datasource, uint gaslimit) returns (uint _dsprice);
+    function useCoupon(string _coupon);
+    function setProofType(byte _proofType);
+}
+contract OraclizeAddrResolverI {
+    function getAddress() returns (address _addr);
+}
+contract usingOraclize {
+    uint constant day = 60*60*24;
+    uint constant week = 60*60*24*7;
+    uint constant month = 60*60*24*30;
+    byte constant proofType_NONE = 0x00;
+    byte constant proofType_TLSNotary = 0x10;
+    byte constant proofStorage_IPFS = 0x01;
+    uint8 constant networkID_auto = 0;
+    uint8 constant networkID_mainnet = 1;
+    uint8 constant networkID_testnet = 2;
+    uint8 constant networkID_morden = 2;
+    uint8 constant networkID_consensys = 161;
+
+    OraclizeAddrResolverI OAR;
+    
+    OraclizeI oraclize;
+    modifier oraclizeAPI {
+        address oraclizeAddr = OAR.getAddress();
+        if (oraclizeAddr == 0){
+            oraclize_setNetwork(networkID_auto);
+            oraclizeAddr = OAR.getAddress();
+        }
+        oraclize = OraclizeI(oraclizeAddr);
+        _
+    }
+    modifier coupon(string code){
+        oraclize = OraclizeI(OAR.getAddress());
+        oraclize.useCoupon(code);
+        _
+    }
+
+    function oraclize_setNetwork(uint8 networkID) internal returns(bool){
+        if (getCodeSize(0x1d3b2638a7cc9f2cb3d298a3da7a90b67e5506ed)>0){
+            OAR = OraclizeAddrResolverI(0x1d3b2638a7cc9f2cb3d298a3da7a90b67e5506ed);
+            return true;
+        }
+        if (getCodeSize(0x9efbea6358bed926b293d2ce63a730d6d98d43dd)>0){
+            OAR = OraclizeAddrResolverI(0x9efbea6358bed926b293d2ce63a730d6d98d43dd);
+            return true;
+        }
+        if (getCodeSize(0x20e12a1f859b3feae5fb2a0a32c18f5a65555bbf)>0){
+            OAR = OraclizeAddrResolverI(0x20e12a1f859b3feae5fb2a0a32c18f5a65555bbf);
+            return true;
+        }
+        return false;
+    }
+    
+    function oraclize_query(string datasource, string arg) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource);
+        if (price > 1 ether + tx.gasprice*200000) return 0; // unexpectedly high price
+        return oraclize.query.value(price)(0, datasource, arg);
+    }
+    function oraclize_query(uint timestamp, string datasource, string arg) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource);
+        if (price > 1 ether + tx.gasprice*200000) return 0; // unexpectedly high price
+        return oraclize.query.value(price)(timestamp, datasource, arg);
+    }
+    function oraclize_query(uint timestamp, string datasource, string arg, uint gaslimit) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource, gaslimit);
+        if (price > 1 ether + tx.gasprice*gaslimit) return 0; // unexpectedly high price
+        return oraclize.query_withGasLimit.value(price)(timestamp, datasource, arg, gaslimit);
+    }
+    function oraclize_query(string datasource, string arg, uint gaslimit) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource, gaslimit);
+        if (price > 1 ether + tx.gasprice*gaslimit) return 0; // unexpectedly high price
+        return oraclize.query_withGasLimit.value(price)(0, datasource, arg, gaslimit);
+    }
+    function oraclize_query(string datasource, string arg1, string arg2) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource);
+        if (price > 1 ether + tx.gasprice*200000) return 0; // unexpectedly high price
+        return oraclize.query2.value(price)(0, datasource, arg1, arg2);
+    }
+    function oraclize_query(uint timestamp, string datasource, string arg1, string arg2) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource);
+        if (price > 1 ether + tx.gasprice*200000) return 0; // unexpectedly high price
+        return oraclize.query2.value(price)(timestamp, datasource, arg1, arg2);
+    }
+    function oraclize_query(uint timestamp, string datasource, string arg1, string arg2, uint gaslimit) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource, gaslimit);
+        if (price > 1 ether + tx.gasprice*gaslimit) return 0; // unexpectedly high price
+        return oraclize.query2_withGasLimit.value(price)(timestamp, datasource, arg1, arg2, gaslimit);
+    }
+    function oraclize_query(string datasource, string arg1, string arg2, uint gaslimit) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource, gaslimit);
+        if (price > 1 ether + tx.gasprice*gaslimit) return 0; // unexpectedly high price
+        return oraclize.query2_withGasLimit.value(price)(0, datasource, arg1, arg2, gaslimit);
+    }
+    function oraclize_cbAddress() oraclizeAPI internal returns (address){
+        return oraclize.cbAddress();
+    }
+    function oraclize_setProof(byte proofP) oraclizeAPI internal {
+        return oraclize.setProofType(proofP);
+    }
+
+    function getCodeSize(address _addr) constant internal returns(uint _size) {
+        assembly {
+            _size := extcodesize(_addr)
+        }
+    }
+
+
+    function parseAddr(string _a) internal returns (address){
+        bytes memory tmp = bytes(_a);
+        uint160 iaddr = 0;
+        uint160 b1;
+        uint160 b2;
+        for (uint i=2; i<2+2*20; i+=2){
+            iaddr *= 256;
+            b1 = uint160(tmp[i]);
+            b2 = uint160(tmp[i+1]);
+            if ((b1 >= 97)&&(b1 <= 102)) b1 -= 87;
+            else if ((b1 >= 48)&&(b1 <= 57)) b1 -= 48;
+            if ((b2 >= 97)&&(b2 <= 102)) b2 -= 87;
+            else if ((b2 >= 48)&&(b2 <= 57)) b2 -= 48;
+            iaddr += (b1*16+b2);
+        }
+        return address(iaddr);
+    }
+
+
+    function strCompare(string _a, string _b) internal returns (int) {
+        bytes memory a = bytes(_a);
+        bytes memory b = bytes(_b);
+        uint minLength = a.length;
+        if (b.length < minLength) minLength = b.length;
+        for (uint i = 0; i < minLength; i ++)
+            if (a[i] < b[i])
+                return -1;
+            else if (a[i] > b[i])
+                return 1;
+        if (a.length < b.length)
+            return -1;
+        else if (a.length > b.length)
+            return 1;
+        else
+            return 0;
+   } 
+
+    function indexOf(string _haystack, string _needle) internal returns (int)
+    {
+        bytes memory h = bytes(_haystack);
+        bytes memory n = bytes(_needle);
+        if(h.length < 1 || n.length < 1 || (n.length > h.length)) 
+            return -1;
+        else if(h.length > (2**128 -1))
+            return -1;                                  
+        else
+        {
+            uint subindex = 0;
+            for (uint i = 0; i < h.length; i ++)
+            {
+                if (h[i] == n[0])
+                {
+                    subindex = 1;
+                    while(subindex < n.length && (i + subindex) < h.length && h[i + subindex] == n[subindex])
+                    {
+                        subindex++;
+                    }   
+                    if(subindex == n.length)
+                        return int(i);
+                }
+            }
+            return -1;
+        }   
+    }
+
+    function strConcat(string _a, string _b, string _c, string _d, string _e) internal returns (string){
+        bytes memory _ba = bytes(_a);
+        bytes memory _bb = bytes(_b);
+        bytes memory _bc = bytes(_c);
+        bytes memory _bd = bytes(_d);
+        bytes memory _be = bytes(_e);
+        string memory abcde = new string(_ba.length + _bb.length + _bc.length + _bd.length + _be.length);
+        bytes memory babcde = bytes(abcde);
+        uint k = 0;
+        for (uint i = 0; i < _ba.length; i++) babcde[k++] = _ba[i];
+        for (i = 0; i < _bb.length; i++) babcde[k++] = _bb[i];
+        for (i = 0; i < _bc.length; i++) babcde[k++] = _bc[i];
+        for (i = 0; i < _bd.length; i++) babcde[k++] = _bd[i];
+        for (i = 0; i < _be.length; i++) babcde[k++] = _be[i];
+        return string(babcde);
+    }
+    
+    function strConcat(string _a, string _b, string _c, string _d) internal returns (string) {
+        return strConcat(_a, _b, _c, _d, "");
+    }
+
+    function strConcat(string _a, string _b, string _c) internal returns (string) {
+        return strConcat(_a, _b, _c, "", "");
+    }
+
+    function strConcat(string _a, string _b) internal returns (string) {
+        return strConcat(_a, _b, "", "", "");
+    }
+
+    // parseInt
+    function parseInt(string _a) internal returns (uint) {
+        return parseInt(_a, 0);
+    }
+
+    // parseInt(parseFloat*10^_b)
+    function parseInt(string _a, uint _b) internal returns (uint) {
+        bytes memory bresult = bytes(_a);
+        uint mint = 0;
+        bool decimals = false;
+        for (uint i=0; i<bresult.length; i++){
+            if ((bresult[i] >= 48)&&(bresult[i] <= 57)){
+                if (decimals){
+                   if (_b == 0) break;
+                    else _b--;
+                }
+                mint *= 10;
+                mint += uint(bresult[i]) - 48;
+            } else if (bresult[i] == 46) decimals = true;
+        }
+        return mint;
+    }
+    
+
+}
+// </ORACLIZE_API>
+
+
+
+    
+
+
+
+
+
+
+contract Ethereum_twelve_bagger is usingOraclize
+{
+
+ 							//declares global variables
+string hexcomparisonchr;
+string A;
+string B;
+
+uint8 lotteryticket;
+address creator;
+int lastgainloss;
+string lastresult;
+string K;
+string information;
+  
+ 
+address player;
+uint8 gameResult;
+uint128 wager; 
+ mapping (bytes32=>uint) bets;
+mapping (bytes32 => address) gamesPlayer;
+ 
+
+   function  Ethereum_twelve_bagger() private 
+    { 
+        creator = msg.sender; 								
+    }
+
+    function Set_your_game_number_between_1_15(string Set_your_game_number_between_1_15)			//sets game number
+ {
+	player=msg.sender;
+    	A=Set_your_game_number_between_1_15;
+	wager =uint128(msg.value);
+	
+	lastresult = "Waiting for a lottery number from Wolfram Alpha";
+	lastgainloss = 0;
+	B="The new right lottery number is not ready yet";
+	information = "The new right lottery number is not ready yet";
+	testWager();
+	
+	WolframAlpha();
+}
+
+     	 
+	 
+	
+
+
+    
+
+    function WolframAlpha() private {
+	if (wager == 0) return;		//if wager is 0, abort 
+        oraclize_setNetwork(networkID_testnet);
+        oraclize_setProof(proofType_TLSNotary | proofStorage_IPFS);
+     	bytes32 myid =  oraclize_query(0,"WolframAlpha", "random number between 1 and 15");
+	bets[myid] = wager;
+	gamesPlayer[myid] = player;
+    }
+
+ 	    function __callback(bytes32 myid, string result, bytes proof) {
+        if (msg.sender != oraclize_cbAddress()) throw;
+	
+        B = result;
+	
+	wager=uint128(bets[myid]);
+	player=gamesPlayer[myid];
+	test(A,B);
+	returnmoneycreator(gameResult,wager);
+	return;
+        
+}
+ 
+function test(string A,string B) private
+{ 
+information ="The right lottery number is now ready. One Eth is 10**18 Wei.";
+K="K";
+bytes memory test = bytes(A);
+bytes memory kill = bytes(K);
+	 if (test[0]==kill[0] && player == creator)			//Creator can kill contract. Contract does not hold players money.
+	{
+		suicide(creator);} 
+ 
+    	
+    
+
+
+if (equal(A,B))
+{
+lastgainloss =(12*wager);
+	    	lastresult = "Win!";
+	    	player.send(wager * 12);  
+
+gameResult=0;
+return;}
+else 
+{
+lastgainloss = int(wager) * -1;
+	    	lastresult = "Loss";
+	    	gameResult=1;
+	    									// Player lost. Return nothing.
+	    	return;
+
+
+ 
+	}
+}
+
+
+ 
+function testWager() private
+{if((wager * 12) > this.balance) 					// contract has to have 12*wager funds to be able to pay out. (current balance includes the wager sent)
+    	{
+    		lastresult = "Bet is larger than games's ability to pay";
+    		lastgainloss = 0;
+    		player.send(wager); // return wager
+		gameResult=0;
+		wager=0;
+		B="Bet is larger than games's ability to pay";
+		information ="Bet is larger than games's ability to pay";
+    		return;
+}
+
+else if (wager < 100000000000000000)					// Minimum bet is 0.1 eth 
+    	{
+    		lastresult = "Minimum bet is 0.1 eth";
+    		lastgainloss = 0;
+    		player.send(wager); // return wager
+		gameResult=0;
+		wager=0;
+		B="Minimum bet is 0.1 eth";
+		information ="Minimum bet is 0.1 eth";
+    		return;
+}
+
+
+
+
+	else if (wager == 0)
+    	{
+    		lastresult = "Wager was zero";
+    		lastgainloss = 0;
+		gameResult=0;
+    		// nothing wagered, nothing returned
+    		return;
+    	}
+}
+
+
+
+    /// @dev Does a byte-by-byte lexicographical comparison of two strings.
+    /// @return a negative number if `_a` is smaller, zero if they are equal
+    /// and a positive numbe if `_b` is smaller.
+    function compare(string A, string B) private returns (int) {
+        bytes memory a = bytes(A);
+        bytes memory b = bytes(B);
+        uint minLength = a.length;
+        if (b.length < minLength) minLength = b.length;
+        //@todo unroll the loop into increments of 32 and do full 32 byte comparisons
+        for (uint i = 0; i < minLength; i ++)
+            if (a[i] < b[i])
+                return -1;
+            else if (a[i] > b[i])
+                return 1;
+        if (a.length < b.length)
+            return -1;
+        else if (a.length > b.length)
+            return 1;
+        else
+            return 0;
+    }
+    /// @dev Compares two strings and returns true iff they are equal.
+    function equal(string A, string B) private returns (bool) 
+       {
+        return compare(A, B) == 0;
+}
+
+function returnmoneycreator(uint8 gameResult,uint wager) private		//If game has over 50 eth, contract will send all additional eth to owner
+	{
+	if (gameResult==1&&this.balance>50000000000000000000)
+	{creator.send(wager);
+	return; 
+	}
+ 
+	else if
+	(
+	gameResult==1&&this.balance>20000000000000000000)				//If game has over 20 eth, contract will send  of any additional eth to owner
+	{creator.send(wager/2);
+	return; }
+	}
+ 
+/**********
+functions below give information about the game in Ethereum Wallet
+ **********/
+ 
+ 	function Results_of_the_last_round() constant returns (uint players_bet_in_Wei, string last_result,string Last_player_s_lottery_ticket,address last_player,string The_right_lottery_number,int Player_s_gain_or_Loss_in_Wei,string info)
+    { 
+   	last_player=player;	
+	Last_player_s_lottery_ticket=A;
+	The_right_lottery_number=B;
+	last_result=lastresult;
+	players_bet_in_Wei=wager;
+	Player_s_gain_or_Loss_in_Wei=lastgainloss;
+	info = information;
+	
+ 
+    }
+
+ 
+    
+   
+	function Game_balance_in_Ethers() constant returns (uint balance, string info)
+    { 
+        info = "Choose number between 1 and 15. Win pays wager*12. Minimum bet is 0.1 eth. Maximum bet is game balance/12. Game balance is shown in full Ethers.";
+    	balance=(this.balance/10**18);
+
+    }
+    
+   
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+[32mThink: #[M]Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks 
+Location: contract Ethereum_twelve_bagger - function test - player.send(wager * 12); 
+Analysis:
+1. The `test` function contains a `player.send(wager * 12)` statement, which is a transfer operation.
+2. The `test` function is called by the `__callback` function, which is triggered by an external call from the Oraclize API.
+3. The `__callback` function does not use a reentrant lock, and the `test` function modifies the state variable `lastgainloss` and `lastresult` after the transfer operation.
+4. The `suicide(creator)` statement in the `test` function also meets the condition of [M]Unprotected SELFDESTRUCT Instruction.
+
+#[S]Exception Handling 
+Location: contract Ethereum_twelve_bagger - function WolframAlpha - oraclize_query(0,"WolframAlpha", "random number between 1 and 15")
+Analysis:
+1. The `WolframAlpha` function contains an external call to the Oraclize API using `oraclize_query`.
+2. The `oraclize_query` function does not use a require statement or conditional statement to handle potential exceptions.
+
+#[S]Unexpected Ether balance 
+Location: contract Ethereum_twelve_bagger - function testWager - if((wager * 12) > this.balance)
+Analysis:
+1. The `testWager` function contains a strict-equal operator "==" is not used, but a comparison operator ">" is used to compare `wager * 12` with `this.balance`.
+2. The comparison is used to determine whether the contract has sufficient balance to pay out the wager.
+
+#[Q]Reentrancy Attacks 
+Location: contract Ethereum_twelve_bagger - function __callback - player.send(wager * 12); 
+Analysis:
+1. The `__callback` function is triggered by an external call from the Oraclize API.
+2. The `__callback` function calls the `test` function, which contains a transfer operation `player.send(wager * 12)`.
+3. The `test` function modifies the state variable `lastgainloss` and `lastresult` after the transfer operation.
+4. The `__callback` function does not use a reentrant lock, and the address of the external call is `msg.sender`, which is the Oraclize API.
+
+#[M]Delegatecall to Untrusted Callee 
+Location: contract Ethereum_twelve_bagger - function oraclize_query - oraclize.query.value(price)(0, datasource, arg)
+Analysis:
+1. The `oraclize_query` function contains a delegatecall to the Oraclize API using `oraclize.query`.
+2. The address of the Oraclize API is not stored in a state variable, but is retrieved using the `OAR.getAddress()` function.
+3. The `OAR.getAddress()` function may return an untrusted address, which could lead to a delegatecall to an untrusted callee.
+
+#[Q]Gas Problem 
+Location: contract Ethereum_twelve_bagger - function Results_of_the_last_round - various string operations
+Analysis:
+1. The `Results_of_the_last_round` function contains various string operations, including concatenation and comparison.
+2. The function does not have an upper limit on the number of operations, and the length of the strings is not bounded.
+3. This could lead to a gas problem if the strings are very long or if the function is called many times.[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+// <ORACLIZE_API>
+/*
+Copyright (c) 2015-2016 Oraclize srl, Thomas Bertani
+
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+*/
+
+contract OraclizeI {
+    address public cbAddress;
+    function query(uint _timestamp, string _datasource, string _arg) returns (bytes32 _id);
+    function query_withGasLimit(uint _timestamp, string _datasource, string _arg, uint _gaslimit) returns (bytes32 _id);
+    function query2(uint _timestamp, string _datasource, string _arg1, string _arg2) returns (bytes32 _id);
+    function query2_withGasLimit(uint _timestamp, string _datasource, string _arg1, string _arg2, uint _gaslimit) returns (bytes32 _id);
+    function getPrice(string _datasource) returns (uint _dsprice);
+    function getPrice(string _datasource, uint gaslimit) returns (uint _dsprice);
+    function useCoupon(string _coupon);
+    function setProofType(byte _proofType);
+}
+contract OraclizeAddrResolverI {
+    function getAddress() returns (address _addr);
+}
+contract usingOraclize {
+    uint constant day = 60*60*24;
+    uint constant week = 60*60*24*7;
+    uint constant month = 60*60*24*30;
+    byte constant proofType_NONE = 0x00;
+    byte constant proofType_TLSNotary = 0x10;
+    byte constant proofStorage_IPFS = 0x01;
+    uint8 constant networkID_auto = 0;
+    uint8 constant networkID_mainnet = 1;
+    uint8 constant networkID_testnet = 2;
+    uint8 constant networkID_morden = 2;
+    uint8 constant networkID_consensys = 161;
+
+    OraclizeAddrResolverI OAR;
+    
+    OraclizeI oraclize;
+    modifier oraclizeAPI {
+        address oraclizeAddr = OAR.getAddress();
+        if (oraclizeAddr == 0){
+            oraclize_setNetwork(networkID_auto);
+            oraclizeAddr = OAR.getAddress();
+        }
+        oraclize = OraclizeI(oraclizeAddr);
+        _
+    }
+    modifier coupon(string code){
+        oraclize = OraclizeI(OAR.getAddress());
+        oraclize.useCoupon(code);
+        _
+    }
+
+    function oraclize_setNetwork(uint8 networkID) internal returns(bool){
+        if (getCodeSize(0x1d3b2638a7cc9f2cb3d298a3da7a90b67e5506ed)>0){
+            OAR = OraclizeAddrResolverI(0x1d3b2638a7cc9f2cb3d298a3da7a90b67e5506ed);
+            return true;
+        }
+        if (getCodeSize(0x9efbea6358bed926b293d2ce63a730d6d98d43dd)>0){
+            OAR = OraclizeAddrResolverI(0x9efbea6358bed926b293d2ce63a730d6d98d43dd);
+            return true;
+        }
+        if (getCodeSize(0x20e12a1f859b3feae5fb2a0a32c18f5a65555bbf)>0){
+            OAR = OraclizeAddrResolverI(0x20e12a1f859b3feae5fb2a0a32c18f5a65555bbf);
+            return true;
+        }
+        return false;
+    }
+    
+    function oraclize_query(string datasource, string arg) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource);
+        if (price > 1 ether + tx.gasprice*200000) return 0; // unexpectedly high price
+        return oraclize.query.value(price)(0, datasource, arg);
+    }
+    function oraclize_query(uint timestamp, string datasource, string arg) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource);
+        if (price > 1 ether + tx.gasprice*200000) return 0; // unexpectedly high price
+        return oraclize.query.value(price)(timestamp, datasource, arg);
+    }
+    function oraclize_query(uint timestamp, string datasource, string arg, uint gaslimit) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource, gaslimit);
+        if (price > 1 ether + tx.gasprice*gaslimit) return 0; // unexpectedly high price
+        return oraclize.query_withGasLimit.value(price)(timestamp, datasource, arg, gaslimit);
+    }
+    function oraclize_query(string datasource, string arg, uint gaslimit) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource, gaslimit);
+        if (price > 1 ether + tx.gasprice*gaslimit) return 0; // unexpectedly high price
+        return oraclize.query_withGasLimit.value(price)(0, datasource, arg, gaslimit);
+    }
+    function oraclize_query(string datasource, string arg1, string arg2) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource);
+        if (price > 1 ether + tx.gasprice*200000) return 0; // unexpectedly high price
+        return oraclize.query2.value(price)(0, datasource, arg1, arg2);
+    }
+    function oraclize_query(uint timestamp, string datasource, string arg1, string arg2) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource);
+        if (price > 1 ether + tx.gasprice*200000) return 0; // unexpectedly high price
+        return oraclize.query2.value(price)(timestamp, datasource, arg1, arg2);
+    }
+    function oraclize_query(uint timestamp, string datasource, string arg1, string arg2, uint gaslimit) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource, gaslimit);
+        if (price > 1 ether + tx.gasprice*gaslimit) return 0; // unexpectedly high price
+        return oraclize.query2_withGasLimit.value(price)(timestamp, datasource, arg1, arg2, gaslimit);
+    }
+    function oraclize_query(string datasource, string arg1, string arg2, uint gaslimit) oraclizeAPI internal returns (bytes32 id){
+        uint price = oraclize.getPrice(datasource, gaslimit);
+        if (price > 1 ether + tx.gasprice*gaslimit) return 0; // unexpectedly high price
+        return oraclize.query2_withGasLimit.value(price)(0, datasource, arg1, arg2, gaslimit);
+    }
+    function oraclize_cbAddress() oraclizeAPI internal returns (address){
+        return oraclize.cbAddress();
+    }
+    function oraclize_setProof(byte proofP) oraclizeAPI internal {
+        return oraclize.setProofType(proofP);
+    }
+
+    function getCodeSize(address _addr) constant internal returns(uint _size) {
+        assembly {
+            _size := extcodesize(_addr)
+        }
+    }
+
+
+    function parseAddr(string _a) internal returns (address){
+        bytes memory tmp = bytes(_a);
+        uint160 iaddr = 0;
+        uint160 b1;
+        uint160 b2;
+        for (uint i=2; i<2+2*20; i+=2){
+            iaddr *= 256;
+            b1 = uint160(tmp[i]);
+            b2 = uint160(tmp[i+1]);
+            if ((b1 >= 97)&&(b1 <= 102)) b1 -= 87;
+            else if ((b1 >= 48)&&(b1 <= 57)) b1 -= 48;
+            if ((b2 >= 97)&&(b2 <= 102)) b2 -= 87;
+            else if ((b2 >= 48)&&(b2 <= 57)) b2 -= 48;
+            iaddr += (b1*16+b2);
+        }
+        return address(iaddr);
+    }
+
+
+    function strCompare(string _a, string _b) internal returns (int) {
+        bytes memory a = bytes(_a);
+        bytes memory b = bytes(_b);
+        uint minLength = a.length;
+        if (b.length < minLength) minLength = b.length;
+        for (uint i = 0; i < minLength; i ++)
+            if (a[i] < b[i])
+                return -1;
+            else if (a[i] > b[i])
+                return 1;
+        if (a.length < b.length)
+            return -1;
+        else if (a.length > b.length)
+            return 1;
+        else
+            return 0;
+   } 
+
+    function indexOf(string _haystack, string _needle) internal returns (int)
+    {
+        bytes memory h = bytes(_haystack);
+        bytes memory n = bytes(_needle);
+        if(h.length < 1 || n.length < 1 || (n.length > h.length)) 
+            return -1;
+        else if(h.length > (2**128 -1))
+            return -1;                                  
+        else
+        {
+            uint subindex = 0;
+            for (uint i = 0; i < h.length; i ++)
+            {
+                if (h[i] == n[0])
+                {
+                    subindex = 1;
+                    while(subindex < n.length && (i + subindex) < h.length && h[i + subindex] == n[subindex])
+                    {
+                        subindex++;
+                    }   
+                    if(subindex == n.length)
+                        return int(i);
+                }
+            }
+            return -1;
+        }   
+    }
+
+    function strConcat(string _a, string _b, string _c, string _d, string _e) internal returns (string){
+        bytes memory _ba = bytes(_a);
+        bytes memory _bb = bytes(_b);
+        bytes memory _bc = bytes(_c);
+        bytes memory _bd = bytes(_d);
+        bytes memory _be = bytes(_e);
+        string memory abcde = new string(_ba.length + _bb.length + _bc.length + _bd.length + _be.length);
+        bytes memory babcde = bytes(abcde);
+        uint k = 0;
+        for (uint i = 0; i < _ba.length; i++) babcde[k++] = _ba[i];
+        for (i = 0; i < _bb.length; i++) babcde[k++] = _bb[i];
+        for (i = 0; i < _bc.length; i++) babcde[k++] = _bc[i];
+        for (i = 0; i < _bd.length; i++) babcde[k++] = _bd[i];
+        for (i = 0; i < _be.length; i++) babcde[k++] = _be[i];
+        return string(babcde);
+    }
+    
+    function strConcat(string _a, string _b, string _c, string _d) internal returns (string) {
+        return strConcat(_a, _b, _c, _d, "");
+    }
+
+    function strConcat(string _a, string _b, string _c) internal returns (string) {
+        return strConcat(_a, _b, _c, "", "");
+    }
+
+    function strConcat(string _a, string _b) internal returns (string) {
+        return strConcat(_a, _b, "", "", "");
+    }
+
+    // parseInt
+    function parseInt(string _a) internal returns (uint) {
+        return parseInt(_a, 0);
+    }
+
+    // parseInt(parseFloat*10^_b)
+    function parseInt(string _a, uint _b) internal returns (uint) {
+        bytes memory bresult = bytes(_a);
+        uint mint = 0;
+        bool decimals = false;
+        for (uint i=0; i<bresult.length; i++){
+            if ((bresult[i] >= 48)&&(bresult[i] <= 57)){
+                if (decimals){
+                   if (_b == 0) break;
+                    else _b--;
+                }
+                mint *= 10;
+                mint += uint(bresult[i]) - 48;
+            } else if (bresult[i] == 46) decimals = true;
+        }
+        return mint;
+    }
+    
+
+}
+// </ORACLIZE_API>
+
+
+
+    
+
+
+
+
+
+
+contract Ethereum_twelve_bagger is usingOraclize
+{
+
+ 							//declares global variables
+string hexcomparisonchr;
+string A;
+string B;
+
+uint8 lotteryticket;
+address creator;
+int lastgainloss;
+string lastresult;
+string K;
+string information;
+  
+ 
+address player;
+uint8 gameResult;
+uint128 wager; 
+ mapping (bytes32=>uint) bets;
+mapping (bytes32 => address) gamesPlayer;
+ 
+
+   function  Ethereum_twelve_bagger() private 
+    { 
+        creator = msg.sender; 								
+    }
+
+    function Set_your_game_number_between_1_15(string Set_your_game_number_between_1_15)			//sets game number
+ {
+	player=msg.sender;
+    	A=Set_your_game_number_between_1_15;
+	wager =uint128(msg.value);
+	
+	lastresult = "Waiting for a lottery number from Wolfram Alpha";
+	lastgainloss = 0;
+	B="The new right lottery number is not ready yet";
+	information = "The new right lottery number is not ready yet";
+	testWager();
+	
+	WolframAlpha();
+}
+
+     	 
+	 
+	
+
+
+    
+
+    function WolframAlpha() private {
+	if (wager == 0) return;		//if wager is 0, abort 
+        oraclize_setNetwork(networkID_testnet);
+        oraclize_setProof(proofType_TLSNotary | proofStorage_IPFS);
+     	bytes32 myid =  oraclize_query(0,"WolframAlpha", "random number between 1 and 15");
+	bets[myid] = wager;
+	gamesPlayer[myid] = player;
+    }
+
+ 	    function __callback(bytes32 myid, string result, bytes proof) {
+        if (msg.sender != oraclize_cbAddress()) throw;
+	
+        B = result;
+	
+	wager=uint128(bets[myid]);
+	player=gamesPlayer[myid];
+	test(A,B);
+	returnmoneycreator(gameResult,wager);
+	return;
+        
+}
+ 
+function test(string A,string B) private
+{ 
+information ="The right lottery number is now ready. One Eth is 10**18 Wei.";
+K="K";
+bytes memory test = bytes(A);
+bytes memory kill = bytes(K);
+	 if (test[0]==kill[0] && player == creator)			//Creator can kill contract. Contract does not hold players money.
+	{
+		suicide(creator);} 
+ 
+    	
+    
+
+
+if (equal(A,B))
+{
+lastgainloss =(12*wager);
+	    	lastresult = "Win!";
+	    	player.send(wager * 12);  
+
+gameResult=0;
+return;}
+else 
+{
+lastgainloss = int(wager) * -1;
+	    	lastresult = "Loss";
+	    	gameResult=1;
+	    									// Player lost. Return nothing.
+	    	return;
+
+
+ 
+	}
+}
+
+
+ 
+function testWager() private
+{if((wager * 12) > this.balance) 					// contract has to have 12*wager funds to be able to pay out. (current balance includes the wager sent)
+    	{
+    		lastresult = "Bet is larger than games's ability to pay";
+    		lastgainloss = 0;
+    		player.send(wager); // return wager
+		gameResult=0;
+		wager=0;
+		B="Bet is larger than games's ability to pay";
+		information ="Bet is larger than games's ability to pay";
+    		return;
+}
+
+else if (wager < 100000000000000000)					// Minimum bet is 0.1 eth 
+    	{
+    		lastresult = "Minimum bet is 0.1 eth";
+    		lastgainloss = 0;
+    		player.send(wager); // return wager
+		gameResult=0;
+		wager=0;
+		B="Minimum bet is 0.1 eth";
+		information ="Minimum bet is 0.1 eth";
+    		return;
+}
+
+
+
+
+	else if (wager == 0)
+    	{
+    		lastresult = "Wager was zero";
+    		lastgainloss = 0;
+		gameResult=0;
+    		// nothing wagered, nothing returned
+    		return;
+    	}
+}
+
+
+
+    /// @dev Does a byte-by-byte lexicographical comparison of two strings.
+    /// @return a negative number if `_a` is smaller, zero if they are equal
+    /// and a positive numbe if `_b` is smaller.
+    function compare(string A, string B) private returns (int) {
+        bytes memory a = bytes(A);
+        bytes memory b = bytes(B);
+        uint minLength = a.length;
+        if (b.length < minLength) minLength = b.length;
+        //@todo unroll the loop into increments of 32 and do full 32 byte comparisons
+        for (uint i = 0; i < minLength; i ++)
+            if (a[i] < b[i])
+                return -1;
+            else if (a[i] > b[i])
+                return 1;
+        if (a.length < b.length)
+            return -1;
+        else if (a.length > b.length)
+            return 1;
+        else
+            return 0;
+    }
+    /// @dev Compares two strings and returns true iff they are equal.
+    function equal(string A, string B) private returns (bool) 
+       {
+        return compare(A, B) == 0;
+}
+
+function returnmoneycreator(uint8 gameResult,uint wager) private		//If game has over 50 eth, contract will send all additional eth to owner
+	{
+	if (gameResult==1&&this.balance>50000000000000000000)
+	{creator.send(wager);
+	return; 
+	}
+ 
+	else if
+	(
+	gameResult==1&&this.balance>20000000000000000000)				//If game has over 20 eth, contract will send  of any additional eth to owner
+	{creator.send(wager/2);
+	return; }
+	}
+ 
+/**********
+functions below give information about the game in Ethereum Wallet
+ **********/
+ 
+ 	function Results_of_the_last_round() constant returns (uint players_bet_in_Wei, string last_result,string Last_player_s_lottery_ticket,address last_player,string The_right_lottery_number,int Player_s_gain_or_Loss_in_Wei,string info)
+    { 
+   	last_player=player;	
+	Last_player_s_lottery_ticket=A;
+	The_right_lottery_number=B;
+	last_result=lastresult;
+	players_bet_in_Wei=wager;
+	Player_s_gain_or_Loss_in_Wei=lastgainloss;
+	info = information;
+	
+ 
+    }
+
+ 
+    
+   
+	function Game_balance_in_Ethers() constant returns (uint balance, string info)
+    { 
+        info = "Choose number between 1 and 15. Win pays wager*12. Minimum bet is 0.1 eth. Maximum bet is game balance/12. Game balance is shown in full Ethers.";
+    	balance=(this.balance/10**18);
+
+    }
+    
+   
+} 
+
+Vulnerability Detection:
+#[M]Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks 
+Location: contract Ethereum_twelve_bagger - function test - player.send(wager * 12); 
+Analysis:
+1. The `test` function contains a `player.send(wager * 12)` statement, which is a transfer operation.
+2. The `test` function is called by the `__callback` function, which is triggered by an external call from the Oraclize API.
+3. The `__callback` function does not use a reentrant lock, and the `test` function modifies the state variable `lastgainloss` and `lastresult` after the transfer operation.
+4. The `suicide(creator)` statement in the `test` function also meets the condition of [M]Unprotected SELFDESTRUCT Instruction.
+
+#[S]Exception Handling 
+Location: contract Ethereum_twelve_bagger - function WolframAlpha - oraclize_query(0,"WolframAlpha", "random number between 1 and 15")
+Analysis:
+1. The `WolframAlpha` function contains an external call to the Oraclize API using `oraclize_query`.
+2. The `oraclize_query` function does not use a require statement or conditional statement to handle potential exceptions.
+
+#[S]Unexpected Ether balance 
+Location: contract Ethereum_twelve_bagger - function testWager - if((wager * 12) > this.balance)
+Analysis:
+1. The `testWager` function contains a strict-equal operator "==" is not used, but a comparison operator ">" is used to compare `wager * 12` with `this.balance`.
+2. The comparison is used to determine whether the contract has sufficient balance to pay out the wager.
+
+#[Q]Reentrancy Attacks 
+Location: contract Ethereum_twelve_bagger - function __callback - player.send(wager * 12); 
+Analysis:
+1. The `__callback` function is triggered by an external call from the Oraclize API.
+2. The `__callback` function calls the `test` function, which contains a transfer operation `player.send(wager * 12)`.
+3. The `test` function modifies the state variable `lastgainloss` and `lastresult` after the transfer operation.
+4. The `__callback` function does not use a reentrant lock, and the address of the external call is `msg.sender`, which is the Oraclize API.
+
+#[M]Delegatecall to Untrusted Callee 
+Location: contract Ethereum_twelve_bagger - function oraclize_query - oraclize.query.value(price)(0, datasource, arg)
+Analysis:
+1. The `oraclize_query` function contains a delegatecall to the Oraclize API using `oraclize.query`.
+2. The address of the Oraclize API is not stored in a state variable, but is retrieved using the `OAR.getAddress()` function.
+3. The `OAR.getAddress()` function may return an untrusted address, which could lead to a delegatecall to an untrusted callee.
+
+#[Q]Gas Problem 
+Location: contract Ethereum_twelve_bagger - function Results_of_the_last_round - various string operations
+Analysis:
+1. The `Results_of_the_last_round` function contains various string operations, including concatenation and comparison.
+2. The function does not have an upper limit on the number of operations, and the length of the strings is not bounded.
+3. This could lead to a gas problem if the strings are very long or if the function is called many times. 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: #[M]Unprotected SELFDESTRUCT Instruction, #[S]Reentrancy Attacks 
+Location: contract Ethereum_twelve_bagger - function test - player.send(wager * 12); 
+Analysis: 
+1. The `test` function contains a `player.send(wager * 12)` statement, which is a transfer operation.
+2. The `test` function is called by the `__callback` function, which is triggered by an external call from the Oraclize API.
+3. The `__callback` function does not use a reentrant lock, and the `test` function modifies the state variable `lastgainloss` and `lastresult` after the transfer operation.
+4. The `suicide(creator)` statement in the `test` function also meets the condition of [M]Unprotected SELFDESTRUCT Instruction.
+
+#[S]Exception Handling 
+Location: contract Ethereum_twelve_bagger - function WolframAlpha - oraclize_query(0,"WolframAlpha", "random number between 1 and 15")
+Analysis: 
+1. The `WolframAlpha` function contains an external call to the Oraclize API using `oraclize_query`.
+2. The `oraclize_query` function does not use a require statement or conditional statement to handle potential exceptions.
+
+#[S]Unexpected Ether balance 
+Location: contract Ethereum_twelve_bagger - function testWager - if((wager * 12) > this.balance)
+Analysis: 
+1. The `testWager` function contains a comparison operator ">" to compare `wager * 12` with `this.balance`.
+2. The comparison is used to determine whether the contract has sufficient balance to pay out the wager.
+
+#[Q]Reentrancy Attacks 
+Location: contract Ethereum_twelve_bagger - function __callback - player.send(wager * 12); 
+Analysis: 
+1. The `__callback` function is triggered by an external call from the Oraclize API.
+2. The `__callback` function calls the `test` function, which contains a transfer operation `player.send(wager * 12)`.
+3. The `test` function modifies the state variable `lastgainloss` and `lastresult` after the transfer operation.
+4. The `__callback` function does not use a reentrant lock, and the address of the external call is `msg.sender`, which is the Oraclize API.
+
+#[M]Delegatecall to Untrusted Callee 
+Location: contract Ethereum_twelve_bagger - function oraclize_query - oraclize.query.value(price)(0, datasource, arg)
+Analysis: 
+1. The `oraclize_query` function contains a call to the Oraclize API using `oraclize.query`.
+2. The address of the Oraclize API is not stored in a state variable, but is retrieved using the `OAR.getAddress()` function.
+3. The `OAR.getAddress()` function may return an untrusted address, which could lead to a call to an untrusted callee.
+
+#[Q]Gas Problem 
+Location: contract Ethereum_twelve_bagger - function Results_of_the_last_round - various string operations
+Analysis: 
+1. The `Results_of_the_last_round` function contains various string operations, including concatenation and comparison.
+2. The function does not have an upper limit on the number of operations, and the length of the strings is not bounded.
+3. This could lead to a gas problem if the strings are very long or if the function is called many times.[39m
+
+['#[M]Unprotected SELFDESTRUCT Instruction', '#[S]Reentrancy Attacks ', '#[S]Exception Handling ', '#[S]Unexpected Ether balance ', '#[Q]Reentrancy Attacks ', '#[M]Delegatecall to Untrusted Callee ', '#[Q]Gas Problem ']
+[31mLLM Response: ['[S]Exception Handling', '[S]Unexpected Ether balance', '[S]Reentrancy Attacks', '[M]Unprotected SELFDESTRUCT Instruction', '[Q]Reentrancy Attacks', '[Q]Gas Problem', '[M]Delegatecall to Untrusted Callee'][39m
+

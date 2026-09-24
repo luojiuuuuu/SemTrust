@@ -1,0 +1,27 @@
+There are several vulnerabilities in the given Solidity code: 
+1. **Reentrancy**:  The `withdraw` function is vulnerable to reentrancy attacks. It uses `msg.sender.transfer(_value)` which is a low-level call that does not check for reentrancy. An attacker can exploit this by calling `withdraw` repeatedly in a loop, draining the contract's funds. This can be mitigated by using `transfer` with the `allowRevert` flag set to `true`. 
+2. **Unchecked Return Values**:  The `sendMoney` function uses `_target.call.value(_value)()` without checking the return value. This can lead to unexpected behavior if the call fails. It's recommended to check the return value to ensure the call was successful. 
+3. **Use of `msg.sender.transfer`**:  The `withdraw` function uses `msg.sender.transfer(_value)` which is a low-level call. This can be dangerous as it allows the caller to drain the contract's funds. It's recommended to use `msg.sender.send(_value)` instead, which is safer as it checks for reentrancy and returns an error if the transfer fails. 
+4. **Missing Access Control**:  The `withdraw` function is not protected by the `onlyOwner` modifier, allowing anyone to withdraw funds. This can be mitigated by adding the `onlyOwner` modifier to the `withdraw` function. 
+5. **Use of `address(this).balance`**:  The `withdrawAll` function uses `address(this).balance` to get the contract's balance. This is not necessary as the `owner` variable already holds the owner's address. It's recommended to remove this line to improve code readability and security. 
+6. **Unused Variables**:  The `depositsCount` variable is incremented in the fallback function but is never used. It's recommended to remove this variable to improve code readability and security. 
+7. **Missing Function Name**:  The fallback function is missing a function name. It's recommended to add a function name to improve code readability and security. 
+
+### Modified Code:
+Here's the modified code that addresses the vulnerabilities mentioned above:
+pragma solidity ^0.4.24;
+
+contract SimpleWallet {
+    address public owner = msg.sender;
+    uint public depositsCount;
+    
+    modifier onlyOwner {
+        require(msg.sender == owner);
+        _;
+    }
+    
+    function() public payable {
+        depositsCount++;
+    }
+    
+    function withdrawAll() public only

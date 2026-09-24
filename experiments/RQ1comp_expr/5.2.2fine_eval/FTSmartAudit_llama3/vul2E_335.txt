@@ -1,0 +1,11 @@
+There are several vulnerabilities in the given Solidity code: 
+1. **Unchecked LL Calls**:  In the `WithdrawToHolder` function, there's an unchecked external call `_addr.call.value(_wei);`. This can lead to reentrancy attacks if the called contract is malicious. 
+In the `WithdrawTokenToHolder` function, there's an unchecked external call `WithdrawToken(_token,_amount,_to);`. This can also lead to reentrancy attacks if the `WithdrawToken` function in the `Token` contract is not properly implemented. 
+2. **Reentrancy**:  The `WithdrawToHolder` function is vulnerable to reentrancy attacks. An attacker can repeatedly call `WithdrawToHolder` to drain the contract's funds. 
+3. **Unchecked Return Values**:  In the `WithdrawToHolder` function, the return value of `_addr.call.value(_wei);` is not checked. If the call fails, the contract will not revert, which can lead to unexpected behavior. 
+4. **Potential DoS**:  The `WithdrawToHolder` function can be used to drain the contract's funds by repeatedly calling it with a small amount of Ether. This can lead to a denial-of-service (DoS) attack. 
+5. **Uninitialized State Variable**:  The `newOwner` variable in the `Ownable` contract is not initialized in the constructor. This can lead to unexpected behavior if the `changeOwner` function is called before the `confirmOwner` function. 
+6. **Unused State Variable**:  The `owner` variable in the `Token` contract is not used anywhere. It's not clear why this variable is declared. 
+7. **Shadowing State Variable**:  The `owner` variable in the `TokenBank` contract shadows the `owner` variable in the `Ownable` contract. This can lead to unexpected behavior if the `TokenBank` contract is used as a base contract for another contract. 
+8. **Lack of Access Control**:  The `initTokenBank` function is public, which means anyone can call it. This can lead to unexpected behavior if the function is called multiple times. 
+9. **Unused Function**:  The `Bal` function in the `TokenBank` contract is not used anywhere. It's not clear why this

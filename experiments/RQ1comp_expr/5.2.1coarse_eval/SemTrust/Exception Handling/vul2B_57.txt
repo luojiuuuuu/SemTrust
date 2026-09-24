@@ -1,0 +1,1375 @@
+The token has not been saved to the git credentials helper. Pass `add_to_git_credential=True` in this function directly or `--add-to-git-credential` if using via `huggingface-cli` if you want to set the git credential as well.
+Token is valid (permission: read).
+Your token has been saved to C:\Users\Lenovo\.cache\huggingface\token
+Login successful
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+pragma solidity 0.5.6;
+
+
+/**
+ * @title Metapod (Version 1)
+ * @author 0age
+ * @notice This contract creates "hardened" metamorphic contracts, or contracts
+ * that can be redeployed with new code to the same address, with additional
+ * protections against creating non-metamorphic contracts or losing any balance
+ * held by the contract when it is destroyed. It does so by first setting the
+ * desired contract initialization code in temporary storage. Next, a vault
+ * contract corresponding to the target address is checked for a balance, and if
+ * one exists it will be sent to the address of an intermediate deployer, or a
+ * transient contract with fixed, non-deterministic initialization code. Once
+ * deployed via CREATE2, the transient contract retrieves the initialization
+ * code from storage and uses it to deploy the contract via CREATE, forwarding
+ * the entire balance to the new contract, and then SELFDESTRUCTs. Finally, the
+ * contract prelude is checked to ensure that it is properly destructible and
+ * that it designates the vault as the forwarding address. Once the contract
+ * undergoes metamorphosis, all existing storage will be deleted and any balance
+ * will be forwarded to the vault that can then resupply the metamorphic
+ * contract upon redeployment.
+ * @dev This contract has not yet been fully tested or audited - proceed with
+ * abundant caution and please share any exploits or optimizations you discover.
+ * Also, bear in mind that any initialization code provided to the contract must
+ * contain the proper prelude, or initial sequence, with a length of 44 bytes:
+ *
+ *  `0x6e2b13cccec913420a21e4d11b2dcd3c3318602b5773 + vault_address + 0xff5b`
+ *
+ * For the required vault address, use `findVaultContractAddress(bytes32 salt)`.
+ * Any initialization code generated by Solidity or another compiler will need
+ * to have the stack items provided to JUMP, JUMPI, and CODECOPY altered
+ * appropriately upon inserting this code, and may also need to alter some PC
+ * operations (especially if it is not Solidity code). Be aware that contracts
+ * are still accessible after they have been scheduled for deletion until the
+ * transaction is completed, and that ether may still be sent to them - as the
+ * funds forwarding step is performed immediately, not as part of the
+ * transaction substate with the account removal. If those funds do not move to
+ * a non-destructing account by the end of the transaction, they will be
+ * irreversibly burned. Lastly, due to the mechanics of SELFDESTRUCT, a contract
+ * cannot be destroyed and redeployed in a single transaction - to avoid
+ * "downtime" of the contract, consider utilizing multiple contracts and having
+ * the callers determine the current contract by using EXTCODEHASH.
+ */
+contract Metapod {
+  // fires when a metamorphic contract is deployed.
+  event Metamorphosed(address metamorphicContract, bytes32 salt);
+
+  // fires when a metamorphic contract is destroyed.
+  event Cocooned(address metamorphicContract, bytes32 salt);
+
+  // initialization code for transient contract to deploy metamorphic contracts.
+  /* ##  op  operation        [stack] <memory> {return_buffer} *contract_deploy*
+     00  58  PC               [0]
+     01  60  PUSH1 0x1c       [0, 28]
+     03  59  MSIZE            [0, 28, 0]
+     04  58  PC               [0, 28, 0, 4]
+     05  59  MSIZE            [0, 28, 0, 4, 0]
+     06  92  SWAP3            [0, 0, 0, 4, 28]
+     07  33  CALLER           [0, 0, 0, 4, 28, caller]
+     08  5a  GAS              [0, 0, 0, 4, 28, caller, gas]
+     09  63  PUSH4 0x57b9f523 [0, 0, 0, 4, 28, caller, gas, selector]
+     14  59  MSIZE            [0, 0, 0, 4, 28, caller, gas, selector, 0]
+     15  52  MSTORE           [0, 0, 0, 4, 28, caller, gas] <selector>
+     16  fa  STATICCALL       [0, 1 => success] {init_code}
+     17  50  POP              [0]
+     18  60  PUSH1 0x40       [0, 64]
+     20  30  ADDRESS          [0, 64, address]
+     21  31  BALANCE          [0, 64, balance]
+     22  81  DUP2             [0, 64, balance, 64]
+     23  3d  RETURNDATASIZE   [0, 64, balance, 64, size]
+     24  03  SUB              [0, 64, balance, size - 64]
+     25  83  DUP4             [0, 64, balance, size - 64, 0]
+     26  92  SWAP3            [0, 0, balance, size - 64, 64]
+     27  81  DUP2             [0, 0, balance, size - 64, 64, size - 64]
+     28  94  SWAP5            [size - 64, 0, balance, size - 64, 64, 0]
+     29  3e  RETURNDATACOPY   [size - 64, 0, balance] <init_code>
+     30  f0  CREATE           [contract_address or 0] *init_code*
+     31  80  DUP1             [contract_address or 0, contract_address or 0]
+     32  15  ISZERO           [contract_address or 0, 0 or 1]
+     33  60  PUSH1 0x25       [contract_address or 0, 0 or 1, 37]
+     35  57  JUMPI            [contract_address]
+     36  ff  SELFDESTRUCT     []
+     37  5b  JUMPDEST         [0]
+     38  80  DUP1             [0, 0]
+     39  fd  REVERT           []
+  */
+  bytes private constant TRANSIENT_CONTRACT_INITIALIZATION_CODE = (
+    hex"58601c59585992335a6357b9f5235952fa5060403031813d03839281943ef08015602557ff5b80fd"
+  );
+
+  // store the hash of the initialization code for transient contracts as well.
+  bytes32 private constant TRANSIENT_CONTRACT_INITIALIZATION_CODE_HASH = bytes32(
+    0xb7d11e258d6663925ce8e43f07ba3b7792a573ecc2fd7682d01f8a70b2223294
+  );
+
+  // the "empty data hash" is used to determine if the vault has been deployed.
+  bytes32 private constant EMPTY_DATA_HASH = bytes32(
+    0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470
+  );
+
+  // maintain a temporary storage slot for metamorphic initialization code.
+  bytes private _initCode;
+
+  constructor() public {
+    // ensure that the deployment address is correct.
+    // factory: 0x00000000e82eb0431756271F0d00CFB143685e7B
+    // caller: 0x0734d56DA60852A03e2Aafae8a36FFd8c12B32f1
+    // init code hash: 0x8954ff8965dbf871b7b4f49acc85a2a7c96c93ebc16ba59a4d07c52d8d0b6ec2
+    // salt: 0x0734d56da60852a03e2aafae8a36ffd8c12b32f1ee8671f229d5dd0853050000
+    require(
+      address(this) == address(0x00000000002B13cCcEC913420A21e4D11b2DCd3C),
+      "Incorrect deployment address."
+    );
+
+    // ensure the transient initialization code hash constant value is correct.
+    require(
+      keccak256(
+        abi.encodePacked(TRANSIENT_CONTRACT_INITIALIZATION_CODE)
+      ) == TRANSIENT_CONTRACT_INITIALIZATION_CODE_HASH,
+      "Incorrect hash for transient initialization code."
+    );
+
+    // ensure the empty data hash constant value is correct.
+    require(
+      keccak256(abi.encodePacked(hex"")) == EMPTY_DATA_HASH,
+      "Incorrect hash for empty data."
+    );
+  }
+
+  /**
+   * @dev Deploy a metamorphic contract by submitting a given salt or nonce
+   * along with the initialization code to a transient contract which will then
+   * deploy the metamorphic contract before immediately SELFDESTRUCTing. To
+   * replace the metamorphic contract, call destroy() with the same salt value,
+   * then call with the same salt value and new initialization code (be aware
+   * that all existing state will be wiped from the contract).
+   * @param identifier uint96 The last twelve bytes of the salt that will be
+   * passed into the CREATE2 call (with the first twenty bytes of the salt set
+   * to `msg.sender`) and thus will determine the resulant address of the
+   * metamorphic contract.
+   * @param initializationCode bytes The initialization code for the metamorphic
+   * contract that will be deployed by the transient contract.
+   * @return The address of the deployed metamorphic contract.
+   */
+  function deploy(
+    uint96 identifier,
+    bytes calldata initializationCode
+  ) external payable returns (address metamorphicContract) {
+    // compute the salt using the supplied identifier.
+    bytes32 salt = _getSalt(identifier);
+
+    // store the initialization code to be retrieved by the transient contract.
+    _initCode = initializationCode;
+
+    // get vault contract and provide any funds therein to transient contract.
+    address vaultContract = _triggerVaultFundsRelease(salt);
+
+    // declare variable to verify successful transient contract deployment.
+    address transientContract;
+
+    // move transient contract initialization code into memory.
+    bytes memory initCode = TRANSIENT_CONTRACT_INITIALIZATION_CODE;
+
+    // load transient contract init data and size, then deploy via CREATE2.
+    assembly { /* solhint-disable no-inline-assembly */
+      let encoded_data := add(0x20, initCode) // load initialization code.
+      let encoded_size := mload(initCode)     // load the init code's length.
+      transientContract := create2(           // call CREATE2 with 4 arguments.
+        callvalue,                            // forward any supplied endowment.
+        encoded_data,                         // pass in initialization code.
+        encoded_size,                         // pass in init code's length.
+        salt                                  // pass in the salt value.
+      )
+    } /* solhint-enable no-inline-assembly */
+
+    // ensure that the contracts were successfully deployed.
+    require(transientContract != address(0), "Failed to deploy contract.");
+
+    // get the address of the deployed metamorphic contract.
+    metamorphicContract = _getMetamorphicContractAddress(transientContract);
+
+    // ensure that the deployed runtime code has the required prelude.
+    _verifyPrelude(metamorphicContract, _getPrelude(vaultContract));
+
+    // clear the supplied initialization code from temporary storage.
+    delete _initCode;
+
+    // emit an event to signify that the contract was successfully deployed.
+    emit Metamorphosed(metamorphicContract, salt);
+  }
+
+  /**
+   * @dev Destroy a metamorphic contract by calling into it, which will trigger
+   * a SELFDESTRUCT and forward all funds to the designated vault contract. Be
+   * aware that all existing state will be wiped from the contract.
+   * @param identifier uint96 The last twelve bytes of the salt that was passed
+   * into the CREATE2 call (with the first twenty bytes of the salt set to
+   * `msg.sender`) that determined resulant address of the metamorphic contract.
+   */
+  function destroy(uint96 identifier) external {
+    // compute the salt using the supplied identifier.
+    bytes32 salt = _getSalt(identifier);
+
+    // determine the address of the metamorphic contract.
+    address metamorphicContract = _getMetamorphicContractAddress(
+      _getTransientContractAddress(salt)
+    );
+
+    // call it to trigger a SELFDESTRUCT that forwards any funds to the vault.
+    metamorphicContract.call("");	//inject UNHANDLED EXCEPTION
+ /* solhint-disable-line avoid-low-level-calls */
+
+    // emit an event to signify that the contract was scheduled for deletion.
+    emit Cocooned(metamorphicContract, salt);
+  }
+
+  /**
+   * @dev Recover the funds from a metamorphic contract, the associated vault,
+   * and the associated transient contract by deploying a dedicated metamorphic
+   * contract that will forward funds to `msg.sender` and immediately
+   * SELFDESTRUCT. The contract must be "cocooned" or else it will fail.
+   * @param identifier uint96 The last twelve bytes of the salt that was passed
+   * into the CREATE2 call (with the first twenty bytes of the salt set to
+   * `msg.sender`) that determined resulant address of the metamorphic contract.
+   */
+  function recover(uint96 identifier) external {
+    // compute the salt using the supplied identifier.
+    bytes32 salt = _getSalt(identifier);
+
+    // trigger the vault contract to forward funds to the transient contract.
+    _triggerVaultFundsRelease(salt);
+
+    // construct recovery contract initialization code and set in temp storage.
+    _initCode = abi.encodePacked(
+      bytes2(0x5873),  // PC PUSH20
+      msg.sender,      // <the caller is the recipient of funds>
+      bytes13(0x905959593031856108fcf150ff)
+        // SWAP1 MSIZEx3 ADDRESS BALANCE DUP6 PUSH2 2300 CALL POP SELFDESTRUCT
+    );
+
+    // declare variable to verify successful transient contract deployment.
+    address transientContract;
+
+    // move transient contract initialization code into memory.
+    bytes memory initCode = TRANSIENT_CONTRACT_INITIALIZATION_CODE;
+
+    // load transient contract init data and size, then deploy via CREATE2.
+    assembly { /* solhint-disable no-inline-assembly */
+      let encoded_data := add(0x20, initCode) // load initialization code.
+      let encoded_size := mload(initCode)     // load the init code's length.
+      transientContract := create2(           // call CREATE2 with 4 arguments.
+        callvalue,                            // forward any supplied endowment.
+        encoded_data,                         // pass in initialization code.
+        encoded_size,                         // pass in init code's length.
+        salt                                  // pass in the salt value.
+      )
+    } /* solhint-enable no-inline-assembly */
+
+    // ensure that the recovery contract was successfully deployed.
+    require(
+      transientContract != address(0),
+      "Recovery failed - ensure that the contract has been destroyed."
+    );
+
+    // clear recovery contract initialization code from temporary storage.
+    delete _initCode;
+  }
+
+  /**
+   * @dev View function for retrieving the initialization code for a given
+   * metamorphic contract to deploy via a transient contract. Called by the
+   * constructor of each transient contract - not meant to be called by users.
+   * @return The initialization code to use to deploy the metamorphic contract.
+   */
+  function getInitializationCode() external view returns (
+    bytes memory initializationCode
+  ) {
+    // return the current initialization code from temporary storage.
+    initializationCode = _initCode;
+  }
+
+  /**
+   * @dev Compute the address of the transient contract that will be created
+   * upon submitting a given salt to the contract.
+   * @param salt bytes32 The nonce passed into CREATE2 when deploying the
+   * transient contract, composed of caller ++ identifier.
+   * @return The address of the corresponding transient contract.
+   */
+  function findTransientContractAddress(
+    bytes32 salt
+  ) external pure returns (address transientContract) {
+    // determine the address where the transient contract will be deployed.
+    transientContract = _getTransientContractAddress(salt);
+  }
+
+  /**
+   * @dev Compute the address of the metamorphic contract that will be created
+   * upon submitting a given salt to the contract.
+   * @param salt bytes32 The nonce used to create the transient contract that
+   * deploys the metamorphic contract, composed of caller ++ identifier.
+   * @return The address of the corresponding metamorphic contract.
+   */
+  function findMetamorphicContractAddress(
+    bytes32 salt
+  ) external pure returns (address metamorphicContract) {
+    // determine the address of the metamorphic contract.
+    metamorphicContract = _getMetamorphicContractAddress(
+      _getTransientContractAddress(salt)
+    );
+  }
+
+  /**
+   * @dev Compute the address of the vault contract that will be set as the
+   * recipient of funds from the metamorphic contract when it is destroyed.
+   * @param salt bytes32 The nonce used to create the transient contract that
+   * deploys the metamorphic contract, composed of caller ++ identifier.
+   * @return The address of the corresponding vault contract.
+   */
+  function findVaultContractAddress(
+    bytes32 salt
+  ) external pure returns (address vaultContract) {
+    vaultContract = _getVaultContractAddress(
+      _getVaultContractInitializationCode(
+        _getTransientContractAddress(salt)
+      )
+    );
+  }
+
+  /**
+   * @dev View function for retrieving the prelude that will be required for any
+   * metamorphic contract deployed via a specific salt.
+   * @param salt bytes32 The nonce used to create the transient contract that
+   * deploys the metamorphic contract, composed of caller ++ identifier.
+   * @return The prelude that will be need to be present at the start of the
+   * deployed runtime code for any metamorphic contracts deployed using the
+   * provided salt.
+   */
+  function getPrelude(bytes32 salt) external pure returns (
+    bytes memory prelude
+  ) {
+    // compute and return the prelude.
+    prelude = _getPrelude(
+      _getVaultContractAddress(
+        _getVaultContractInitializationCode(
+          _getTransientContractAddress(salt)
+        )
+      )
+    );
+  }  
+
+  /**
+   * @dev View function for retrieving the initialization code of metamorphic
+   * contracts for purposes of verification.
+   * @return The initialization code used to deploy transient contracts.
+   */
+  function getTransientContractInitializationCode() external pure returns (
+    bytes memory transientContractInitializationCode
+  ) {
+    // return the initialization code used to deploy transient contracts.
+    transientContractInitializationCode = (
+      TRANSIENT_CONTRACT_INITIALIZATION_CODE
+    );
+  }
+
+  /**
+   * @dev View function for retrieving the keccak256 hash of the initialization
+   * code of metamorphic contracts for purposes of verification.
+   * @return The keccak256 hash of the initialization code used to deploy
+   * transient contracts.
+   */
+  function getTransientContractInitializationCodeHash() external pure returns (
+    bytes32 transientContractInitializationCodeHash
+  ) {
+    // return hash of initialization code used to deploy transient contracts.
+    transientContractInitializationCodeHash = (
+      TRANSIENT_CONTRACT_INITIALIZATION_CODE_HASH
+    );
+  }
+
+  /**
+   * @dev View function for calculating a salt given a particular caller and
+   * identifier.
+   * @param identifier bytes12 The last twelve bytes of the salt (the first
+   * twenty bytes are set to `msg.sender`).
+   * @return The salt that will be supplied to CREATE2 upon providing the given
+   * identifier from the calling account.
+   */
+  function getSalt(uint96 identifier) external view returns (bytes32 salt) {
+    salt = _getSalt(identifier);
+  }
+
+  /**
+   * @dev Internal view function for calculating a salt given a particular
+   * caller and identifier.
+   * @param identifier bytes12 The last twelve bytes of the salt (the first
+   * twenty bytes are set to `msg.sender`).
+   * @return The salt that will be supplied to CREATE2.
+   */
+  function _getSalt(uint96 identifier) internal view returns (bytes32 salt) {
+    assembly { /* solhint-disable no-inline-assembly */
+      salt := or(shl(96, caller), identifier) // caller: first 20, ID: last 12
+    } /* solhint-enable no-inline-assembly */
+  }
+
+  /**
+   * @dev Internal function for determining the required prelude for metamorphic
+   * contracts deployed through the factory based on the corresponding vault
+   * contract.
+   * @param vaultContract address The address of the vault contract.
+   * @return The prelude that will be required for given a vault contract.
+   */
+  function _getPrelude(
+    address vaultContract
+  ) internal pure returns (bytes memory prelude) {
+    prelude = abi.encodePacked(
+      // PUSH15 <this> CALLER XOR PUSH1 43 JUMPI PUSH20
+      bytes22(0x6e2b13cccec913420a21e4d11b2dcd3c3318602b5773),
+      vaultContract, // <vault is the approved SELFDESTRUCT recipient>
+      bytes2(0xff5b) // SELFDESTRUCT JUMPDEST
+    );
+  }
+
+  /**
+   * @dev Internal function for determining if deployed metamorphic contract has
+   * the necessary prelude at the start of its runtime code. The prelude ensures
+   * that the contract can be destroyed by a call originating from this contract
+   * and that any funds will be forwarded to the corresponding vault contract.
+   * @param metamorphicContract address The address of the metamorphic contract.
+   * @param prelude bytes The prelude that must be present on the contract.
+   */
+  function _verifyPrelude(
+    address metamorphicContract,
+    bytes memory prelude
+  ) internal view {
+    // get the first 44 bytes of metamorphic contract runtime code.
+    bytes memory runtimeHeader;
+
+    assembly { /* solhint-disable no-inline-assembly */
+      // set and update the pointer based on the size of the runtime header.
+      runtimeHeader := mload(0x40)
+      mstore(0x40, add(runtimeHeader, 0x60))
+
+      // store the runtime header code and length in memory.
+      mstore(runtimeHeader, 44)
+      extcodecopy(metamorphicContract, add(runtimeHeader, 0x20), 0, 44)
+    } /* solhint-enable no-inline-assembly */
+
+    // ensure that the contract's runtime code has the correct prelude.
+    require(
+      keccak256(
+        abi.encodePacked(prelude)
+      ) == keccak256(
+        abi.encodePacked(runtimeHeader)
+      ),
+      "Deployed runtime code does not have the required prelude."
+    );
+  }
+
+  /**
+   * @dev Internal function for determining if a vault contract has a balance
+   * and tranferring the balance to the corresponding transient contract if so.
+   * This is achieved via deploying the vault contract if no contract exists yet
+   * or by calling the contract if it has already been deployed.
+   * @param salt bytes32 The nonce used to create the transient contract that
+   * deploys the metamorphic contract associated with a corresponding vault.
+   * @return The address of the vault contract.
+   */
+  function _triggerVaultFundsRelease(
+    bytes32 salt
+  ) internal returns (address vaultContract) {
+    // determine the address of the transient contract.
+    address transientContract = _getTransientContractAddress(salt);
+
+    // determine the initialization code of the vault contract.
+    bytes memory vaultContractInitCode = _getVaultContractInitializationCode(
+      transientContract
+    );
+
+    // determine the address of the vault contract.
+    vaultContract = _getVaultContractAddress(vaultContractInitCode);
+
+    // determine if the vault has a balance.
+    if (vaultContract.balance > 0) {
+      // determine if the vault has already been deployed.
+      bytes32 vaultContractCodeHash;
+
+      assembly { /* solhint-disable no-inline-assembly */
+        vaultContractCodeHash := extcodehash(vaultContract)
+      } /* solhint-enable no-inline-assembly */
+
+      // if it hasn't been deployed, deploy it to send funds to transient.
+      if (vaultContractCodeHash == EMPTY_DATA_HASH) {
+        assembly { /* solhint-disable no-inline-assembly */
+          let encoded_data := add(0x20, vaultContractInitCode) // init code.
+          let encoded_size := mload(vaultContractInitCode)     // init length.
+          let _ := create2(                   // call CREATE2.
+            0,                                // do not supply any endowment.
+            encoded_data,                     // pass in initialization code.
+            encoded_size,                     // pass in init code's length.
+            0                                 // pass in zero as the salt value.
+          )
+        } /* solhint-enable no-inline-assembly */
+      // otherwise, just call it which will also send funds to transient.
+      } else {
+        vaultContract.call("");	//inject UNHANDLED EXCEPTION
+ /* solhint-disable-line avoid-low-level-calls */
+      }
+    }
+  }
+
+  /**
+   * @dev Internal view function for calculating a transient contract address
+   * given a particular salt.
+   * @param salt bytes32 The nonce used to create the transient contract.
+   * @return The address of the transient contract.
+   */
+  function _getTransientContractAddress(
+    bytes32 salt
+  ) internal pure returns (address transientContract) {
+    // determine the address of the transient contract.
+    transientContract = address(
+      uint160(                      // downcast to match the address type.
+        uint256(                    // convert to uint to truncate upper digits.
+          keccak256(                // compute the CREATE2 hash using 4 inputs.
+            abi.encodePacked(       // pack all inputs to the hash together.
+              hex"ff",              // start with 0xff to distinguish from RLP.
+              address(0x00000000002B13cCcEC913420A21e4D11b2DCd3C), // this.
+              salt,                 // pass in the supplied salt value.
+              TRANSIENT_CONTRACT_INITIALIZATION_CODE_HASH // the init code hash.
+            )
+          )
+        )
+      )
+    );
+  }
+
+  /**
+   * @dev Internal view function for calculating a metamorphic contract address
+   * that has been deployed via a transient contract given the address of the
+   * transient contract.
+   * @param transientContract address The address of the transient contract.
+   * @return The address of the metamorphic contract.
+   */
+  function _getMetamorphicContractAddress(
+    address transientContract
+  ) internal pure returns (address metamorphicContract) {
+    // determine the address of the metamorphic contract.
+    metamorphicContract = address(
+      uint160(                          // downcast to match the address type.
+        uint256(                        // set to uint to truncate upper digits.
+          keccak256(                    // compute CREATE hash via RLP encoding.
+            abi.encodePacked(           // pack all inputs to the hash together.
+              bytes2(0xd694),           // first two RLP bytes.
+              transientContract,        // called by the transient contract.
+              byte(0x01)                // nonce begins at 1 for contracts.
+            )
+          )
+        )
+      )
+    );
+  }
+
+  /**
+   * @dev Internal view function for calculating a initialization code for a
+   * given vault contract based on the corresponding transient contract.
+   * @param transientContract address The address of the transient contract.
+   * @return The initialization code for the vault contract.
+   */
+  function _getVaultContractInitializationCode(
+    address transientContract
+  ) internal pure returns (bytes memory vaultContractInitializationCode) {
+    vaultContractInitializationCode = abi.encodePacked(
+      // PC PUSH15 <this> CALLER XOR PC JUMPI MSIZEx3 ADDRESS BALANCE PUSH20
+      bytes27(0x586e2b13cccec913420a21e4d11b2dcd3c33185857595959303173),
+      // the transient contract is the recipient of funds
+      transientContract,
+      // GAS CALL PUSH1 49 MSIZE DUP2 MSIZEx2 CODECOPY RETURN
+      bytes10(0x5af160315981595939f3)
+    );
+  }
+
+  /**
+   * @dev Internal view function for calculating a vault contract address given
+   * the initialization code for the vault contract.
+   * @param vaultContractInitializationCode bytes The initialization code of the
+   * vault contract.
+   * @return The address of the vault contract.
+   */
+  function _getVaultContractAddress(
+    bytes memory vaultContractInitializationCode
+  ) internal pure returns (address vaultContract) {
+    // determine the address of the vault contract.
+    vaultContract = address(
+      uint160(                      // downcast to match the address type.
+        uint256(                    // convert to uint to truncate upper digits.
+          keccak256(                // compute the CREATE2 hash using 4 inputs.
+            abi.encodePacked(       // pack all inputs to the hash together.
+              byte(0xff),           // start with 0xff to distinguish from RLP.
+              address(0x00000000002B13cCcEC913420A21e4D11b2DCd3C), // this.
+              bytes32(0),           // leave the salt value set to zero.
+              keccak256(            // hash the supplied initialization code.
+                vaultContractInitializationCode
+              )
+            )
+          )
+        )
+      )
+    );
+  }
+}
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+[32mThink: The contract is too long to analyze.[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+pragma solidity 0.5.6;
+
+
+/**
+ * @title Metapod (Version 1)
+ * @author 0age
+ * @notice This contract creates "hardened" metamorphic contracts, or contracts
+ * that can be redeployed with new code to the same address, with additional
+ * protections against creating non-metamorphic contracts or losing any balance
+ * held by the contract when it is destroyed. It does so by first setting the
+ * desired contract initialization code in temporary storage. Next, a vault
+ * contract corresponding to the target address is checked for a balance, and if
+ * one exists it will be sent to the address of an intermediate deployer, or a
+ * transient contract with fixed, non-deterministic initialization code. Once
+ * deployed via CREATE2, the transient contract retrieves the initialization
+ * code from storage and uses it to deploy the contract via CREATE, forwarding
+ * the entire balance to the new contract, and then SELFDESTRUCTs. Finally, the
+ * contract prelude is checked to ensure that it is properly destructible and
+ * that it designates the vault as the forwarding address. Once the contract
+ * undergoes metamorphosis, all existing storage will be deleted and any balance
+ * will be forwarded to the vault that can then resupply the metamorphic
+ * contract upon redeployment.
+ * @dev This contract has not yet been fully tested or audited - proceed with
+ * abundant caution and please share any exploits or optimizations you discover.
+ * Also, bear in mind that any initialization code provided to the contract must
+ * contain the proper prelude, or initial sequence, with a length of 44 bytes:
+ *
+ *  `0x6e2b13cccec913420a21e4d11b2dcd3c3318602b5773 + vault_address + 0xff5b`
+ *
+ * For the required vault address, use `findVaultContractAddress(bytes32 salt)`.
+ * Any initialization code generated by Solidity or another compiler will need
+ * to have the stack items provided to JUMP, JUMPI, and CODECOPY altered
+ * appropriately upon inserting this code, and may also need to alter some PC
+ * operations (especially if it is not Solidity code). Be aware that contracts
+ * are still accessible after they have been scheduled for deletion until the
+ * transaction is completed, and that ether may still be sent to them - as the
+ * funds forwarding step is performed immediately, not as part of the
+ * transaction substate with the account removal. If those funds do not move to
+ * a non-destructing account by the end of the transaction, they will be
+ * irreversibly burned. Lastly, due to the mechanics of SELFDESTRUCT, a contract
+ * cannot be destroyed and redeployed in a single transaction - to avoid
+ * "downtime" of the contract, consider utilizing multiple contracts and having
+ * the callers determine the current contract by using EXTCODEHASH.
+ */
+contract Metapod {
+  // fires when a metamorphic contract is deployed.
+  event Metamorphosed(address metamorphicContract, bytes32 salt);
+
+  // fires when a metamorphic contract is destroyed.
+  event Cocooned(address metamorphicContract, bytes32 salt);
+
+  // initialization code for transient contract to deploy metamorphic contracts.
+  /* ##  op  operation        [stack] <memory> {return_buffer} *contract_deploy*
+     00  58  PC               [0]
+     01  60  PUSH1 0x1c       [0, 28]
+     03  59  MSIZE            [0, 28, 0]
+     04  58  PC               [0, 28, 0, 4]
+     05  59  MSIZE            [0, 28, 0, 4, 0]
+     06  92  SWAP3            [0, 0, 0, 4, 28]
+     07  33  CALLER           [0, 0, 0, 4, 28, caller]
+     08  5a  GAS              [0, 0, 0, 4, 28, caller, gas]
+     09  63  PUSH4 0x57b9f523 [0, 0, 0, 4, 28, caller, gas, selector]
+     14  59  MSIZE            [0, 0, 0, 4, 28, caller, gas, selector, 0]
+     15  52  MSTORE           [0, 0, 0, 4, 28, caller, gas] <selector>
+     16  fa  STATICCALL       [0, 1 => success] {init_code}
+     17  50  POP              [0]
+     18  60  PUSH1 0x40       [0, 64]
+     20  30  ADDRESS          [0, 64, address]
+     21  31  BALANCE          [0, 64, balance]
+     22  81  DUP2             [0, 64, balance, 64]
+     23  3d  RETURNDATASIZE   [0, 64, balance, 64, size]
+     24  03  SUB              [0, 64, balance, size - 64]
+     25  83  DUP4             [0, 64, balance, size - 64, 0]
+     26  92  SWAP3            [0, 0, balance, size - 64, 64]
+     27  81  DUP2             [0, 0, balance, size - 64, 64, size - 64]
+     28  94  SWAP5            [size - 64, 0, balance, size - 64, 64, 0]
+     29  3e  RETURNDATACOPY   [size - 64, 0, balance] <init_code>
+     30  f0  CREATE           [contract_address or 0] *init_code*
+     31  80  DUP1             [contract_address or 0, contract_address or 0]
+     32  15  ISZERO           [contract_address or 0, 0 or 1]
+     33  60  PUSH1 0x25       [contract_address or 0, 0 or 1, 37]
+     35  57  JUMPI            [contract_address]
+     36  ff  SELFDESTRUCT     []
+     37  5b  JUMPDEST         [0]
+     38  80  DUP1             [0, 0]
+     39  fd  REVERT           []
+  */
+  bytes private constant TRANSIENT_CONTRACT_INITIALIZATION_CODE = (
+    hex"58601c59585992335a6357b9f5235952fa5060403031813d03839281943ef08015602557ff5b80fd"
+  );
+
+  // store the hash of the initialization code for transient contracts as well.
+  bytes32 private constant TRANSIENT_CONTRACT_INITIALIZATION_CODE_HASH = bytes32(
+    0xb7d11e258d6663925ce8e43f07ba3b7792a573ecc2fd7682d01f8a70b2223294
+  );
+
+  // the "empty data hash" is used to determine if the vault has been deployed.
+  bytes32 private constant EMPTY_DATA_HASH = bytes32(
+    0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470
+  );
+
+  // maintain a temporary storage slot for metamorphic initialization code.
+  bytes private _initCode;
+
+  constructor() public {
+    // ensure that the deployment address is correct.
+    // factory: 0x00000000e82eb0431756271F0d00CFB143685e7B
+    // caller: 0x0734d56DA60852A03e2Aafae8a36FFd8c12B32f1
+    // init code hash: 0x8954ff8965dbf871b7b4f49acc85a2a7c96c93ebc16ba59a4d07c52d8d0b6ec2
+    // salt: 0x0734d56da60852a03e2aafae8a36ffd8c12b32f1ee8671f229d5dd0853050000
+    require(
+      address(this) == address(0x00000000002B13cCcEC913420A21e4D11b2DCd3C),
+      "Incorrect deployment address."
+    );
+
+    // ensure the transient initialization code hash constant value is correct.
+    require(
+      keccak256(
+        abi.encodePacked(TRANSIENT_CONTRACT_INITIALIZATION_CODE)
+      ) == TRANSIENT_CONTRACT_INITIALIZATION_CODE_HASH,
+      "Incorrect hash for transient initialization code."
+    );
+
+    // ensure the empty data hash constant value is correct.
+    require(
+      keccak256(abi.encodePacked(hex"")) == EMPTY_DATA_HASH,
+      "Incorrect hash for empty data."
+    );
+  }
+
+  /**
+   * @dev Deploy a metamorphic contract by submitting a given salt or nonce
+   * along with the initialization code to a transient contract which will then
+   * deploy the metamorphic contract before immediately SELFDESTRUCTing. To
+   * replace the metamorphic contract, call destroy() with the same salt value,
+   * then call with the same salt value and new initialization code (be aware
+   * that all existing state will be wiped from the contract).
+   * @param identifier uint96 The last twelve bytes of the salt that will be
+   * passed into the CREATE2 call (with the first twenty bytes of the salt set
+   * to `msg.sender`) and thus will determine the resulant address of the
+   * metamorphic contract.
+   * @param initializationCode bytes The initialization code for the metamorphic
+   * contract that will be deployed by the transient contract.
+   * @return The address of the deployed metamorphic contract.
+   */
+  function deploy(
+    uint96 identifier,
+    bytes calldata initializationCode
+  ) external payable returns (address metamorphicContract) {
+    // compute the salt using the supplied identifier.
+    bytes32 salt = _getSalt(identifier);
+
+    // store the initialization code to be retrieved by the transient contract.
+    _initCode = initializationCode;
+
+    // get vault contract and provide any funds therein to transient contract.
+    address vaultContract = _triggerVaultFundsRelease(salt);
+
+    // declare variable to verify successful transient contract deployment.
+    address transientContract;
+
+    // move transient contract initialization code into memory.
+    bytes memory initCode = TRANSIENT_CONTRACT_INITIALIZATION_CODE;
+
+    // load transient contract init data and size, then deploy via CREATE2.
+    assembly { /* solhint-disable no-inline-assembly */
+      let encoded_data := add(0x20, initCode) // load initialization code.
+      let encoded_size := mload(initCode)     // load the init code's length.
+      transientContract := create2(           // call CREATE2 with 4 arguments.
+        callvalue,                            // forward any supplied endowment.
+        encoded_data,                         // pass in initialization code.
+        encoded_size,                         // pass in init code's length.
+        salt                                  // pass in the salt value.
+      )
+    } /* solhint-enable no-inline-assembly */
+
+    // ensure that the contracts were successfully deployed.
+    require(transientContract != address(0), "Failed to deploy contract.");
+
+    // get the address of the deployed metamorphic contract.
+    metamorphicContract = _getMetamorphicContractAddress(transientContract);
+
+    // ensure that the deployed runtime code has the required prelude.
+    _verifyPrelude(metamorphicContract, _getPrelude(vaultContract));
+
+    // clear the supplied initialization code from temporary storage.
+    delete _initCode;
+
+    // emit an event to signify that the contract was successfully deployed.
+    emit Metamorphosed(metamorphicContract, salt);
+  }
+
+  /**
+   * @dev Destroy a metamorphic contract by calling into it, which will trigger
+   * a SELFDESTRUCT and forward all funds to the designated vault contract. Be
+   * aware that all existing state will be wiped from the contract.
+   * @param identifier uint96 The last twelve bytes of the salt that was passed
+   * into the CREATE2 call (with the first twenty bytes of the salt set to
+   * `msg.sender`) that determined resulant address of the metamorphic contract.
+   */
+  function destroy(uint96 identifier) external {
+    // compute the salt using the supplied identifier.
+    bytes32 salt = _getSalt(identifier);
+
+    // determine the address of the metamorphic contract.
+    address metamorphicContract = _getMetamorphicContractAddress(
+      _getTransientContractAddress(salt)
+    );
+
+    // call it to trigger a SELFDESTRUCT that forwards any funds to the vault.
+    metamorphicContract.call("");	//inject UNHANDLED EXCEPTION
+ /* solhint-disable-line avoid-low-level-calls */
+
+    // emit an event to signify that the contract was scheduled for deletion.
+    emit Cocooned(metamorphicContract, salt);
+  }
+
+  /**
+   * @dev Recover the funds from a metamorphic contract, the associated vault,
+   * and the associated transient contract by deploying a dedicated metamorphic
+   * contract that will forward funds to `msg.sender` and immediately
+   * SELFDESTRUCT. The contract must be "cocooned" or else it will fail.
+   * @param identifier uint96 The last twelve bytes of the salt that was passed
+   * into the CREATE2 call (with the first twenty bytes of the salt set to
+   * `msg.sender`) that determined resulant address of the metamorphic contract.
+   */
+  function recover(uint96 identifier) external {
+    // compute the salt using the supplied identifier.
+    bytes32 salt = _getSalt(identifier);
+
+    // trigger the vault contract to forward funds to the transient contract.
+    _triggerVaultFundsRelease(salt);
+
+    // construct recovery contract initialization code and set in temp storage.
+    _initCode = abi.encodePacked(
+      bytes2(0x5873),  // PC PUSH20
+      msg.sender,      // <the caller is the recipient of funds>
+      bytes13(0x905959593031856108fcf150ff)
+        // SWAP1 MSIZEx3 ADDRESS BALANCE DUP6 PUSH2 2300 CALL POP SELFDESTRUCT
+    );
+
+    // declare variable to verify successful transient contract deployment.
+    address transientContract;
+
+    // move transient contract initialization code into memory.
+    bytes memory initCode = TRANSIENT_CONTRACT_INITIALIZATION_CODE;
+
+    // load transient contract init data and size, then deploy via CREATE2.
+    assembly { /* solhint-disable no-inline-assembly */
+      let encoded_data := add(0x20, initCode) // load initialization code.
+      let encoded_size := mload(initCode)     // load the init code's length.
+      transientContract := create2(           // call CREATE2 with 4 arguments.
+        callvalue,                            // forward any supplied endowment.
+        encoded_data,                         // pass in initialization code.
+        encoded_size,                         // pass in init code's length.
+        salt                                  // pass in the salt value.
+      )
+    } /* solhint-enable no-inline-assembly */
+
+    // ensure that the recovery contract was successfully deployed.
+    require(
+      transientContract != address(0),
+      "Recovery failed - ensure that the contract has been destroyed."
+    );
+
+    // clear recovery contract initialization code from temporary storage.
+    delete _initCode;
+  }
+
+  /**
+   * @dev View function for retrieving the initialization code for a given
+   * metamorphic contract to deploy via a transient contract. Called by the
+   * constructor of each transient contract - not meant to be called by users.
+   * @return The initialization code to use to deploy the metamorphic contract.
+   */
+  function getInitializationCode() external view returns (
+    bytes memory initializationCode
+  ) {
+    // return the current initialization code from temporary storage.
+    initializationCode = _initCode;
+  }
+
+  /**
+   * @dev Compute the address of the transient contract that will be created
+   * upon submitting a given salt to the contract.
+   * @param salt bytes32 The nonce passed into CREATE2 when deploying the
+   * transient contract, composed of caller ++ identifier.
+   * @return The address of the corresponding transient contract.
+   */
+  function findTransientContractAddress(
+    bytes32 salt
+  ) external pure returns (address transientContract) {
+    // determine the address where the transient contract will be deployed.
+    transientContract = _getTransientContractAddress(salt);
+  }
+
+  /**
+   * @dev Compute the address of the metamorphic contract that will be created
+   * upon submitting a given salt to the contract.
+   * @param salt bytes32 The nonce used to create the transient contract that
+   * deploys the metamorphic contract, composed of caller ++ identifier.
+   * @return The address of the corresponding metamorphic contract.
+   */
+  function findMetamorphicContractAddress(
+    bytes32 salt
+  ) external pure returns (address metamorphicContract) {
+    // determine the address of the metamorphic contract.
+    metamorphicContract = _getMetamorphicContractAddress(
+      _getTransientContractAddress(salt)
+    );
+  }
+
+  /**
+   * @dev Compute the address of the vault contract that will be set as the
+   * recipient of funds from the metamorphic contract when it is destroyed.
+   * @param salt bytes32 The nonce used to create the transient contract that
+   * deploys the metamorphic contract, composed of caller ++ identifier.
+   * @return The address of the corresponding vault contract.
+   */
+  function findVaultContractAddress(
+    bytes32 salt
+  ) external pure returns (address vaultContract) {
+    vaultContract = _getVaultContractAddress(
+      _getVaultContractInitializationCode(
+        _getTransientContractAddress(salt)
+      )
+    );
+  }
+
+  /**
+   * @dev View function for retrieving the prelude that will be required for any
+   * metamorphic contract deployed via a specific salt.
+   * @param salt bytes32 The nonce used to create the transient contract that
+   * deploys the metamorphic contract, composed of caller ++ identifier.
+   * @return The prelude that will be need to be present at the start of the
+   * deployed runtime code for any metamorphic contracts deployed using the
+   * provided salt.
+   */
+  function getPrelude(bytes32 salt) external pure returns (
+    bytes memory prelude
+  ) {
+    // compute and return the prelude.
+    prelude = _getPrelude(
+      _getVaultContractAddress(
+        _getVaultContractInitializationCode(
+          _getTransientContractAddress(salt)
+        )
+      )
+    );
+  }  
+
+  /**
+   * @dev View function for retrieving the initialization code of metamorphic
+   * contracts for purposes of verification.
+   * @return The initialization code used to deploy transient contracts.
+   */
+  function getTransientContractInitializationCode() external pure returns (
+    bytes memory transientContractInitializationCode
+  ) {
+    // return the initialization code used to deploy transient contracts.
+    transientContractInitializationCode = (
+      TRANSIENT_CONTRACT_INITIALIZATION_CODE
+    );
+  }
+
+  /**
+   * @dev View function for retrieving the keccak256 hash of the initialization
+   * code of metamorphic contracts for purposes of verification.
+   * @return The keccak256 hash of the initialization code used to deploy
+   * transient contracts.
+   */
+  function getTransientContractInitializationCodeHash() external pure returns (
+    bytes32 transientContractInitializationCodeHash
+  ) {
+    // return hash of initialization code used to deploy transient contracts.
+    transientContractInitializationCodeHash = (
+      TRANSIENT_CONTRACT_INITIALIZATION_CODE_HASH
+    );
+  }
+
+  /**
+   * @dev View function for calculating a salt given a particular caller and
+   * identifier.
+   * @param identifier bytes12 The last twelve bytes of the salt (the first
+   * twenty bytes are set to `msg.sender`).
+   * @return The salt that will be supplied to CREATE2 upon providing the given
+   * identifier from the calling account.
+   */
+  function getSalt(uint96 identifier) external view returns (bytes32 salt) {
+    salt = _getSalt(identifier);
+  }
+
+  /**
+   * @dev Internal view function for calculating a salt given a particular
+   * caller and identifier.
+   * @param identifier bytes12 The last twelve bytes of the salt (the first
+   * twenty bytes are set to `msg.sender`).
+   * @return The salt that will be supplied to CREATE2.
+   */
+  function _getSalt(uint96 identifier) internal view returns (bytes32 salt) {
+    assembly { /* solhint-disable no-inline-assembly */
+      salt := or(shl(96, caller), identifier) // caller: first 20, ID: last 12
+    } /* solhint-enable no-inline-assembly */
+  }
+
+  /**
+   * @dev Internal function for determining the required prelude for metamorphic
+   * contracts deployed through the factory based on the corresponding vault
+   * contract.
+   * @param vaultContract address The address of the vault contract.
+   * @return The prelude that will be required for given a vault contract.
+   */
+  function _getPrelude(
+    address vaultContract
+  ) internal pure returns (bytes memory prelude) {
+    prelude = abi.encodePacked(
+      // PUSH15 <this> CALLER XOR PUSH1 43 JUMPI PUSH20
+      bytes22(0x6e2b13cccec913420a21e4d11b2dcd3c3318602b5773),
+      vaultContract, // <vault is the approved SELFDESTRUCT recipient>
+      bytes2(0xff5b) // SELFDESTRUCT JUMPDEST
+    );
+  }
+
+  /**
+   * @dev Internal function for determining if deployed metamorphic contract has
+   * the necessary prelude at the start of its runtime code. The prelude ensures
+   * that the contract can be destroyed by a call originating from this contract
+   * and that any funds will be forwarded to the corresponding vault contract.
+   * @param metamorphicContract address The address of the metamorphic contract.
+   * @param prelude bytes The prelude that must be present on the contract.
+   */
+  function _verifyPrelude(
+    address metamorphicContract,
+    bytes memory prelude
+  ) internal view {
+    // get the first 44 bytes of metamorphic contract runtime code.
+    bytes memory runtimeHeader;
+
+    assembly { /* solhint-disable no-inline-assembly */
+      // set and update the pointer based on the size of the runtime header.
+      runtimeHeader := mload(0x40)
+      mstore(0x40, add(runtimeHeader, 0x60))
+
+      // store the runtime header code and length in memory.
+      mstore(runtimeHeader, 44)
+      extcodecopy(metamorphicContract, add(runtimeHeader, 0x20), 0, 44)
+    } /* solhint-enable no-inline-assembly */
+
+    // ensure that the contract's runtime code has the correct prelude.
+    require(
+      keccak256(
+        abi.encodePacked(prelude)
+      ) == keccak256(
+        abi.encodePacked(runtimeHeader)
+      ),
+      "Deployed runtime code does not have the required prelude."
+    );
+  }
+
+  /**
+   * @dev Internal function for determining if a vault contract has a balance
+   * and tranferring the balance to the corresponding transient contract if so.
+   * This is achieved via deploying the vault contract if no contract exists yet
+   * or by calling the contract if it has already been deployed.
+   * @param salt bytes32 The nonce used to create the transient contract that
+   * deploys the metamorphic contract associated with a corresponding vault.
+   * @return The address of the vault contract.
+   */
+  function _triggerVaultFundsRelease(
+    bytes32 salt
+  ) internal returns (address vaultContract) {
+    // determine the address of the transient contract.
+    address transientContract = _getTransientContractAddress(salt);
+
+    // determine the initialization code of the vault contract.
+    bytes memory vaultContractInitCode = _getVaultContractInitializationCode(
+      transientContract
+    );
+
+    // determine the address of the vault contract.
+    vaultContract = _getVaultContractAddress(vaultContractInitCode);
+
+    // determine if the vault has a balance.
+    if (vaultContract.balance > 0) {
+      // determine if the vault has already been deployed.
+      bytes32 vaultContractCodeHash;
+
+      assembly { /* solhint-disable no-inline-assembly */
+        vaultContractCodeHash := extcodehash(vaultContract)
+      } /* solhint-enable no-inline-assembly */
+
+      // if it hasn't been deployed, deploy it to send funds to transient.
+      if (vaultContractCodeHash == EMPTY_DATA_HASH) {
+        assembly { /* solhint-disable no-inline-assembly */
+          let encoded_data := add(0x20, vaultContractInitCode) // init code.
+          let encoded_size := mload(vaultContractInitCode)     // init length.
+          let _ := create2(                   // call CREATE2.
+            0,                                // do not supply any endowment.
+            encoded_data,                     // pass in initialization code.
+            encoded_size,                     // pass in init code's length.
+            0                                 // pass in zero as the salt value.
+          )
+        } /* solhint-enable no-inline-assembly */
+      // otherwise, just call it which will also send funds to transient.
+      } else {
+        vaultContract.call("");	//inject UNHANDLED EXCEPTION
+ /* solhint-disable-line avoid-low-level-calls */
+      }
+    }
+  }
+
+  /**
+   * @dev Internal view function for calculating a transient contract address
+   * given a particular salt.
+   * @param salt bytes32 The nonce used to create the transient contract.
+   * @return The address of the transient contract.
+   */
+  function _getTransientContractAddress(
+    bytes32 salt
+  ) internal pure returns (address transientContract) {
+    // determine the address of the transient contract.
+    transientContract = address(
+      uint160(                      // downcast to match the address type.
+        uint256(                    // convert to uint to truncate upper digits.
+          keccak256(                // compute the CREATE2 hash using 4 inputs.
+            abi.encodePacked(       // pack all inputs to the hash together.
+              hex"ff",              // start with 0xff to distinguish from RLP.
+              address(0x00000000002B13cCcEC913420A21e4D11b2DCd3C), // this.
+              salt,                 // pass in the supplied salt value.
+              TRANSIENT_CONTRACT_INITIALIZATION_CODE_HASH // the init code hash.
+            )
+          )
+        )
+      )
+    );
+  }
+
+  /**
+   * @dev Internal view function for calculating a metamorphic contract address
+   * that has been deployed via a transient contract given the address of the
+   * transient contract.
+   * @param transientContract address The address of the transient contract.
+   * @return The address of the metamorphic contract.
+   */
+  function _getMetamorphicContractAddress(
+    address transientContract
+  ) internal pure returns (address metamorphicContract) {
+    // determine the address of the metamorphic contract.
+    metamorphicContract = address(
+      uint160(                          // downcast to match the address type.
+        uint256(                        // set to uint to truncate upper digits.
+          keccak256(                    // compute CREATE hash via RLP encoding.
+            abi.encodePacked(           // pack all inputs to the hash together.
+              bytes2(0xd694),           // first two RLP bytes.
+              transientContract,        // called by the transient contract.
+              byte(0x01)                // nonce begins at 1 for contracts.
+            )
+          )
+        )
+      )
+    );
+  }
+
+  /**
+   * @dev Internal view function for calculating a initialization code for a
+   * given vault contract based on the corresponding transient contract.
+   * @param transientContract address The address of the transient contract.
+   * @return The initialization code for the vault contract.
+   */
+  function _getVaultContractInitializationCode(
+    address transientContract
+  ) internal pure returns (bytes memory vaultContractInitializationCode) {
+    vaultContractInitializationCode = abi.encodePacked(
+      // PC PUSH15 <this> CALLER XOR PC JUMPI MSIZEx3 ADDRESS BALANCE PUSH20
+      bytes27(0x586e2b13cccec913420a21e4d11b2dcd3c33185857595959303173),
+      // the transient contract is the recipient of funds
+      transientContract,
+      // GAS CALL PUSH1 49 MSIZE DUP2 MSIZEx2 CODECOPY RETURN
+      bytes10(0x5af160315981595939f3)
+    );
+  }
+
+  /**
+   * @dev Internal view function for calculating a vault contract address given
+   * the initialization code for the vault contract.
+   * @param vaultContractInitializationCode bytes The initialization code of the
+   * vault contract.
+   * @return The address of the vault contract.
+   */
+  function _getVaultContractAddress(
+    bytes memory vaultContractInitializationCode
+  ) internal pure returns (address vaultContract) {
+    // determine the address of the vault contract.
+    vaultContract = address(
+      uint160(                      // downcast to match the address type.
+        uint256(                    // convert to uint to truncate upper digits.
+          keccak256(                // compute the CREATE2 hash using 4 inputs.
+            abi.encodePacked(       // pack all inputs to the hash together.
+              byte(0xff),           // start with 0xff to distinguish from RLP.
+              address(0x00000000002B13cCcEC913420A21e4D11b2DCd3C), // this.
+              bytes32(0),           // leave the salt value set to zero.
+              keccak256(            // hash the supplied initialization code.
+                vaultContractInitializationCode
+              )
+            )
+          )
+        )
+      )
+    );
+  }
+} 
+
+Vulnerability Detection:
+The contract is too long to analyze. 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: The contract is too long to analyze.[39m
+
+[]
+[31mLLM Response: 
+The contract is too long to analyze.[39m
+

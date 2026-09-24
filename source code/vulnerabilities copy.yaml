@@ -1,0 +1,81 @@
+vuls:
+  vul1:
+    name: Unprotected SELFDESTRUCT Instruction
+    description: 
+      EEA:
+        S: No selfdestruct()
+        M: Protect Self-destruction
+      Detection: 
+        Base:
+        S: The test code contains either the selfdestruct() or suicide() instruction. 
+        M: Functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel.
+  vul2:
+    name: Exception Handling
+    description:
+      EEA:
+        S: Check External Calls Return
+        M: Handle External Call Returns
+      Detection:
+        Base: The test code uses Low-level Call functions (i.e., call(), delegatecall(), staticcall(), and send()) for external calls.
+        S: Low-level Call functions are on a separate line and the test code does not check the return value from each usage.
+        M: Low-level Call functions or the return values of Low-level Call functions are in a conditional statement and the test code does not have a fallback branch (revert()) in the event that the call to the Low-level Call function fails.
+  vul3:
+    name: Unexpected Ether balance
+    description:
+      EEA:
+        S: No Exact Balance Check
+        M: Verify Exact Balance Checks
+      Detection:
+        Base:
+        S: There are exact balance check equations in the test code, such as this.balance==5 ether.
+        M: At least one of the following two cases exists, 1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables or transfer operations; 2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables or transfer operations.
+  vul4:
+    name: Re-entrancy Attacks
+    description:
+      EEA:
+        S: Use Check-Effects-Interaction
+        M: Protect external calls
+      Detection:
+        Base: The test code makes external calls.
+        S: The test code that made the external call did not use non-reentrant lock or the check-affect-interact mode. The check-affect-interact  mode is to ensure that all internal state has been updated before executing the external call.
+        M: The address called by the test code making the external call does not correspond to the exact code of the Set of Contracts tested, or the contract being called is not within  the Tested code, or the contract being called is controlled by different entities.
+  vul5:
+    name: Hash Collisions With Multiple Variable Length Arguments
+    description:
+      EEA:
+        S: No Hashing Consecutive Variable Length Arguments
+      Detection:
+        Base: Test code includes the abi.encodePacked() function.
+        S: The abi.encodePacked() function parameter is an array of variable length.
+  vul6:
+    name: Delegatecall to Untrusted Callee
+    description:  
+      EEA:
+        S: No delegatecall()
+        M: Protect External Calls
+        Q: Verify External Calls
+      Detection:
+        Base:
+        S: The test code contains the delegatecall() instruction.
+        M: The address invoked by the delegatecall() function does not correspond to the exact code of the Set of Contracts tested, or the contract being called is not within  the Tested code, or the contract being called is controlled by different entities.
+        Q: The target address of the delegate call() comes from user input but there is no trust authorization for the target address or the user of the input address.
+  vul7:
+    name: Assert Violation
+    description:  
+      EEA:
+        M: No Failing assert() Statements
+      Detection:
+        Base:
+        S:
+        M: Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail).
+  vul8:
+    name: Gas Problem
+    description:  
+      EEA:
+        Q: Manage Gas Use Increases
+        Q: Protect Gas Usage
+      Detection:
+        Base: There are subcalls in the test code that call another contract using call() or delegatecall().
+        S:
+        M:
+        Q: There is no operation at the beginning of the called contract that verifies whether the current remaining gas is sufficient to process the subcall, or there is a loop operation in the test code that has a large or unknown upper limit on the number of loops, or there is a large array in the test code that grows over time and has a large or unknown upper limit on the number of elements.

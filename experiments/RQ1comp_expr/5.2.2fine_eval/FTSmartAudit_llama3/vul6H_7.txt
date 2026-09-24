@@ -1,0 +1,35 @@
+There are several vulnerabilities in the given Solidity code:
+1. **Uninitialized State Variable**:  The contract `ConstructorCreate` has a state variable `B b` which is initialized using the `new` keyword. However, the `B` contract itself does not have a constructor, so the state variable `b` is not properly initialized. This can lead to unexpected behavior and potential vulnerabilities.
+2. **Unused Return Value**:  In the `check` function of `ConstructorCreate`, the return value of `b.foo()` is not used. This is a waste of gas and does not provide any additional functionality.
+3. **Unused State Variable**:  The state variable `b` in `ConstructorCreate` is not used anywhere else in the contract. This is a waste of storage and can be removed to reduce the contract's size.
+4. **Unnecessary Gas Consumption**:  The `check` function in `ConstructorCreate` calls the `foo` function of `B` without using its return value. This is unnecessary and consumes gas without providing any benefit.
+5. **Lack of Access Control**:  The `foo` function in `B` is publicly accessible, which means any user can call it. This can be a security risk if the function is intended to be private or restricted to specific users.
+6. **Unpredictable Behavior**:  The contract `ConstructorCreate` initializes an instance of `B` without a constructor. This can lead to unpredictable behavior and potential vulnerabilities, especially if the `B` contract has state variables that are not properly initialized.
+
+To address these vulnerabilities, the contract `ConstructorCreate` should be modified to properly initialize the `B` contract instance, remove unused state variables and functions, and add access control to the `foo` function in `B`. Additionally, the `B` contract should be modified to include a constructor to properly initialize its state variables. ```solidity
+pragma solidity ^0.4.25;
+
+contract ConstructorCreate{
+    B b;
+
+    constructor() public {
+        b = new B();
+    }
+
+    function check() public{
+        require(b.foo() == 10);
+    }
+}
+
+contract B{
+    uint public x;
+
+    constructor() public {
+        x = 10;
+    }
+
+    function foo() public returns(uint){
+        return x;
+    }
+}
+``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ``` ```

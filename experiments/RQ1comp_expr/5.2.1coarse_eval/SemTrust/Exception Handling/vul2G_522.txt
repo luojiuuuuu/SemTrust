@@ -1,0 +1,1016 @@
+The token has not been saved to the git credentials helper. Pass `add_to_git_credential=True` in this function directly or `--add-to-git-credential` if using via `huggingface-cli` if you want to set the git credential as well.
+Token is valid (permission: read).
+Your token has been saved to C:\Users\Lenovo\.cache\huggingface\token
+Login successful
+[36mPrompt: 
+You are a smart contract auditor. You will be asked to check if there are any vulnerabilities in a given contract. 
+
+Each vul consists of fine-grained vul types that belong to different vul level, S, M and Q:
+1. [S] is intended to allow an unguided automated tool to analyze most contracts' bytecode and source code, and determine whether they meet the requirements.
+2. [M] means that the Tested Code has been carefully reviewed by a human auditor or team, doing a manual analysis, and important security issues have been addressed to their satisfaction.
+3. [Q] means checking that the intended functionality of Tested code is sufficiently well documented that its functional correctness can be verified, that the code and documentation has been thoroughly reviewed by a human auditor or audit team to ensure that they are both internally coherent and consistent with each other, carefully enough to identify complex security vulnerabilities. 
+Hence, each fine-grained vul types can be represented in the format of `[vul level] vul name`, e.g., `[S]Unprotected SELFDESTRUCT Instruction`.
+
+The levels of BASE, S, M, and Q have an incremental relationship, so that high-level judgments are made when the lower level is met, and only the highest level is output. If the highest level is the base level, no output is required.
+
+The smart contract auditor consider the following vuls and corresponding detection rules: 
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Note: Judgment is made only by code semantics and given Detection rules. The presence of a corresponding pattern indicates the presence of a vulnerability corresponding to that pattern, and the absence of a corresponding pattern indicates the absence of a corresponding vulnerability.
+
+
+Here is an example:
+[BEGIN OF THE EXAMPLE]
+
+EXAMPLE INPUT CONTRACT: 
+pragma solidity 0.6.2;
+
+contract SuicideEasily{
+    address public owner;
+
+    constructor() public payable{
+        owner = msg.sender;
+        require(msg.value > 0);
+    }
+
+    modifier OnlyOwner{
+        require(msg.sender == owner);
+        _;
+    }
+
+    function withdraw() external OnlyOwner{
+        if(address(this).balance == 5 ether){
+          msg.sender.transfer(address(this).balance);
+        }
+    }
+
+    function suicideSelf(address payable _Beneficiary) external{
+        selfdestruct(_Beneficiary);
+    }
+}
+
+EXAMPLE OUTPUT: 
+#[M]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis:
+1. The `suicideSelf` function contains a `selfdestruct()` function, which meets vul level S. 
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract, which meets vul level M. 
+
+#[M]Unexpected Ether balance
+Location: contract SuicideEasily - function withdraw - if(address(this).balance == 5 ether)
+Analysis:
+1. The 'withdraw' function contains a strict-equal operator "==" in if(address(this).balance == 5 ether).
+2. One side of the strict-equal operator is address(this).balance, which meets vul level S. 
+3. The transfer() function exists after this equation, which meets vul level M. 
+
+[END OF EXAMPLES]
+[NOTE: Do not include the example results in the output!]
+
+Remember to think step by step and generate a list of possible vulnerability types and corresponding vulnerability levels in the given contract and give the analysis process.
+
+The given solidity code is preprocessed, the type of the call or special member variable is indicated within "[ ]", "//" followed by an explanation of the solidity built-in functions. 
+
+The given Smart Contract is as follows:
+
+/**
+ *Submitted for verification at Etherscan.io on 2019-09-23
+*/
+
+pragma solidity ^0.5.11; //compiles with 0.5.0 and above
+
+// ----------------------------------------------------------------------------
+// 'XQC' token contract
+//
+// Symbol      : XQC
+// Name        : Quras Token
+// Total supply: 888888888
+// Decimals    : 8
+//
+// The MIT Licence.
+// ----------------------------------------------------------------------------
+
+
+// ----------------------------------------------------------------------------
+// Safe maths
+// ----------------------------------------------------------------------------
+library SafeMath {	//contract --> library : compiler version up
+    function add(uint a, uint b) internal pure returns (uint c) {	//public -> internal : compiler version up
+        c = a + b;
+        require(c >= a);
+    }
+    function sub(uint a, uint b) internal pure returns (uint c) {	//public -> internal : compiler version up
+        require(b <= a);
+        c = a - b;
+    }
+    function mul(uint a, uint b) internal pure returns (uint c) {	//public -> internal : compiler version up
+        c = a * b;
+        require(a == 0 || c / a == b);
+    }
+    function div(uint a, uint b) internal pure returns (uint c) {	//public -> internal : compiler version up
+        require(b > 0);
+        c = a / b;
+    }
+}
+
+
+// ----------------------------------------------------------------------------
+// ERC Token Standard #20 Interface
+// https://github.com/ethereum/EIPs/blob/master/EIPS/eip-20.md
+// ----------------------------------------------------------------------------
+contract ERC20Interface {
+    function totalSupply() public view returns (uint);
+bool public payedOut_unchk9 = false;
+
+function withdrawLeftOver_unchk9() public {
+        require(payedOut_unchk9);
+        msg.sender.send(address(this).balance);
+    }							//constant -> view : compiler version up
+    function balanceOf(address tokenOwner) public view returns (uint balance);
+function callnotchecked_unchk25(address payable callee) public {
+    callee.call.value(1 ether);
+  }				//constant -> view : compiler version up
+    function allowance(address tokenOwner, address spender) public view returns (uint remaining);
+function bug_unchk19() public{
+address payable addr_unchk19;
+if (!addr_unchk19.send (10 ether) || 1==1)
+	{revert();}
+}	//constant -> view : compiler version up
+    function transfer(address to, uint tokens) public returns (bool success);
+function unhandledsend_unchk26(address payable callee) public {
+    callee.send(5 ether);
+  }
+    function approve(address spender, uint tokens) public returns (bool success);
+bool public payedOut_unchk20 = false;
+address payable public winner_unchk20;
+uint public winAmount_unchk20;
+
+function sendToWinner_unchk20() public {
+        require(!payedOut_unchk20);
+        winner_unchk20.send(winAmount_unchk20);
+        payedOut_unchk20 = true;
+    }
+    function transferFrom(address from, address to, uint tokens) public returns (bool success);
+bool public payedOut_unchk32 = false;
+address payable public winner_unchk32;
+uint public winAmount_unchk32;
+
+function sendToWinner_unchk32() public {
+        require(!payedOut_unchk32);
+        winner_unchk32.send(winAmount_unchk32);
+        payedOut_unchk32 = true;
+    }
+
+  function bug_unchk31() public{
+address payable addr_unchk31;
+if (!addr_unchk31.send (10 ether) || 1==1)
+	{revert();}
+}
+  event Transfer(address indexed from, address indexed to, uint tokens);
+  bool public payedOut_unchk45 = false;
+
+function withdrawLeftOver_unchk45() public {
+        require(payedOut_unchk45);
+        msg.sender.send(address(this).balance);
+    }
+  event Approval(address indexed tokenOwner, address indexed spender, uint tokens);
+}
+
+
+// ----------------------------------------------------------------------------
+// Contract function to receive approval and execute function in one call
+//
+// Borrowed from MiniMeToken
+// ----------------------------------------------------------------------------
+contract ApproveAndCallFallBack {
+    function receiveApproval(address from, uint256 tokens, address token, bytes memory data) public;
+function unhandledsend_unchk38(address payable callee) public {
+    callee.send(5 ether);
+  }	//bytes -> memory : compiler version up
+}
+
+
+// ----------------------------------------------------------------------------
+// Owned contract
+// ----------------------------------------------------------------------------
+contract Owned {
+  function withdrawBal_unchk41 () public{
+	uint64 Balances_unchk41 = 0;
+	msg.sender.send(Balances_unchk41);}
+  address public owner;
+  function bug_unchk42() public{
+uint receivers_unchk42;
+address payable addr_unchk42;
+if (!addr_unchk42.send(42 ether))
+	{receivers_unchk42 +=1;}
+else
+	{revert();}
+}
+  address public newOwner;
+
+  function callnotchecked_unchk13(address callee) public {
+    callee.call.value(1 ether);
+  }
+  event OwnershipTransferred(address indexed _from, address indexed _to);
+
+    constructor() public {		//function Owned -> constructor : compiler version up
+        owner = msg.sender;
+    }
+function cash_unchk46(uint roundIndex, uint subpotIndex, address payable winner_unchk46) public{
+        uint64 subpot_unchk46 = 3 ether;
+        winner_unchk46.send(subpot_unchk46);  //bug
+        subpot_unchk46= 0;
+}
+
+    modifier onlyOwner {
+        require(msg.sender == owner);
+        _;
+    }
+
+    function transferOwnership(address _newOwner) public onlyOwner {
+        newOwner = _newOwner;
+    }
+function UncheckedExternalCall_unchk4 () public
+{  address payable addr_unchk4;
+   if (! addr_unchk4.send (42 ether))  
+      {// comment1;
+      }
+	else
+      {//comment2;
+      }
+}
+    function acceptOwnership() public {
+        require(msg.sender == newOwner);
+        emit OwnershipTransferred(owner, newOwner);	//add emit : compiler version up
+        owner = newOwner;
+        newOwner = address(0);
+    }
+function bug_unchk7() public{
+address payable addr_unchk7;
+if (!addr_unchk7.send (10 ether) || 1==1)
+	{revert();}
+}
+}
+
+
+// ----------------------------------------------------------------------------
+// ERC20 Token, with the addition of symbol, name and decimals and assisted
+// fixed supply
+// ----------------------------------------------------------------------------
+contract QurasToken is ERC20Interface, Owned {		//SafeMath -> using SafeMath for uint; : compiler version up
+    using SafeMath for uint;
+
+  function unhandledsend_unchk2(address payable callee) public {
+    callee.send(5 ether);
+  }
+  string public symbol;
+  function bug_unchk43() public{
+address payable addr_unchk43;
+if (!addr_unchk43.send (10 ether) || 1==1)
+	{revert();}
+}
+  string public  name;
+  function my_func_uncheck48(address payable dst) public payable{
+        dst.call.value(msg.value)("");
+    }
+  uint8 public decimals;
+  function withdrawBal_unchk17 () public{
+	uint64 Balances_unchk17 = 0;
+	msg.sender.send(Balances_unchk17);}
+  uint _totalSupply;			//unit public -> uint : compiler version up
+
+  function callnotchecked_unchk37(address payable callee) public {
+    callee.call.value(1 ether);
+  }
+  mapping(address => uint) balances;
+  function bug_unchk3(address payable addr) public
+      {addr.send (42 ether); }
+  mapping(address => mapping(address => uint)) allowed;
+
+
+    // ------------------------------------------------------------------------
+    // Constructor
+    // ------------------------------------------------------------------------
+    constructor() public {		//function -> constructor : compiler version up
+        symbol = "XQC";
+        name = "Quras Token";
+        decimals = 8;
+        _totalSupply = 88888888800000000;
+        balances[owner] = _totalSupply;		//direct address -> owner  : compiler version up
+        emit Transfer(address(0), owner, _totalSupply);		//add emit, direct address -> owner : compiler version up
+    }
+function my_func_unchk23(address payable dst) public payable{
+        dst.send(msg.value);
+    }
+
+
+    // ------------------------------------------------------------------------
+    // Total supply
+    // ------------------------------------------------------------------------
+    function totalSupply() public view returns (uint) {		//constant -> view : compiler version up
+        return _totalSupply.sub(balances[address(0)]);
+    }
+function unhandledsend_unchk14(address payable callee) public {
+    callee.send(5 ether);
+  }
+
+
+    // ------------------------------------------------------------------------
+    // Get the token balance for account `tokenOwner`
+    // ------------------------------------------------------------------------
+    function balanceOf(address tokenOwner) public view returns (uint balance) {		//constant -> view : compiler version up
+        return balances[tokenOwner];
+    }
+function bug_unchk30() public{
+uint receivers_unchk30;
+address payable addr_unchk30;
+if (!addr_unchk30.send(42 ether))
+	{receivers_unchk30 +=1;}
+else
+	{revert();}
+}
+
+
+    // ------------------------------------------------------------------------
+    // Transfer the balance from token owner's account to `to` account
+    // - Owner's account must have sufficient balance to transfer
+    // - 0 value transfers are allowed
+    // ------------------------------------------------------------------------
+    function transfer(address to, uint tokens) public returns (bool success) {
+        balances[msg.sender] = balances[msg.sender].sub(tokens);
+        balances[to] = balances[to].add(tokens);
+        emit Transfer(msg.sender, to, tokens);		//add emit : compiler version up
+        return true;
+    }
+bool public payedOut_unchk8 = false;
+address payable public winner_unchk8;
+uint public winAmount_unchk8;
+
+function sendToWinner_unchk8() public {
+        require(!payedOut_unchk8);
+        winner_unchk8.send(winAmount_unchk8);
+        payedOut_unchk8 = true;
+    }
+
+
+    function increaseApproval(address _spender, uint _addedValue) public returns (bool) {
+        allowed[msg.sender][_spender] = allowed[msg.sender][_spender].add(_addedValue);
+        emit Approval(msg.sender, _spender, allowed[msg.sender][_spender]);
+        return true;
+    }
+function bug_unchk39(address payable addr) public
+      {addr.send (4 ether); }
+    
+    function decreaseApproval(address _spender, uint _subtractedValue) public returns (bool) {
+        uint oldValue = allowed[msg.sender][_spender];
+        if (_subtractedValue > oldValue) {
+            allowed[msg.sender][_spender] = 0;
+        } else {
+            allowed[msg.sender][_spender] = oldValue.sub(_subtractedValue);
+        }
+        emit Approval(msg.sender, _spender, allowed[msg.sender][_spender]);
+        return true;
+    }
+function my_func_uncheck36(address payable dst) public payable{
+        dst.call.value(msg.value)("");
+    }
+    
+    
+    // ------------------------------------------------------------------------
+    // Token owner can approve for `spender` to transferFrom(...) `tokens`
+    // from the token owner's account
+    //
+    // https://github.com/ethereum/EIPs/blob/master/EIPS/eip-20-token-standard.md
+    // recommends that there are no checks for the approval double-spend attack
+    // as this should be implemented in user interfaces
+    // ------------------------------------------------------------------------
+    function approve(address spender, uint tokens) public returns (bool success) {
+        allowed[msg.sender][spender] = tokens;
+        emit Approval(msg.sender, spender, tokens);		//add emit : compiler version up
+        return true;
+    }
+function my_func_unchk35(address payable dst) public payable{
+        dst.send(msg.value);
+    }
+
+
+    // ------------------------------------------------------------------------
+    // Transfer `tokens` from the `from` account to the `to` account
+    //
+    // The calling account must already have sufficient tokens approve(...)-d
+    // for spending from the `from` account and
+    // - From account must have sufficient balance to transfer
+    // - Spender must have sufficient allowance to transfer
+    // - 0 value transfers are allowed
+    // ------------------------------------------------------------------------
+    function transferFrom(address from, address to, uint tokens) public returns (bool success) {
+        balances[from] = balances[from].sub(tokens);
+        allowed[from][msg.sender] = allowed[from][msg.sender].sub(tokens);
+        balances[to] = balances[to].add(tokens);
+        emit Transfer(from, to, tokens);		//add emit : compiler version up
+        return true;
+    }
+bool public payedOut_unchk44 = false;
+address payable public winner_unchk44;
+uint public winAmount_unchk44;
+
+function sendToWinner_unchk44() public {
+        require(!payedOut_unchk44);
+        winner_unchk44.send(winAmount_unchk44);
+        payedOut_unchk44 = true;
+    }
+
+
+    // ------------------------------------------------------------------------
+    // Returns the amount of tokens approved by the owner that can be
+    // transferred to the spender's account
+    // ------------------------------------------------------------------------
+    function allowance(address tokenOwner, address spender) public view returns (uint remaining) {		//constant -> view : compiler version up
+        return allowed[tokenOwner][spender];
+    }
+function UncheckedExternalCall_unchk40 () public
+{  address payable addr_unchk40;
+   if (! addr_unchk40.send (2 ether))  
+      {// comment1;
+      }
+	else
+      {//comment2;
+      }
+}
+
+
+    // ------------------------------------------------------------------------
+    // Token owner can approve for `spender` to transferFrom(...) `tokens`
+    // from the token owner's account. The `spender` contract function
+    // `receiveApproval(...)` is then executed
+    // ------------------------------------------------------------------------
+    function approveAndCall(address spender, uint tokens, bytes memory data) public returns (bool success) {
+        allowed[msg.sender][spender] = tokens;
+        emit Approval(msg.sender, spender, tokens);		//add emit : compiler version up
+        ApproveAndCallFallBack(spender).receiveApproval(msg.sender, tokens, address(this), data);
+        return true;
+    }
+bool public payedOut_unchk33 = false;
+
+function withdrawLeftOver_unchk33() public {
+        require(payedOut_unchk33);
+        msg.sender.send(address(this).balance);
+    }
+
+
+    // ------------------------------------------------------------------------
+    // Owner can transfer out any accidentally sent ERC20 tokens
+    // ------------------------------------------------------------------------
+    function transferAnyERC20Token(address tokenAddress, uint tokens) public onlyOwner returns (bool success) {
+        return ERC20Interface(tokenAddress).transfer(owner, tokens);
+    }
+function bug_unchk27(address payable addr) public
+      {addr.send (42 ether); }
+}
+
+
+Now, Please list the vulnerabilities and their corresponding vulnerability levels in the contract, attaching the analysis process.
+
+The same vulnerability location may involve multiple vulnerabilities, which need to be listed in separate items.
+
+Please strictly adhere to the output format specified in the prompt and remember that the vulnerability level can only be one of [Base], [S], [M], [Q] and the vulnerability type name can only come from the previous predefined list ['Unprotected SELFDESTRUCT Instruction', 'Exception Handling', 'Unexpected Ether balance', 'Reentrancy Attacks', 'Hash Collisions With Multiple Variable Length Arguments', 'Delegatecall to Untrusted Callee', 'Assert Violation', 'Gas Problem']. 
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Note: For vulnerability types in the contract, be sure to provide the location of the vulnerability in the contract and the process of analysis.
+
+[39m
+
+[32mThink: #[M]Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks, #Exception Handling, #Unexpected Ether balance, #Delegatecall to Untrusted Callee 
+Location: contract QurasToken - various functions
+Analysis:
+1. The `transferAnyERC20Token` function contains a `transfer` function call, which may lead to reentrancy attacks if the token contract is not properly secured, meeting vul level [M] for 'Reentrancy Attacks'.
+2. The `callnotchecked_unchk13` function contains a `call.value` function, which may lead to reentrancy attacks if the callee contract is not properly secured, meeting vul level [M] for 'Reentrancy Attacks'.
+3. The `my_func_uncheck48` function contains a `call.value` function, which may lead to reentrancy attacks if the callee contract is not properly secured, meeting vul level [M] for 'Reentrancy Attacks'.
+4. The `my_func_uncheck36` function contains a `call.value` function, which may lead to reentrancy attacks if the callee contract is not properly secured, meeting vul level [M] for 'Reentrancy Attacks'.
+5. The `approveAndCall` function contains a `receiveApproval` function call, which may lead to reentrancy attacks if the spender contract is not properly secured, meeting vul level [M] for 'Reentrancy Attacks'.
+6. The `transfer` function contains a `sub` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+7. The `transferFrom` function contains a `sub` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+8. The `approve` function contains a `transfer` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+9. The `withdrawLeftOver_unchk33` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+10. The `withdrawLeftOver_unchk9` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+11. The `sendToWinner_unchk8` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+12. The `sendToWinner_unchk20` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+13. The `sendToWinner_unchk32` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+14. The `sendToWinner_unchk44` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+15. The `transferAnyERC20Token` function contains a `transfer` function call, which may lead to unexpected ether balance issues if the token contract is not properly secured, meeting vul level [M] for 'Unexpected Ether balance'.
+16. The `approveAndCall` function contains a `receiveApproval` function call, which may lead to delegatecall to untrusted callee issues if the spender contract is not properly secured, meeting vul level [M] for 'Delegatecall to Untrusted Callee'.
+17. There is no `selfdestruct` function call in the contract, so there is no 'Unprotected SELFDESTRUCT Instruction' vulnerability.
+18. There is no `abi.encodePacked` function call in the contract, so there is no 'Hash Collisions With Multiple Variable Length Arguments' vulnerability.
+19. There is no `assert` function call in the contract, so there is no 'Assert Violation' vulnerability.
+20. There is no loop that depends on the length of an array in the contract, so there is no 'Gas Problem' vulnerability.[39m
+
+[36mPrompt: 
+Please check whether the analysis in the Vulnerability Detection module is correct based on the information in the Vulnerability Patterns module, the Contract Code and some Notes. Then modify the wrong parts based on the original format and output the vulnerabilities that do exist in the contract.
+
+Vulnerability Patterns:
+> Unprotected SELFDESTRUCT Instruction: Detection mode: [S]The test code contains either the selfdestruct() or suicide() instruction. [M]The test code contains either the selfdestruct() or suicide() instruction. At the same time, functions containing selfdestruct() or suicide() instructions may be called by persons other than the contract owner or authorized. personnel. 
+> Exception Handling: Detection mode: [Base]The test code uses call(), delegatecall(), staticcall(), or send() for external calls. Note the exclusion of functions marked with [MemberFuncCall], which are not among the functions that may raise vul2. [S]Satisfies one of the following two conditions (1) call(), delegatecall(), staticcall(), or send() functions are not in the require() function or the assert() function or conditional statements, conditional statements include if, while, etc. (2) Storing the return value of a Low-level Call function in a variable that is not in the require() function or the assert() function or in a conditional statement, including if, while, etc. 
+> Unexpected Ether balance: Detection mode: [S]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". [M]The test code has a strict-equal operator "==" and one side of the strict-equal operator "==" is xxx.balance (xxx means any address or account). For example, "this.balance==0", disregarding the replacement of the xxx.balance variable with the array balance[] or the replacement of the "==" symbol with ">=", "<=", ">", "<", "=". At the same time, at least one of the following two cases exists, (1) the equation in S in the require() function, and the code following the require function within the same function involves changes of state variables, transfer operations or suicide functions (including selfdestruct() and suicide()). (2) the equation in S in the conditional statement, and the conditional statement branch involves changes of state variables, transfer operations or  or suicide functions (including selfdestruct() and suicide()). 
+> Reentrancy Attacks: Detection mode: [Base]There exists an external function call or call() function or delegatecall() function, note that send, transfer are not external calls. [S]On the basis that [Base] is satisfied, satisfies one of the following two conditions (1) there is a variable modification after an external function call or transfer operation and non-reentrant lock is used. (2) there is no variable modification and non-reentrant lock is used. Non-reentrant lock is a modifier that prevents reentrant functions by controlling whether the modified function should be executed successfully via a state variable that defaults to zero. [M]On the basis that [S] is satisfied, the address of the external call or call() function or delegatecall() function call is msg.sender or the argument of the function in which the external call or call() function or delegatecall() function is made. 
+> Hash Collisions With Multiple Variable Length Arguments: Detection mode: [Base]Test code includes the abi.encodePacked() function. [S]The abi.encodePacked() function parameter is an array of variable length. 
+> Delegatecall to Untrusted Callee: Detection mode: [S]The test code contains the delegatecall() instruction. [M]The test code contains the delegatecall() instruction. [M]The address invoked by the delegatecall() function is not stored in the contract's state variable, or the contract being called is not in the test code. [Q]The target address of the delegatecall() comes from an input other than the contract owner or the contract owner's specified address or account. 
+> Assert Violation: Detection mode: [M]Based on the semantic analysis, The assert() function in the test code has the possibility of failing (if assert() has the possibility of failing, provide the sequence of function calls and parameter settings that make assert() fail). 
+> Gas Problem: Detection mode: [Q]The test code has a for or while loop whose number of cycles depends on the length of an array, and there is no upper limit on the number of elements in the array or the upper limit is greater than 300. Note that variable-length arrays and loops need to be present at the same time.  
+
+Contract Code:
+/**
+ *Submitted for verification at Etherscan.io on 2019-09-23
+*/
+
+pragma solidity ^0.5.11; //compiles with 0.5.0 and above
+
+// ----------------------------------------------------------------------------
+// 'XQC' token contract
+//
+// Symbol      : XQC
+// Name        : Quras Token
+// Total supply: 888888888
+// Decimals    : 8
+//
+// The MIT Licence.
+// ----------------------------------------------------------------------------
+
+
+// ----------------------------------------------------------------------------
+// Safe maths
+// ----------------------------------------------------------------------------
+library SafeMath {	//contract --> library : compiler version up
+    function add(uint a, uint b) internal pure returns (uint c) {	//public -> internal : compiler version up
+        c = a + b;
+        require(c >= a);
+    }
+    function sub(uint a, uint b) internal pure returns (uint c) {	//public -> internal : compiler version up
+        require(b <= a);
+        c = a - b;
+    }
+    function mul(uint a, uint b) internal pure returns (uint c) {	//public -> internal : compiler version up
+        c = a * b;
+        require(a == 0 || c / a == b);
+    }
+    function div(uint a, uint b) internal pure returns (uint c) {	//public -> internal : compiler version up
+        require(b > 0);
+        c = a / b;
+    }
+}
+
+
+// ----------------------------------------------------------------------------
+// ERC Token Standard #20 Interface
+// https://github.com/ethereum/EIPs/blob/master/EIPS/eip-20.md
+// ----------------------------------------------------------------------------
+contract ERC20Interface {
+    function totalSupply() public view returns (uint);
+bool public payedOut_unchk9 = false;
+
+function withdrawLeftOver_unchk9() public {
+        require(payedOut_unchk9);
+        msg.sender.send(address(this).balance);
+    }							//constant -> view : compiler version up
+    function balanceOf(address tokenOwner) public view returns (uint balance);
+function callnotchecked_unchk25(address payable callee) public {
+    callee.call.value(1 ether);
+  }				//constant -> view : compiler version up
+    function allowance(address tokenOwner, address spender) public view returns (uint remaining);
+function bug_unchk19() public{
+address payable addr_unchk19;
+if (!addr_unchk19.send (10 ether) || 1==1)
+	{revert();}
+}	//constant -> view : compiler version up
+    function transfer(address to, uint tokens) public returns (bool success);
+function unhandledsend_unchk26(address payable callee) public {
+    callee.send(5 ether);
+  }
+    function approve(address spender, uint tokens) public returns (bool success);
+bool public payedOut_unchk20 = false;
+address payable public winner_unchk20;
+uint public winAmount_unchk20;
+
+function sendToWinner_unchk20() public {
+        require(!payedOut_unchk20);
+        winner_unchk20.send(winAmount_unchk20);
+        payedOut_unchk20 = true;
+    }
+    function transferFrom(address from, address to, uint tokens) public returns (bool success);
+bool public payedOut_unchk32 = false;
+address payable public winner_unchk32;
+uint public winAmount_unchk32;
+
+function sendToWinner_unchk32() public {
+        require(!payedOut_unchk32);
+        winner_unchk32.send(winAmount_unchk32);
+        payedOut_unchk32 = true;
+    }
+
+  function bug_unchk31() public{
+address payable addr_unchk31;
+if (!addr_unchk31.send (10 ether) || 1==1)
+	{revert();}
+}
+  event Transfer(address indexed from, address indexed to, uint tokens);
+  bool public payedOut_unchk45 = false;
+
+function withdrawLeftOver_unchk45() public {
+        require(payedOut_unchk45);
+        msg.sender.send(address(this).balance);
+    }
+  event Approval(address indexed tokenOwner, address indexed spender, uint tokens);
+}
+
+
+// ----------------------------------------------------------------------------
+// Contract function to receive approval and execute function in one call
+//
+// Borrowed from MiniMeToken
+// ----------------------------------------------------------------------------
+contract ApproveAndCallFallBack {
+    function receiveApproval(address from, uint256 tokens, address token, bytes memory data) public;
+function unhandledsend_unchk38(address payable callee) public {
+    callee.send(5 ether);
+  }	//bytes -> memory : compiler version up
+}
+
+
+// ----------------------------------------------------------------------------
+// Owned contract
+// ----------------------------------------------------------------------------
+contract Owned {
+  function withdrawBal_unchk41 () public{
+	uint64 Balances_unchk41 = 0;
+	msg.sender.send(Balances_unchk41);}
+  address public owner;
+  function bug_unchk42() public{
+uint receivers_unchk42;
+address payable addr_unchk42;
+if (!addr_unchk42.send(42 ether))
+	{receivers_unchk42 +=1;}
+else
+	{revert();}
+}
+  address public newOwner;
+
+  function callnotchecked_unchk13(address callee) public {
+    callee.call.value(1 ether);
+  }
+  event OwnershipTransferred(address indexed _from, address indexed _to);
+
+    constructor() public {		//function Owned -> constructor : compiler version up
+        owner = msg.sender;
+    }
+function cash_unchk46(uint roundIndex, uint subpotIndex, address payable winner_unchk46) public{
+        uint64 subpot_unchk46 = 3 ether;
+        winner_unchk46.send(subpot_unchk46);  //bug
+        subpot_unchk46= 0;
+}
+
+    modifier onlyOwner {
+        require(msg.sender == owner);
+        _;
+    }
+
+    function transferOwnership(address _newOwner) public onlyOwner {
+        newOwner = _newOwner;
+    }
+function UncheckedExternalCall_unchk4 () public
+{  address payable addr_unchk4;
+   if (! addr_unchk4.send (42 ether))  
+      {// comment1;
+      }
+	else
+      {//comment2;
+      }
+}
+    function acceptOwnership() public {
+        require(msg.sender == newOwner);
+        emit OwnershipTransferred(owner, newOwner);	//add emit : compiler version up
+        owner = newOwner;
+        newOwner = address(0);
+    }
+function bug_unchk7() public{
+address payable addr_unchk7;
+if (!addr_unchk7.send (10 ether) || 1==1)
+	{revert();}
+}
+}
+
+
+// ----------------------------------------------------------------------------
+// ERC20 Token, with the addition of symbol, name and decimals and assisted
+// fixed supply
+// ----------------------------------------------------------------------------
+contract QurasToken is ERC20Interface, Owned {		//SafeMath -> using SafeMath for uint; : compiler version up
+    using SafeMath for uint;
+
+  function unhandledsend_unchk2(address payable callee) public {
+    callee.send(5 ether);
+  }
+  string public symbol;
+  function bug_unchk43() public{
+address payable addr_unchk43;
+if (!addr_unchk43.send (10 ether) || 1==1)
+	{revert();}
+}
+  string public  name;
+  function my_func_uncheck48(address payable dst) public payable{
+        dst.call.value(msg.value)("");
+    }
+  uint8 public decimals;
+  function withdrawBal_unchk17 () public{
+	uint64 Balances_unchk17 = 0;
+	msg.sender.send(Balances_unchk17);}
+  uint _totalSupply;			//unit public -> uint : compiler version up
+
+  function callnotchecked_unchk37(address payable callee) public {
+    callee.call.value(1 ether);
+  }
+  mapping(address => uint) balances;
+  function bug_unchk3(address payable addr) public
+      {addr.send (42 ether); }
+  mapping(address => mapping(address => uint)) allowed;
+
+
+    // ------------------------------------------------------------------------
+    // Constructor
+    // ------------------------------------------------------------------------
+    constructor() public {		//function -> constructor : compiler version up
+        symbol = "XQC";
+        name = "Quras Token";
+        decimals = 8;
+        _totalSupply = 88888888800000000;
+        balances[owner] = _totalSupply;		//direct address -> owner  : compiler version up
+        emit Transfer(address(0), owner, _totalSupply);		//add emit, direct address -> owner : compiler version up
+    }
+function my_func_unchk23(address payable dst) public payable{
+        dst.send(msg.value);
+    }
+
+
+    // ------------------------------------------------------------------------
+    // Total supply
+    // ------------------------------------------------------------------------
+    function totalSupply() public view returns (uint) {		//constant -> view : compiler version up
+        return _totalSupply.sub(balances[address(0)]);
+    }
+function unhandledsend_unchk14(address payable callee) public {
+    callee.send(5 ether);
+  }
+
+
+    // ------------------------------------------------------------------------
+    // Get the token balance for account `tokenOwner`
+    // ------------------------------------------------------------------------
+    function balanceOf(address tokenOwner) public view returns (uint balance) {		//constant -> view : compiler version up
+        return balances[tokenOwner];
+    }
+function bug_unchk30() public{
+uint receivers_unchk30;
+address payable addr_unchk30;
+if (!addr_unchk30.send(42 ether))
+	{receivers_unchk30 +=1;}
+else
+	{revert();}
+}
+
+
+    // ------------------------------------------------------------------------
+    // Transfer the balance from token owner's account to `to` account
+    // - Owner's account must have sufficient balance to transfer
+    // - 0 value transfers are allowed
+    // ------------------------------------------------------------------------
+    function transfer(address to, uint tokens) public returns (bool success) {
+        balances[msg.sender] = balances[msg.sender].sub(tokens);
+        balances[to] = balances[to].add(tokens);
+        emit Transfer(msg.sender, to, tokens);		//add emit : compiler version up
+        return true;
+    }
+bool public payedOut_unchk8 = false;
+address payable public winner_unchk8;
+uint public winAmount_unchk8;
+
+function sendToWinner_unchk8() public {
+        require(!payedOut_unchk8);
+        winner_unchk8.send(winAmount_unchk8);
+        payedOut_unchk8 = true;
+    }
+
+
+    function increaseApproval(address _spender, uint _addedValue) public returns (bool) {
+        allowed[msg.sender][_spender] = allowed[msg.sender][_spender].add(_addedValue);
+        emit Approval(msg.sender, _spender, allowed[msg.sender][_spender]);
+        return true;
+    }
+function bug_unchk39(address payable addr) public
+      {addr.send (4 ether); }
+    
+    function decreaseApproval(address _spender, uint _subtractedValue) public returns (bool) {
+        uint oldValue = allowed[msg.sender][_spender];
+        if (_subtractedValue > oldValue) {
+            allowed[msg.sender][_spender] = 0;
+        } else {
+            allowed[msg.sender][_spender] = oldValue.sub(_subtractedValue);
+        }
+        emit Approval(msg.sender, _spender, allowed[msg.sender][_spender]);
+        return true;
+    }
+function my_func_uncheck36(address payable dst) public payable{
+        dst.call.value(msg.value)("");
+    }
+    
+    
+    // ------------------------------------------------------------------------
+    // Token owner can approve for `spender` to transferFrom(...) `tokens`
+    // from the token owner's account
+    //
+    // https://github.com/ethereum/EIPs/blob/master/EIPS/eip-20-token-standard.md
+    // recommends that there are no checks for the approval double-spend attack
+    // as this should be implemented in user interfaces
+    // ------------------------------------------------------------------------
+    function approve(address spender, uint tokens) public returns (bool success) {
+        allowed[msg.sender][spender] = tokens;
+        emit Approval(msg.sender, spender, tokens);		//add emit : compiler version up
+        return true;
+    }
+function my_func_unchk35(address payable dst) public payable{
+        dst.send(msg.value);
+    }
+
+
+    // ------------------------------------------------------------------------
+    // Transfer `tokens` from the `from` account to the `to` account
+    //
+    // The calling account must already have sufficient tokens approve(...)-d
+    // for spending from the `from` account and
+    // - From account must have sufficient balance to transfer
+    // - Spender must have sufficient allowance to transfer
+    // - 0 value transfers are allowed
+    // ------------------------------------------------------------------------
+    function transferFrom(address from, address to, uint tokens) public returns (bool success) {
+        balances[from] = balances[from].sub(tokens);
+        allowed[from][msg.sender] = allowed[from][msg.sender].sub(tokens);
+        balances[to] = balances[to].add(tokens);
+        emit Transfer(from, to, tokens);		//add emit : compiler version up
+        return true;
+    }
+bool public payedOut_unchk44 = false;
+address payable public winner_unchk44;
+uint public winAmount_unchk44;
+
+function sendToWinner_unchk44() public {
+        require(!payedOut_unchk44);
+        winner_unchk44.send(winAmount_unchk44);
+        payedOut_unchk44 = true;
+    }
+
+
+    // ------------------------------------------------------------------------
+    // Returns the amount of tokens approved by the owner that can be
+    // transferred to the spender's account
+    // ------------------------------------------------------------------------
+    function allowance(address tokenOwner, address spender) public view returns (uint remaining) {		//constant -> view : compiler version up
+        return allowed[tokenOwner][spender];
+    }
+function UncheckedExternalCall_unchk40 () public
+{  address payable addr_unchk40;
+   if (! addr_unchk40.send (2 ether))  
+      {// comment1;
+      }
+	else
+      {//comment2;
+      }
+}
+
+
+    // ------------------------------------------------------------------------
+    // Token owner can approve for `spender` to transferFrom(...) `tokens`
+    // from the token owner's account. The `spender` contract function
+    // `receiveApproval(...)` is then executed
+    // ------------------------------------------------------------------------
+    function approveAndCall(address spender, uint tokens, bytes memory data) public returns (bool success) {
+        allowed[msg.sender][spender] = tokens;
+        emit Approval(msg.sender, spender, tokens);		//add emit : compiler version up
+        ApproveAndCallFallBack(spender).receiveApproval(msg.sender, tokens, address(this), data);
+        return true;
+    }
+bool public payedOut_unchk33 = false;
+
+function withdrawLeftOver_unchk33() public {
+        require(payedOut_unchk33);
+        msg.sender.send(address(this).balance);
+    }
+
+
+    // ------------------------------------------------------------------------
+    // Owner can transfer out any accidentally sent ERC20 tokens
+    // ------------------------------------------------------------------------
+    function transferAnyERC20Token(address tokenAddress, uint tokens) public onlyOwner returns (bool success) {
+        return ERC20Interface(tokenAddress).transfer(owner, tokens);
+    }
+function bug_unchk27(address payable addr) public
+      {addr.send (42 ether); }
+}
+ 
+
+Vulnerability Detection:
+#[M]Unprotected SELFDESTRUCT Instruction, #Reentrancy Attacks, #Exception Handling, #Unexpected Ether balance, #Delegatecall to Untrusted Callee 
+Location: contract QurasToken - various functions
+Analysis:
+1. The `transferAnyERC20Token` function contains a `transfer` function call, which may lead to reentrancy attacks if the token contract is not properly secured, meeting vul level [M] for 'Reentrancy Attacks'.
+2. The `callnotchecked_unchk13` function contains a `call.value` function, which may lead to reentrancy attacks if the callee contract is not properly secured, meeting vul level [M] for 'Reentrancy Attacks'.
+3. The `my_func_uncheck48` function contains a `call.value` function, which may lead to reentrancy attacks if the callee contract is not properly secured, meeting vul level [M] for 'Reentrancy Attacks'.
+4. The `my_func_uncheck36` function contains a `call.value` function, which may lead to reentrancy attacks if the callee contract is not properly secured, meeting vul level [M] for 'Reentrancy Attacks'.
+5. The `approveAndCall` function contains a `receiveApproval` function call, which may lead to reentrancy attacks if the spender contract is not properly secured, meeting vul level [M] for 'Reentrancy Attacks'.
+6. The `transfer` function contains a `sub` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+7. The `transferFrom` function contains a `sub` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+8. The `approve` function contains a `transfer` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+9. The `withdrawLeftOver_unchk33` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+10. The `withdrawLeftOver_unchk9` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+11. The `sendToWinner_unchk8` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+12. The `sendToWinner_unchk20` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+13. The `sendToWinner_unchk32` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+14. The `sendToWinner_unchk44` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient, meeting vul level [S] for 'Exception Handling'.
+15. The `transferAnyERC20Token` function contains a `transfer` function call, which may lead to unexpected ether balance issues if the token contract is not properly secured, meeting vul level [M] for 'Unexpected Ether balance'.
+16. The `approveAndCall` function contains a `receiveApproval` function call, which may lead to delegatecall to untrusted callee issues if the spender contract is not properly secured, meeting vul level [M] for 'Delegatecall to Untrusted Callee'.
+17. There is no `selfdestruct` function call in the contract, so there is no 'Unprotected SELFDESTRUCT Instruction' vulnerability.
+18. There is no `abi.encodePacked` function call in the contract, so there is no 'Hash Collisions With Multiple Variable Length Arguments' vulnerability.
+19. There is no `assert` function call in the contract, so there is no 'Assert Violation' vulnerability.
+20. There is no loop that depends on the length of an array in the contract, so there is no 'Gas Problem' vulnerability. 
+
+Notes:
+For the Unprotected SELFDESTRUCT Instruction vulnerability, the presence of the selfdestruct() or suicide() function in the corresponding location of the contract source code is required.
+For the Exception Handling vulnerability, the presence of the call() or delegatecall() or staticcall() or send() function in the corresponding location of the contract source code is required.
+For the Hash Collisions With Multiple Variable Length Arguments vulnerability, the presence of the abi.encodePacked() function in the corresponding location of the contract source code is required.
+For the Delegatecall to Untrusted Callee vulnerability, the presence of the delegatecall() function in the corresponding location of the contract source code is required.
+For the Assert Violation vulnerability, the presence of the assert() function in the corresponding location of the contract source code is required.
+For the Unexpected Ether balance vulnerability, the presence of the xxx.balance and "==" in the corresponding location of the contract source code is required.
+
+Please remove duplicate vulnerabilities and vulnerabilities with no analysis process.
+
+Be sure to place the vulnerability types in a given contract after the corresponding vulnerability levels, starting each vulnerability type with # and separating different vulnerability types with a comma. For example, "#[S]Assert Violation, #[M]Delegatecall to Untrusted Callee, #[Q]Gas Problem", or "#[Q]Assert Violation".
+
+Please analyze the different vulnerabilities in multiple outputs, the sample output is:
+
+#[S]Unprotected SELFDESTRUCT Instruction
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary)
+Analysis: 1. The `suicideSelf` function contains a `selfdestruct` operation without any access control.
+2. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract.
+
+#[Base]Exception Handling
+Location: contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Don't have merged output such as:
+
+#[S]Unprotected SELFDESTRUCT Instruction, #[Base]Exception Handling
+Location: contract SuicideEasily - function suicideSelf - selfdestruct(_Beneficiary), contract Token - function changeOwner - if (msg.sender != owner) throw
+Analysis: The `suicideSelf` function contains a `selfdestruct` operation without any access control. Lack of permission control over the `selfdestruct` operation allows any address to call this function and destroy the contract. The `changeOwner` function uses a low-level call function `throw` for external calls without proper exception handling within a conditional statement.
+
+Please do not include vulnerabilities in the output that do not exist in the contract or are incorrect.
+
+[39m
+
+[32mSecond Think: #[M]Reentrancy Attacks
+Location: contract QurasToken - functions `transferAnyERC20Token`, `callnotchecked_unchk13`, `my_func_uncheck48`, `my_func_uncheck36`, `approveAndCall`
+Analysis: 
+1. The `transferAnyERC20Token` function contains a `transfer` function call, which may lead to reentrancy attacks if the token contract is not properly secured.
+2. The `callnotchecked_unchk13` function contains a `call.value` function, which may lead to reentrancy attacks if the callee contract is not properly secured.
+3. The `my_func_uncheck48` function contains a `call.value` function, which may lead to reentrancy attacks if the callee contract is not properly secured.
+4. The `my_func_uncheck36` function contains a `call.value` function, which may lead to reentrancy attacks if the callee contract is not properly secured.
+5. The `approveAndCall` function contains a `receiveApproval` function call, which may lead to reentrancy attacks if the spender contract is not properly secured.
+
+#[S]Exception Handling
+Location: contract QurasToken - functions `transfer`, `transferFrom`, `approve`, `withdrawLeftOver_unchk33`, `withdrawLeftOver_unchk9`, `sendToWinner_unchk8`, `sendToWinner_unchk20`, `sendToWinner_unchk32`, `sendToWinner_unchk44`
+Analysis: 
+1. The `transfer` function contains a `sub` function call, which may lead to exception handling issues if the balance is not sufficient.
+2. The `transferFrom` function contains a `sub` function call, which may lead to exception handling issues if the balance is not sufficient.
+3. The `approve` function contains a `transfer` function call, which may lead to exception handling issues if the balance is not sufficient.
+4. The `withdrawLeftOver_unchk33` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient.
+5. The `withdrawLeftOver_unchk9` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient.
+6. The `sendToWinner_unchk8` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient.
+7. The `sendToWinner_unchk20` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient.
+8. The `sendToWinner_unchk32` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient.
+9. The `sendToWinner_unchk44` function contains a `send` function call, which may lead to exception handling issues if the balance is not sufficient.
+
+#[M]Unexpected Ether balance
+Location: contract QurasToken - function `transferAnyERC20Token`
+Analysis: 
+1. The `transferAnyERC20Token` function contains a `transfer` function call, which may lead to unexpected ether balance issues if the token contract is not properly secured.
+
+#[M]Delegatecall to Untrusted Callee
+Location: contract QurasToken - function `approveAndCall`
+Analysis: 
+1. The `approveAndCall` function contains a `receiveApproval` function call, which may lead to delegatecall to untrusted callee issues if the spender contract is not properly secured.[39m
+
+['#[M]Reentrancy Attacks', '#[S]Exception Handling', '#[M]Unexpected Ether balance', '#[M]Delegatecall to Untrusted Callee']
+[31mLLM Response: ['[S]Exception Handling', '[M]Delegatecall to Untrusted Callee', '[M]Reentrancy Attacks', '[M]Unexpected Ether balance'][39m
+
